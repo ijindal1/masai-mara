@@ -1,0 +1,169 @@
+
+// A small world-space light and pressure field, shared by the terrain,
+// grass clusters and individual seed heads. Red is shelter under a body,
+// green bends blades around a planted foot. The gridded origin stays fixed
+// as the camera turns. No shadow circles projected onto the view.
+import * as T from 'three';
+import {chosenForFocus} from './sightings.js';
+const size=384,px=4,span=size/px;
+const data=new Uint8Array(size*size*2);
+const field=new T.DataTexture(data,size,size,T.RGFormat);
+field.magFilter=field.minFilter=T.LinearFilter;
+field.needsUpdate=true;
+const origin=new T.Vector3(0,0,1/span);
+const grassStudy={value:new T.Vector3()};
+const uniforms={trampled:{value:field},grassOrigin:{value:origin},grassStudy};
+const world=new T.Vector3(),foot=new T.Vector3();
+const {cos,sin,abs,floor,max,min}=Math;
+const dimensions={
+  Giraffe:[2.19,1.03,.33],Zebra:[1.58,.94,.28],Wildebeest:[1.54,.91,.24],
+  Elephant:[3.43,1.98,.63],Lion:[1.69,1.01,.32],Leopard:[1.42,.85,.28],
+  'Spotted hyena':[1.24,.79,.23],Hippo:[2.54,1.61,.42],'Thomson’s gazelle':[.83,.56,.17]
+};
+function press(x,z,c,s,length,width,shade,force){
+  const u=(x-origin.x)*px-.5,v=(z-origin.y)*px-.5;
+  const radius=1+px*max(length,width);
+  const i0=max(1,floor(u-radius)),j0=max(1,floor(v-radius));
+  const i1=min(size-2,u+radius),j1=min(size-2,v+radius);
+  const along=1/(px*length),across=1/(px*width);
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const a=((i-u)*c-(j-v)*s)*along,b=((j-v)*c+(i-u)*s)*across;
+    const fall=1-a*a-b*b;
+    if(fall<=0)continue;
+    const k=2*(i+size*j);
+    data[k]=max(data[k],shade*fall*fall);
+    data[k+1]=max(data[k+1],force*fall);
+  }
+}
+let active=false;
+const visited=new Set();
+const tracks=new WeakMap();
+const aim=new T.Vector3(),delta=new T.Vector3();
+export const closePatch={x:0,z:0,strength:0};
+export function groundContact(eye,items,light,zoom=1,lens=0,column=null){
+  eye.getWorldPosition(world);
+  closePatch.strength=0;
+  let focus=0;
+  if(light&&lens>.43&&zoom>1.32){
+    // A long lens can be observing an animal outside the near shadow
+    // map. Centre both maps on the living subject during the lift. Move
+    // the sun and its target together to preserve its bearing.
+    const target=items.find(a=>a.body&&chosenForFocus(a));
+    if(target){
+      target.body.getWorldPosition(aim);
+      if(aim.distanceToSquared(world)<155**2){
+        const mix=T.MathUtils.smoothstep(lens,.43,.96)*T.MathUtils.smoothstep(zoom,1.32,3.18);
+        focus=mix;
+        delta.subVectors(aim,light.target.position).multiplyScalar(mix);
+        light.position.add(delta);light.target.position.add(delta);
+        closePatch.x=aim.x;closePatch.z=aim.z;
+        closePatch.strength=mix*T.MathUtils.smoothstep(world.distanceTo(aim),4,10);
+        world.lerp(aim,mix);
+      }
+    }
+  }
+  grassStudy.value.set(closePatch.x,closePatch.z,closePatch.strength);
+  origin.set(floor(world.x)-span*.5,floor(world.z)-span*.5,1/span);
+  if(active)data.fill(0);
+  const was=active;active=false;visited.clear();
+  for(const target of items){
+    const form=target.body;
+    if(!form||target.object!==form)continue;
+    const base=dimensions[target.species];
+    if(!base)continue;
+    let rig=form;
+    while(rig&&!rig.isSkinnedMesh)rig=rig.parent;
+    if(!rig||!rig.visible||visited.has(rig))continue;
+    visited.add(rig);
+    const {x,z,y}=rig.position;
+    const edge=max(abs(x-world.x),abs(z-world.z));
+    if(edge>=46||world.y-y>61)continue;
+    // A sighting farther out than the driving shadow budget still
+    // casts into the refocused map. The actor pass restores its normal
+    // distance rule when the binoculars are lowered.
+    if(closePatch.strength>.43&&edge<35)rig.castShadow=true;
+    const turn=rig.rotation.y,c=cos(turn),s=sin(turn),scale=rig.scale.x;
+    const fall=1-T.MathUtils.smoothstep(edge,35,46);
+    const [length,width,toe]=base;
+    active=true;
+    if(target.animal?.perch||target.animal?.jump)continue;
+    press(x,z,c,s,scale*length,scale*width,183*fall,93*fall);
+    // A resting cat presses a longer bed beneath the ribs and forepaws.
+    const settle=target.animal?.rest||0;
+    if(settle>.015&&target.species==='Lion'){
+      const head=scale*.396;
+      press(x+head*c,z-head*s,c,s,scale*2.136,scale*1.486,211*fall*settle,244*fall*settle);
+      // A cat lying down has rolled and turned before settling. Blades on
+      // that wider patch bend further than the animal's actual shadow.
+      press(x+head*c,z-head*s,c,s,scale*2.87,scale*2.383,51*fall*settle,181*fall*settle);
+    }
+    if(edge>35)continue;
+    let feet=tracks.get(rig);
+    if(!feet){
+      feet=rig.skeleton.bones.filter(b=>['pad','pastern','paw'].includes(b.name));
+      tracks.set(rig,feet);
+    }
+    for(const f of feet){
+      f.getWorldPosition(foot);
+      const pressure=fall*(1-T.MathUtils.smoothstep((foot.y-y)/scale,.12,.49));
+      if(pressure<.02)continue;
+      const r=toe*scale+.146;
+      press(foot.x,foot.z,c,s,r*1.17,r,244*pressure,231*pressure);
+    }
+  }
+  if(column)for(const animal of column){
+    if(!animal.passage||animal.detail||!animal.foot||animal.foot.soak>.21||animal.lift>.91)continue;
+    const {x,z,angle,size,lift}=animal;
+    const d=max(abs(x-world.x),abs(z-world.z));
+    if(d>=46)continue;
+    const fall=(1-T.MathUtils.smoothstep(d,35,46))*(1-.64*lift);
+    press(x,z,cos(angle),sin(angle),size*1.55,size*.89,191*fall,124*fall);
+    active=true;
+  }
+  if(active||was)field.needsUpdate=true;
+  return focus;
+}
+const sample=`
+  uniform highp sampler2D trampled;
+  uniform vec3 grassOrigin,grassStudy;
+  float nearTuft(vec2 p){return grassStudy.z*(1.-smoothstep(3.6,8.5,length(p-grassStudy.xy)));}
+  float studyAt(vec2 p){return grassStudy.z*(1.-smoothstep(9.,29.,length(p-grassStudy.xy)));}
+  vec2 weightAt(vec2 point) {
+    return texture2D(trampled,(point-grassOrigin.xy)*grassOrigin.z).rg;
+  }
+`;
+export function contactGrass(shader,instance=false){
+  Object.assign(shader.uniforms,uniforms);
+  if(instance){
+    // A blade may only cover a single sample off the centre of a pixel.
+    // Interpolating at the centre can extrapolate the bright folded edge
+    // by several blade widths. Interpolate inside the covered triangle.
+    for(const stage of ['vertex','fragment']){
+      const source=stage+'Shader';
+      for(const field of ['color','normal']){
+        const chunk=field+'_pars_'+stage;
+        shader[source]=shader[source].replace('#include <'+chunk+'>',T.ShaderChunk[chunk].replaceAll('varying ','centroid varying '));
+      }
+    }
+  }
+  // Material hooks for the grass clumps and individual curved stalks
+  // both retain their wind, rain and seasonal growth terms.
+  shader.vertexShader=sample+shader.vertexShader.replace('void main() {',`void main() {
+    vec2 crush=weightAt(${instance?'instanceMatrix[3].xz':'position.xz'});
+  `).replace('#include <color_vertex>',`
+    #include <color_vertex>
+    vColor.rgb*=1.-crush.r*vec3(.79,.74,.63);
+  `);
+  if(instance)shader.vertexShader=shader.vertexShader.replace('transformed.y*=keep','transformed.y*=(1.-.77*crush.g)*keep');
+  else shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+    transformed.y-=.69*stem*crush.g*${shader.vertexShader.includes('float bladeHeight')?'bladeHeight':'rise'};
+    #include <project_vertex>
+  `);
+}
+export function contactSoil(shader,point){
+  Object.assign(shader.uniforms,uniforms);
+  shader.fragmentShader=sample+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    outgoingLight*=1.-weightAt(${point}).r*vec3(.872,.849,.73);
+    #include <opaque_fragment>
+  `);
+}

@@ -1,0 +1,183 @@
+/* Camp itinerary and field notes */
+#plans,#intro #selfStart,#drift,#outLeave{width:auto;padding:0 18px;gap:8px;background-color:#19251d9c}
+#plans{color:var(--gold)}
+#plans:hover,#outLeave:hover,#drift:hover,#intro #selfStart:hover{background-color:#172b20}
+#intro #selfStart{height:51px}
+#intro #campStart{border:none;background:none;text-shadow:0 1px 4px #09130d}
+#outings{width:min(715px,94vw);padding:clamp(25px,4vw,44px);max-height:91dvh}
+#outings h2{font-size:clamp(39px,5vw,56px)}
+#planIntro{margin:10px 12px 19px 0;color:#535949;font-size:14px}
+#transferChoice{display:flex;gap:4px;padding:4px;background:#e7e2d5;border-radius:24px;margin:0 0 14px}
+#transferChoice button{width:50%;font-size:14px;min-height:36px}
+#transferChoice [aria-pressed=true]{background:#293f32;color:ivory;border-radius:22px}
+#planList{border-top:1px solid #d9d1bf}
+#planList button{display:grid;grid-template-columns:92px auto 20px;gap:16px;align-items:center;justify-content:stretch;min-height:66px;text-align:left;border-bottom:1px solid #d9d1bf;padding:10px 4px;width:100%}
+#planList small{color:#876337;text-transform:uppercase;letter-spacing:.095em;font-size:10px;font-weight:600}
+#planList strong{display:block;font:normal 23px/1.1 Baskerville,Georgia,serif;letter-spacing:-.02em}
+#planList span span{display:block;font:400 13px/1.35 -apple-system,BlinkMacSystemFont,Arial,sans-serif;color:#5a614e;margin-top:3px}
+#planList i{font:normal 14px sans-serif;color:#43765a;margin-left:9px}
+#planList button:hover{background:#ece7d8;transform:none}
+#planList svg{width:18px;height:18px}
+#planFooter{display:flex;justify-content:space-between;margin-top:15px}
+#planFooter button{font-size:13px;min-height:32px;text-decoration:underline;text-underline-offset:4px}
+#excursion {text-shadow:0 1px 6px #09160d}
+#outTitle{font-size:clamp(30px,4vw,54px);margin:5px 0 16px}
+#outLeave{height:47px}
+#souvenir {position:absolute;right:var(--side);top:calc(max(4.2vh,22px,env(safe-area-inset-top)) + 57px)}
+#conversation{position:absolute;left:var(--side);bottom:var(--bottom);padding:24px 26px;box-sizing:border-box;border-radius:18px;background:#101f17e6;color:#fff9ec;width:min(480px,calc(100vw - 2 * var(--side)));box-shadow:0 10px 64px #0002;backdrop-filter:blur(18px);max-height:64dvh;overflow:auto}
+#conversation .kicker{margin:4px 36px 14px 0}
+#endTalk{position:absolute;top:12px;right:14px;width:33px;height:33px}
+#reply{font:normal 24px/1.2 Baskerville,Georgia,serif;letter-spacing:-.015em;margin:8px 0 17px}
+#questions{display:flex;flex-wrap:wrap;gap:7px}
+#questions button{min-width:0;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;font-size:13px;border:1px solid #faebc64a;color:#f9e6bb;border-radius:33px;padding:8px 14px;line-height:1.3;text-align:left;min-height:37px}
+#questions button:hover{background:#485138}
+.clean :is(#souvenir,#conversation),[data-talking] :is(#ride,#walkUI,#grade,#souvenir){display:none!important}
+#viewAlbum{border-top:1px solid #35351a35;padding-top:18px}
+#memories{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px}
+#memories a{display:block;font-size:13px}
+#memories img{display:block;width:100%;aspect-ratio:1.66;object-fit:cover;border-radius:6px;margin-bottom:5px}
+#memories span{float:right}
+#memories svg{width:15px;height:15px}
+#book .row{flex-wrap:wrap}
+#book #count{max-width:580px}
+#game #ride:has(#excursion:not([hidden])){display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;justify-content:space-between}
+#excursion .row{flex-wrap:wrap;gap:8px}
+@media (max-width:1120px){
+ #place small,#plans span,#journal span{display:none}
+ #plans{width:44px;padding:0}
+ #intro .row{flex-wrap:wrap}
+}
+@media (max-width:890px){
+ #place .mark,#fullscreen,#lookHint{display:none}
+ #game #place{font-size:11px;letter-spacing:.1em}
+ #game #journal{padding:0 10px;gap:5px}
+}
+@media (max-width:740px){
+ #game #place{display:none}
+ #game nav{width:100%;justify-content:flex-end;gap:5px}
+ #game #plans{width:39px;margin-right:auto}
+ #game #atlasOpen{margin:0}
+ #game header{left:14px;right:14px}
+ #intro .row{gap:8px}
+ #game #intro :is(#arrival,#selfStart,#begin,#campStart){height:44px;margin:0;padding:0 14px;font-size:13px;gap:8px}
+ #game #intro #campStart{background:#18241d99;border:1px solid #fff9ef55}
+ #game #intro p{max-width:320px}
+ #outings{padding:23px}
+ #planList button{grid-template-columns:1fr 18px;gap:5px;padding:12px 0}
+ #planList button svg{grid-column:2;grid-row:1/3}
+ #planList small{font-size:9px}
+ #planList strong{font-size:22px}
+ #planIntro,#planList span span{font-size:13px}
+ #memories{grid-template-columns:1fr 1fr;gap:9px}
+ #conversation{padding:16px}
+ #reply{font-size:21px}
+ #outAction,#outLeave,#drift{height:40px;padding:0 12px;font-size:13px}
+ #outTitle{margin-bottom:9px}
+ #game #ride:has(#excursion:not([hidden])) #tools{display:flex;flex-wrap:wrap;gap:6px}
+ #game #ride:has(#excursion:not([hidden])) #raise{width:auto}
+ #game #flight .row{gap:8px}
+ #game #land{font-size:13px;padding:0 13px}
+}
+@media (max-width:480px){
+ #game nav #journal b{display:none}
+ #game nav .glass{width:37px;height:37px;padding:0}
+ #game #guide{display:none}
+ #game #plans{width:37px}
+ #game #ride:has(#excursion:not([hidden])) #tools{display:flex}
+ #game #intro .row{max-width:350px}
+}
+@media(max-width:370px){#game #clear{display:none}#game #intro #arrival{padding:0 12px}}
+@media(max-height:510px){
+ #outTitle{font-size:24px}
+ #game #ride:has(#excursion:not([hidden])){bottom:14px}
+ #game #intro :is(#arrival,#selfStart,#begin,#campStart){height:39px}
+ #conversation{bottom:15px;max-height:71dvh}
+ #reply{font-size:18px}
+}
+[data-outing=transfer] #outNote{margin-bottom:12px}
+#book .revisit{display:flex;min-height:36px;font-size:13px;text-decoration:underline;text-underline-offset:4px;justify-self:start;color:#31513e}
+#book .revisit:hover{color:#774e1a}
+#lightPanel #savePlace{color:var(--gold);border:1px solid #ffdfa455;border-radius:20px}
+@media (max-width:700px){#photos .revisit{grid-column:2}}
+
+.clean #game #ride,.clean #game #walkUI,.clean #game #souvenir{display:none!important}
+
+#sharedShot{float:right;width:46%;margin:4px 0 8px 16px;padding:6px 6px 8px;box-sizing:border-box;background:#faf2db;color:#263a29;border-radius:3px;box-shadow:0 6px 20px #0004;transform:rotate(1.3deg)}
+#sharedShot img{display:block;width:100%;object-fit:cover;max-height:20dvh}
+#sharedShot figcaption{font:500 11px/1.33 system-ui;margin:6px 3px 0;letter-spacing:.02em}
+#reply:has(#sharedShot){display:flow-root;font-size:22px}
+#conversation:has(#sharedShot) #questions{clear:both}
+[data-outing=picnic]:not([data-mode=camera]) #fieldVoice{bottom:auto;top:max(13vh,72px);left:var(--side);transform:none}
+@media(max-width:560px){
+ #reply:has(#sharedShot){font-size:19px}
+ #sharedShot{margin-left:12px}
+ [data-outing=picnic]:not([data-mode=camera]) #fieldVoice{top:max(10vh,71px);max-width:58vw}
+}
+
+#intro.returning #arrival{width:auto;padding:0 19px;background:#19251d9c}
+#intro.returning #arrival svg{display:none}
+#intro.returning #arrival:hover{background:#172b20}
+@media(max-width:1080px){
+  #intro.returning~#lookHint{display:none}
+}
+@media(max-width:760px){
+  #intro.returning :is(#continueStay,#arrival,#begin,#campStart,#selfStart){height:43px;font-size:13px;padding:0 13px}
+  #intro.returning .row{max-width:410px}
+}
+@media(max-width:465px){
+  #game #intro.returning .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:315px}
+  #game #intro.returning #continueStay{grid-column:1/-1}
+  #game #intro.returning .row button{width:100%;padding-inline:5px}
+}
+@media(max-width:360px),(max-height:430px){
+  #intro.returning :is(#continueStay,#arrival,#begin,#campStart,#selfStart){height:37px;font-size:12px;padding:0 11px}
+  #intro.returning #arrival{min-width:unset}
+}
+/* A note from a guide is an invitation. The guest can leave it here. */
+#outings:has(#suggestion:not([hidden])){padding-top:clamp(22px,3.4vh,34px)}
+#suggestion{background:#243c30;color:#fcf6e8;border-radius:13px;padding:20px 23px 17px;margin:17px 0 12px}
+#outings #hostLine{font-size:10px;color:#e6c993;letter-spacing:.135em}
+#outings #inviteLine{font:normal 23px/1.18 Baskerville,Georgia,serif;letter-spacing:-.008em;color:inherit;margin:9px 0 13px;text-wrap:pretty;max-width:46ch}
+#outings #accept{display:inline-flex;align-items:center;justify-content:space-between;padding:9px 16px;background:#f8e9c1;color:#20352c;border-radius:45px;font-weight:650;font-size:13px;gap:14px;min-height:35px;text-align:left}
+#accept svg{width:17px;height:17px}
+#outings #accept:hover{background:#fff7e5}
+#browseStay{display:flex;align-items:stretch;justify-content:flex-start;gap:22px}
+#browseStay button{font-size:14px;min-height:46px;color:#606955;border-bottom:2px solid transparent;border-radius:0}
+#browseStay button:hover,#browseStay [aria-pressed=true]{color:#264935;border-color:currentColor;transform:none}
+#browseStay [aria-pressed=true]{font-weight:650}
+@media(max-width:560px){
+ #outings:has(#suggestion:not([hidden])){padding:21px 18px}
+ #outings #inviteLine{font-size:20px}
+ #outings #hostLine{font-size:9px}
+ #suggestion{padding:17px 16px 15px;margin:14px 0 5px}
+ #browseStay{justify-content:space-between;gap:5px}
+ #browseStay button{font-size:13px}
+}
+@media(max-height:520px){
+ #outings:has(#suggestion:not([hidden])) h2{font-size:30px}
+ #outings #inviteLine{font-size:19px;margin:7px 0}
+ #suggestion{padding:15px;margin:10px 0 0}
+}
+
+/* In landscape, reserve a clear line of sight to the person on the right.
+   In portrait the answer sheet comes up from the bottom of the screen. */
+@media(min-aspect-ratio:1001/1000) and (max-width:1200px){
+ #conversation{width:min(42vw,480px);padding:17px 19px;max-height:calc(100dvh - 122px)}
+ #reply,#reply:has(#sharedShot){font-size:clamp(17px,2.12vw,22px);margin:8px 0 13px}
+ #questions{gap:6px}
+ #questions button{font-size:12px;padding:7px 11px;min-height:35px}
+}
+@media(max-aspect-ratio:1/1){
+ #conversation{max-height:49dvh;padding:17px 18px;bottom:max(16px,env(safe-area-inset-bottom))}
+ #reply,#reply:has(#sharedShot){font-size:clamp(18px,5.1vw,22px);margin-bottom:14px}
+ #questions button{line-height:1.22}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #conversation{width:min(44vw,438px);max-height:calc(100dvh - 88px);padding:13px 16px;bottom:12px}
+ #conversation .kicker{font-size:10px;margin-bottom:10px}
+ #reply,#reply:has(#sharedShot){font-size:17px}
+}
+#conversation{overscroll-behavior:contain;scrollbar-color:#eee5c77a transparent;scrollbar-width:thin}
+#conversation #endTalk{float:right;position:sticky;top:0;right:0;z-index:1;margin:-4px -6px 2px 8px;background-color:#26342b}
+#conversation #questions button.asked{background:#fff3da;color:#19251e}
+#conversation #questions button:focus-visible{outline:2px solid #ffdc93;outline-offset:1px}

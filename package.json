@@ -1,0 +1,27 @@
+{
+  "name": "masai-mara",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run build:web && npm run build:offline",
+    "build:web": "vite build && node tools/website.mjs",
+    "build:offline": "node tools/standalone.mjs",
+    "preview": "vite preview --base /masai-mara/",
+    "test": "node Fieldwork/tests/river-view.mjs",
+    "test:desktop": "node tools/local-check.mjs Fieldwork/tests/reaction.mjs desktop",
+    "test:mobile": "node tools/local-check.mjs Fieldwork/tests/reaction.mjs mobile --phone",
+    "test:journey": "node tools/local-check.mjs Fieldwork/Retest/run/journey.mjs"
+  },
+  "dependencies": {
+    "three": "0.181.2"
+  },
+  "devDependencies": {
+    "playwright-core": "1.58.2",
+    "vite": "7.3.5"
+  },
+  "description": "An interactive 3D safari in the Maasai Mara",
+  "engines": {
+    "node": ">=22.12"
+  }
+}

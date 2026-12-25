@@ -1,0 +1,250 @@
+// Two interpreted viewing reaches, aligned with the mapped river centrelines.
+// The local cut banks, water depth and way the herd chooses a ford are scenery,
+// not survey data or a prediction of a crossing. Distances are in metres.
+import {clamp,dist,waterDistance,places} from './reserve.js';
+const {abs,cos,sin,min,max,exp,atan2,hypot,floor}=Math;
+const smooth=(a,b,v)=>{const f=clamp((v-a)/(b-a),0,1);return f*f*(3-2*f)};
+const mix=(a,b,f)=>a+(b-a)*f;
+
+function reach(id,shift,width,salt){
+  const stop=places.find(p=>p.id===id);
+  const q=waterDistance(stop.x,stop.z,150),{dx,dz,l}=q.segment;
+  const c=dx/l,s=dz/l;
+  const bank=Math.sign((stop.z-q.z)*c-(stop.x-q.x)*s);
+  return {id,name:stop.name,salt,stop,x:q.x+c*shift,z:q.z+s*shift,dx:c,dz:s,nx:-s*bank,nz:c*bank,width};
+}
+export const reaches=[reach('wild0',29,18.6,641),reach('wild8',28,11.8,811)];
+export function riverPoint(r,u,v=0){
+  return {x:r.x+r.nx*u+r.dx*v,z:r.z+r.nz*u+r.dz*v};
+}
+export function nearReach(x,z,limit=206){
+  for(const r of reaches){
+    if(abs(x-r.x)>limit||abs(z-r.z)>limit)continue;
+    if((x-r.x)**2+(z-r.z)**2<limit*limit)return r;
+  }
+}
+export function bankWidth(r,v){
+  // Small scoops in the banks between the broad bends of the channel.
+  const k=.32+.68*smooth(7,25,abs(v));
+  const eroded=(.224*sin(v*.778+r.salt)+.18*cos(1.522*v)+.088*sin(2.79*v))*k;
+  return r.width+.81*sin(v*.095+r.salt)+.42*cos(v*.211)+.68*sin(v*.073)+eroded;
+}
+export function banks(surface){
+  const levels=new Map(reaches.map(r=>[r,surface(r.x,r.z)-(r.id==='wild8'?1.68:.31)]));
+  return (x,z)=>{
+    const r=nearReach(x,z);
+    if(!r)return;
+    const dx=x-r.x,dz=z-r.z;
+    const v=dx*r.dx+dz*r.dz;
+    const k=1-smooth(55,199,hypot(dx,dz));
+    const level=levels.get(r)-.0015*v;
+    const width=bankWidth(r,v);
+    const u=dx*r.nx+dz*r.nz;
+    const y=abs(u)-width;
+    const worn=(1-smooth(7,25,abs(v)))*(1-smooth(5,22,y));
+    const verge=u<0?0:(1-smooth(1,13,abs(v+26*clamp(y/14,0,1))))*(1-smooth(22,42,y));
+    return {r,v,u,k,width,level,worn,verge};
+  };
+}
+export function carve(original,water,bed){
+  if(!bed?.k||water.d>55)return original;
+  const {width,v,level,k}=bed,d=water.d-width;
+  // The haul-out is gently trampled. The banks steepen to either side.
+  const ledge=smooth(9,33,abs(v))*(1-bed.verge);
+  const slope=.85+.16*cos(v*.37)+.11*sin(v*.73);
+  const base=level-1.72+1.76*smooth(-5,.15,d);
+  const rise=slope*(1.17+ledge*1.25)*smooth(-.25,5.1,d)
+    +.43*smooth(3,12,d)+.12*sin(.92*d+.42*v)*smooth(2,7,d);
+  const gullies=.284*cos(1.176*v+.264*d+.13*sin(v*1.416))+.15*cos(2.041*v-.132*d)+.114*sin(3.24*d+.47*v);
+  const scar=(.11+.89*ledge)*smooth(-1.25,3,d)*(1-smooth(4,11,d));
+  const y=base+rise*(bed.u<0?1:.87-.28*bed.verge)+scar*gullies;
+  return mix(original,y,k*(1-smooth(6,22,d)));
+}
+
+function random(seed){
+  let n=seed|0;
+  return ()=>{n=Math.imul(n^(n>>>16),2246822507)+1013904223|0;return (n>>>0)/4294967296};
+}
+const period=515;
+function wave(r,seed,index){
+  const rand=random(seed^Math.imul(index,39029)^r.salt);
+  const first=index*period+66+65*rand();
+  const flight=rand()<.16;
+  const lanes=9+floor(rand()*4),rows=18+floor(rand()*8);
+  const turn=rand()<.5?1:-1;
+  const pause=7+11*rand();
+  const troop=[];
+  for(let j=0;j<lanes;j++){
+    const v=(j-(lanes-1)*.5)*1.96+(rand()-.5)*.19;
+    const start=j===floor(lanes*.46)?0:1.02+3.87*rand()+.138*Math.abs(v);
+    const drift=4.19+rand()*.15;
+    const tempo=.94+rand()*.176;
+    let entry=start;
+    for(let row=0;row<rows;row++){
+      const id=r.id+'@'+index+'/'+j+'-'+row;
+      const size=row>3&&rand()<.105?.69+rand()*.11:.88+rand()*.21;
+      troop.push({id,entry,j,row,turn,lane:v,v:v+(rand()-.5)*.28,drift:drift+.084*(rand()-.5),size,phase:rand()*6.283,
+        variant:rand()<.46,coat:.67+rand()*.52,pace:tempo});
+      entry+=1.826+rand()*1.16+(rand()<.16?1.97:0);
+    }
+  }
+  const last=max(...troop.map(m=>m.entry))+r.width*1.1+8;
+  return {id:r.id+'@'+index,first,last,r,flight,lanes,rows,pause,turn,troop};
+}
+// A single clock governs the whole column, including the hesitation before
+// entry. A late arrival sees backs on the other side and an emptying bank.
+function hold(t,duration){
+  const start=-duration-4.6,end=-4.6;
+  const ramp=1.4;
+  if(t<start-ramp)return t+duration;
+  if(t<start+ramp)return end-((start+ramp-t)**2)/(4*ramp);
+  if(t<end-ramp)return end;
+  if(t<end+ramp)return end+((t-end+ramp)**2)/(4*ramp);
+  return t;
+}
+// Compactly supported accelerations avoid feet running on the spot when
+// the line stops. Entry is faster than swimming. The last metre is a push.
+function span(t,a,b){
+  if(t<a)return 0;
+  if(t>b)return t-(a+b)*.5;
+  return (t-a)**2/(2*(b-a));
+}
+function path(r,m,t){
+  const w=bankWidth(r,m.lane),p=m.phase;
+  // u goes from the far bank to the observer's bank. The current adds a
+  // second component while swimming. A fan of tracks opens on leaving.
+  const end=(2*w-2.72)/2.07;
+  const u=-w+1.14+1.55*t
+    +3.91*(span(t,-2.6,-1.1)-1.85)
+    -3.39*(span(t,-.35,.35)-.0875)
+    +3.32*span(t,end-1.7,end+.07)-3.64*span(t,end+2,end+5);
+  // Every file runs on a shared pace so the last row cannot overtake
+  // the first. Spread and current are spatial fields. Even as adjacent
+  // animals accelerate at different times their tracks remain distinct.
+  const drift=smooth(-r.width-1.38,r.width+1.65,u);
+  const incoming=max(0,-u-r.width),leaving=max(0,u-r.width);
+  const approach=1-exp(-.031*incoming),fan=1-exp(-.025*leaving);
+  const spread=1+.518*approach+.82*fan+.0022*incoming+.0044*leaving;
+  const bend=sin(.092*u+1.1*m.turn)+.68*cos(.129*u+2.81*m.turn);
+  const lateral=.089*sin(.69*t+p)+.056*sin(.28*t+p)+(.12*approach+.14*fan)*sin(2.1*p);
+  const v=m.v*spread+m.drift*drift+bend*(.46+.72*approach+.79*fan)
+    +m.turn*(.183*leaving+2.95*fan-.055*incoming)+lateral;
+  return {...riverPoint(r,u,v),u,v,end};
+}
+function sample(wave,m,dt,age,time,x,z){
+  const {r}=wave;
+  const t=(dt-m.entry)*m.pace;
+  if(t< -226||t>216)return;
+  const p=path(r,m,t);
+  const range=hypot(p.x-x,p.z-z);
+  if(range>268)return;
+  const advance=(hold(age+.06,wave.pause)-dt)*m.pace;
+  const b=path(r,m,t+advance);
+  const vx=(b.x-p.x)/.06,vz=(b.z-p.z)/.06,speed=hypot(vx,vz);
+  const theta=atan2(-r.nz,r.nx);
+  const angle=speed>.12?atan2(-vz,vx):theta+.12*sin(m.phase+.4*age);
+  const {size,phase,id,variant,coat}=m;
+  const swim=smooth(-.35,.93,t)*(1-smooth(p.end-1.02,p.end+.25,t));
+  const leap=clamp((t+1.13)/1.18,0,1);
+  const lift=sin(leap*Math.PI);
+  const run=smooth(2.4,5.1,speed);
+  const shore=clamp((t-p.end+2)/3,0,1);
+  const impact=exp(-((t-.16)**2)/.088);
+  // Record the position and direction of the front hooves at touchdown.
+  // Spray stays in the world as the swimmer is carried downstream.
+  let splash;
+  if(t>-.53&&t<2){
+    if(!m.hit){
+      let lo=-.43,hi=.46;
+      for(let i=0;i<8;i++){
+        const m0=(lo+hi)*.5,q=path(r,m,m0);
+        if(q.u+bankWidth(r,q.v)<1.04)lo=m0;
+        else hi=m0;
+      }
+      const q=path(r,m,hi),b=path(r,m,hi+.06);
+      const l=1/hypot(b.x-q.x,b.z-q.z);
+      m.hit={x:q.x,z:q.z,c:(b.x-q.x)*l,s:(b.z-q.z)*l,time:hi};
+    }
+    splash={...m.hit,age:(t-m.hit.time)/m.pace};
+  }
+  const head=smooth(-3,-1.16,t)*(1-smooth(.32,1.4,t));
+  const step=phase+((1.55*4.5)*t+(9.6-1.55*4.5)*span(t,-2.2,-1.1)
+      +(5.68-9.6)*span(t,-.18,.18)+(9.7-5.68)*span(t,p.end-1.4,p.end+.4)
+      +(6.44-9.7)*span(t,p.end+2,p.end+5))/size;
+  return {id,group:wave.id,x:p.x,z:p.z,angle,speed,vx,vz,size,phase,variant,kind:'Wildebeest',young:size<.8,
+    run,stride:smooth(.04,.68,speed),step,look:.13*cos(.85*time+phase),graze:0,stalk:0,coat,range,passage:true,
+    splash,crossing:t>=-1.72&&t<p.end+3.8,swim,lift,leap,impact,head,shore,submerged:swim>.35,inRiver:swim>.04,
+    activity:swim>.65?'swim':speed>.12?'travel':'watch'};
+}
+// A resident crocodile shares the reach with the migrants, even in the
+// green season. Long breaths and brief dives are independent of the herd.
+function reptile(r,seed,time,day){
+  const phase=((seed^r.salt)>>>0)%441*.12;
+  const t=time+phase;
+  const travel=t*.035;
+  const u=r.width*.52+3.24*Math.cos(travel)+1.22*sin(.133*t);
+  const v=-18+8.7*sin(travel)+.83*sin(.156*t);
+  const guide=.035;
+  const du=-3.24*sin(travel)*guide+.162*cos(.133*t);
+  const dv=8.7*cos(travel)*guide+.129*cos(.156*t);
+  const vx=du*r.nx+dv*r.dx,vz=du*r.nz+dv*r.dz;
+  const speed=hypot(vx,vz),size=.86+(((seed*3+r.salt)>>>0)%372)*.00087;
+  const dive=smooth(.49,.95,cos(.071*t+.61*sin(.12*t)));
+  return {id:r.id+'-croc',group:r.id+'-croc',...riverPoint(r,u,v),phase,kind:'Crocodile',
+    size,angle:atan2(-vz,vx),speed,vx,vz,look:0,graze:0,step:t,stride:clamp(speed*1.9,0,1),
+    run:0,submerged:true,inRiver:true,dive,activity:dive>.37?'dive':'float'};
+}
+// How long to wait at this bank for the same swimmer to take a breath.
+// This is a query. The reserve clock only advances if the visitor waits.
+export function timeToSurface(r,seed,now){
+  for(let seconds=0;seconds<=55;seconds+=.5){
+    if(reptile(r,seed,now+seconds).dive<=.036&&reptile(r,seed,now+seconds+4).dive<=.036)return seconds;
+  }
+  return null;
+}
+export function passage(seed){
+  const stages=new Map();
+  function group(r,index){
+    const id=r.id+'/'+index;
+    if(stages.size>14)stages.clear();
+    if(!stages.has(id))stages.set(id,wave(r,seed,index));
+    return stages.get(id);
+  }
+  return (x,z,time,day,list,calendar)=>{
+    const r=nearReach(x,z,453);
+    if(!r)return;
+    const n=floor(time/period);
+    let next=Infinity,current=null;
+    if(r.id==='wild0')list.push(reptile(r,seed,time,day));
+    if(!day.green&&(!day.afterDark||calendar)){
+      for(let i=n-1;i<=n+2;i++){
+        const w=group(r,i),age=time-w.first;
+        // A balked herd never commits. Leave a quiet gap until the next
+        // column. The optional wait advances to a real future wave.
+        if(w.flight)continue;
+        if(calendar){
+          // Herds which began approaching the water in daylight can
+          // finish in low light. A new column cannot begin after dark.
+          const dawn=calendar.conditionsAt(w.first-w.pause-15);
+          if(dawn.afterDark||dawn.green)continue;
+        }
+        if(age<0)next=min(next,-age);
+        if(age< -227||age>320)continue;
+        const dt=hold(age,w.pause);
+        if(age>=-w.pause-15&&age<w.last+16)current={...w,age};
+        for(const m of w.troop){
+          const a=sample(w,m,dt,age,time,x,z);
+          if(a)list.push(a);
+        }
+      }
+      for(let i=n+3;i<n+20&&next===Infinity;i++){
+        const w=group(r,i);
+        if(!w.flight&&!calendar?.conditionsAt(w.first-w.pause-15).afterDark)next=w.first-time;
+      }
+    }
+    const leader=current?.troop.find(m=>m.entry===0)?.id;
+    return {r,leader,group:current?.id,next,view:dist({x,z},r.stop)<54,age:current?.age,count:current?.troop.length,
+      passing:!!current&&current.age>=-1.7&&current.age<current.last,
+      gathered:!!current&&current.age< -1.7,over:!!current&&current.age>current.last};
+  };
+}

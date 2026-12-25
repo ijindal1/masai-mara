@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.wrangler/
+.DS_Store
+.astro/
+.env
+.env.*
+*.log
+Play *.html
+Fieldwork/Retest/evidence/
+Fieldwork/Retest/logs/
+Fieldwork/stills/

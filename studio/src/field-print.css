@@ -1,0 +1,53 @@
+#myJourney{margin:22px 0 16px;display:grid;grid-template-columns:1.08fr 1fr;gap:clamp(18px,3vw,38px);align-items:center}
+#myJourney .trailPlate{min-width:0}
+#myJourney .trailPlate a{justify-content:flex-start;display:inline-block;font-size:10px;color:#6f705f;margin-top:4px;font-weight:400}
+#myJourney a:hover{text-decoration:underline}
+#openTrail{display:grid;grid-template-columns:1fr 24px;gap:1px 7px;align-items:center;padding:0 17px 12px;border-radius:9px;color:var(--ivory);background:#254637;text-align:left;width:100%;overflow:hidden}
+#openTrail canvas{grid-column:1/3;display:block;width:calc(100% + 34px);height:auto;margin:0 -17px 10px}
+#openTrail:hover{background:#345c42}
+#openTrail span{font-weight:600;font-size:15px}
+#openTrail small{line-height:1.4;font-size:12px;font-weight:450;color:#f6e2ba}
+#openTrail svg{grid-row:2/4;grid-column:2}
+#myJourney .entryPage{display:flex;min-width:0;align-items:flex-start;flex-direction:column;gap:13px;padding-bottom:17px}
+#myJourney label.kicker{margin:0}
+#myBeads{width:min(100%,218px);height:auto}
+#fieldNote{color:#223c30;width:100%;background:repeating-linear-gradient(transparent 0 28px,#59513e34 28px 29px);font:italic 21px/29px Baskerville,Georgia,serif;border:0;resize:none;border-radius:0;display:block;padding:0;min-height:87px;user-select:text;-webkit-user-select:text;caret-color:#186447}
+#fieldNote:focus-visible{outline:2px solid #866937;outline-offset:5px}
+#fieldNote::placeholder{color:#807763;opacity:1}
+#noteSaved{color:#42604c;font-size:13px;line-height:1.32}
+#noteWarning{color:#84421f;font-size:13px}
+#makePrint{font-size:14px;min-height:42px;color:#244532;gap:9px}
+#makePrint:hover{text-decoration:underline;text-underline-offset:4px}
+#makePrint svg{width:17px}
+#book #count{font-size:14px;color:#585847;margin:8px 0 19px}
+#book #wildlifeAlbum{border-top:1px solid #35351a35;padding-top:18px}
+#letter{width:min(1195px,95vw);padding:clamp(20px,3vw,38px)}
+#letter[open]{display:grid;grid-template-columns:2.38fr 1fr;align-items:start;gap:clamp(18px,2.32vw,33px)}
+#letter h2{font-size:clamp(30px,3.3vw,46px);letter-spacing:-.04em;line-height:1.05;margin:20px 0 0;max-width:9em}
+#letter .kicker{padding-right:35px}
+#letter p{font-size:14px;color:#4a544a;margin:13px 0}
+#letter label{display:block;font-size:13px;font-weight:600}
+#letter textarea{display:block;font:italic 18px/1.18 Baskerville,Georgia,serif;resize:none;background:#fffaf1;box-sizing:border-box;border:1px solid #43532c50;border-radius:7px;color:var(--ink);padding:11px;margin:7px 0;width:100%}
+#letter canvas{width:100%;max-height:72vh;object-fit:contain;display:block;filter:drop-shadow(0 5px 11px #352a1133)}
+#chooseFrames{display:flex;align-items:center;gap:7px;overflow:auto;scrollbar-width:thin}
+#chooseFrames button{padding:0;width:74px;height:60px;position:relative;overflow:hidden;border-radius:6px;margin:0 0 7px}
+#chooseFrames img{display:block;width:100%;height:100%;object-fit:cover}
+#chooseFrames button span{position:absolute;right:4px;bottom:4px;border-radius:50%;color:#1f3525;background:#fff7e8;line-height:21px;width:21px;font-size:13px}
+#chooseFrames button[aria-pressed=true]{outline:2px solid #e6b565;outline-offset:-2px}
+#chooseFrames button:hover{transform:none}
+#editor{min-width:0}
+#letter #saveLetter{margin-top:14px}
+@media(max-width:800px){
+ #letter[open]{display:flex;flex-direction:column;padding-top:58px}
+ #letter #editor{width:100%}
+ #letter .kicker{display:none}
+ #letter h2{margin-top:0;max-width:none}
+ #letter canvas{max-height:42dvh}
+}
+@media(max-width:675px){
+ #myJourney{grid-template-columns:1fr;gap:17px}
+ #myJourney .entryPage{padding-bottom:0;gap:10px}
+ #fieldNote{font-size:19px}
+ #openTrail small{font-size:11px}
+ #book #count{font-size:13px}
+}

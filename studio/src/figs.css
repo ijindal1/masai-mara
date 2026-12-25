@@ -1,0 +1,20 @@
+[data-lunch] :is(#ride,#pedals,#company,#lightButton,#fly,#weather,#grade),.clean #lunch,[data-talking] #lunch{display:none!important}
+#company #joinTable{background:#ffe6af;color:#142219;font-weight:600}
+#lunch{position:absolute;bottom:var(--bottom);left:var(--side);right:var(--side);display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none;gap:14px}
+#lunch .marketActions{pointer-events:auto;margin-left:auto}
+#picnicLocation h2{font:400 clamp(30px,3.45vw,59px)/1.05 Georgia,serif;letter-spacing:-.045em;text-shadow:0 2px 15px #221c0b;margin:.12em 0}
+#lunch .marketActions button{font-size:14px;background:#142218db;border:1px solid #fff9db68;border-radius:24px;padding:0 17px;min-height:44px}
+#lunch .marketActions button.primary{color:#243428;background:#fff9e8}
+#lunch .marketActions button:disabled{opacity:.6;cursor:default}
+#lunch .marketActions button:enabled:hover{color:#2a3021;background:#f0d498}
+@media(max-width:685px){
+ #lunch{align-items:center;flex-direction:column;text-align:center}
+ #lunch .marketActions{margin:0;gap:6px;flex-wrap:wrap}
+ #lunch .marketActions button{padding:0 13px;font-size:13px}
+ [data-lunch=photo] #toJeep{display:none}
+}
+@media(max-height:540px){
+ #picnicLocation{display:none}
+ #lunch .marketActions{margin:auto}
+ #lunch .marketActions button{font-size:12px;min-height:34px}
+}

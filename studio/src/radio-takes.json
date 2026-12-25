@@ -1,0 +1,220 @@
+{
+  "stand": {
+    "place": "wild4",
+    "x": -9391.766,
+    "z": 6324.931,
+    "angle": -1.284,
+    "seed": 4157,
+    "start": 1490.432,
+    "length": 20.62,
+    "green": false,
+    "actors": [
+      "-449971p/0",
+      "-449971/13"
+    ],
+    "at": 10.109,
+    "minutes": 1010
+  },
+  "hunt": {
+    "place": "wild7",
+    "x": -26652.543,
+    "z": -16785.142,
+    "angle": -1.078,
+    "seed": 1703,
+    "start": 474.157,
+    "length": 14.74,
+    "green": true,
+    "actors": [
+      "-1260080p/0",
+      "-1260080/4"
+    ],
+    "at": 8.5,
+    "minutes": 1070
+  },
+  "spar": {
+    "place": "wild4",
+    "x": -9006.076,
+    "z": 6165.697,
+    "angle": -0.975,
+    "seed": 4157,
+    "start": 1205.389,
+    "length": 17.266,
+    "green": false,
+    "actors": [
+      "-429971/0",
+      "-429971/1"
+    ],
+    "at": 6.596,
+    "minutes": 1010
+  },
+  "cubs": {
+    "place": "wild7",
+    "x": -26556.687,
+    "z": -16836.594,
+    "angle": -1.078,
+    "seed": 26842,
+    "start": 448.823,
+    "length": 18,
+    "green": false,
+    "actors": [
+      "-1260080/0",
+      "-1260080/1"
+    ],
+    "at": 7,
+    "minutes": 770
+  },
+  "spotted": {
+    "place": "wild5",
+    "x": -19646.629,
+    "z": -10387.854,
+    "angle": 0.214,
+    "seed": 7000,
+    "start": 578.125,
+    "length": 21,
+    "green": false,
+    "actors": [
+      "panther/22"
+    ],
+    "at": 14.07,
+    "minutes": 438
+  },
+  "giraffe": {
+    "place": "wild7",
+    "x": -27322.246,
+    "z": -18488.917,
+    "angle": 0.28,
+    "seed": 965,
+    "start": 1790.557,
+    "length": 16,
+    "green": true,
+    "actors": [
+      "-1290088/0",
+      "-1290088/1"
+    ],
+    "at": 8,
+    "minutes": 1070
+  },
+  "family": {
+    "place": "wild4",
+    "x": -9237.802,
+    "z": 6966.165,
+    "angle": 1.63,
+    "seed": 1990,
+    "start": 271.059,
+    "length": 16,
+    "green": true,
+    "actors": [
+      "-439968/0",
+      "-439968/1"
+    ],
+    "at": 8,
+    "minutes": 1035
+  },
+  "pod": {
+    "place": "wild11",
+    "x": -33526.842,
+    "z": -32958.895,
+    "angle": -2.159,
+    "seed": 1744,
+    "start": 2557.627,
+    "length": 15,
+    "green": true,
+    "actors": [
+      "-1590156/0",
+      "-1590156/1"
+    ],
+    "at": 4.4,
+    "minutes": 568
+  },
+  "road": {
+    "place": "gate0",
+    "x": -45.86472,
+    "z": 82.957403,
+    "angle": 2.84483,
+    "seed": 46,
+    "start": 0,
+    "length": 29,
+    "minutes": 840,
+    "green": false,
+    "actors": [
+      "4990000/31"
+    ]
+  },
+  "browse": {
+    "place": "wild6",
+    "x": -5761.805,
+    "z": -1612.893,
+    "angle": 0.47064050200613944,
+    "seed": 41,
+    "start": 594.178,
+    "length": 14.9,
+    "green": true,
+    "actors": [
+      "-280008/0"
+    ],
+    "at": 6,
+    "minutes": 505
+  },
+  "gazelle": {
+    "place": "wild3",
+    "x": -51615.332,
+    "z": -6404.774,
+    "angle": -2.017,
+    "seed": 4157,
+    "start": 348.199,
+    "length": 12.15,
+    "green": false,
+    "actors": [
+      "-2440031/t0",
+      "-2440031/t1"
+    ],
+    "at": 6.442,
+    "minutes": 985
+  },
+  "reeds": {
+    "place": "wild0",
+    "x": -34423.961,
+    "z": -2653.536,
+    "angle": -0.508,
+    "seed": 187,
+    "start": 1025,
+    "length": 11.2,
+    "green": true,
+    "actors": [
+      "wild0-croc"
+    ],
+    "at": 4,
+    "minutes": 543
+  },
+  "whoop": {
+    "place": "wild11",
+    "x": -24892.777,
+    "z": -32594.701,
+    "angle": -0.734,
+    "seed": 218,
+    "start": 1317,
+    "length": 17,
+    "green": false,
+    "actors": [
+      "clan2.0"
+    ],
+    "at": 2,
+    "minutes": 1066
+  },
+  "stripes": {
+    "place": "wild4",
+    "x": -9320.096,
+    "z": 6972.096,
+    "angle": 1.484,
+    "seed": 466,
+    "start": 2029,
+    "length": 15,
+    "green": false,
+    "actors": [
+      "-439968/0",
+      "-439968/2"
+    ],
+    "at": 4,
+    "minutes": 510
+  }
+}

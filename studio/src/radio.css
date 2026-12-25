@@ -1,0 +1,54 @@
+#reportUI{color:#fffbf4;text-shadow:0 2px 6px #0009}
+#reportTag,#reportLabel{font-size:11px;letter-spacing:.1em;line-height:1.4;text-transform:uppercase;display:block;font-weight:600}
+#reportTag{color:var(--gold)}
+#reportTitle{display:block;font:normal clamp(26px,3vw,50px)/1.15 Baskerville,Georgia,serif;letter-spacing:-.035em;margin:.14em 0}
+#runningTime{height:3px;max-width:320px;margin:14px 0 13px;border-radius:4px;background:#fffbf44d;overflow:hidden}
+#reportProgress{display:block;height:100%;width:100%;background:#ffdf98;transform-origin:left}
+#reportUI button{height:42px;width:auto;padding-inline:17px;font-size:14px}
+#reportUI .row{gap:8px}
+#reportToggle{min-width:83px}
+[data-report] :is(#dashboard,#company,#uturn,#aerial,#pedals,#lightButton,#watchNight){display:none!important}
+[data-report] #game #fieldVoice{height:max-content;bottom:auto;top:calc(max(4.2vh,22px,env(safe-area-inset-top)) + 67px)}
+[data-report] #ride{display:flex}
+[data-report] #tools{display:flex}
+[data-report].clean #ride{display:none}
+@media(max-width:885px){
+ [data-report] #game #ride{display:flex;flex-direction:column-reverse;gap:15px;align-items:flex-start}
+ [data-report] #game #tools{display:flex}
+ [data-report] #game #tools button{height:39px;width:42px}
+ [data-report] #game #tools #raise{width:auto;font-size:13px;gap:6px;padding-inline:14px}
+ [data-report].clean #game #ride{display:none}
+ #reportUI .row{gap:5px;flex-wrap:wrap}
+ #reportUI button{padding-inline:12px;min-height:38px;height:38px;font-size:12px}
+ #reportToggle{min-width:70px}
+ #runningTime{margin:9px 0}
+ #reportTag,#reportLabel{font-size:10px}
+}
+@media(max-height:550px){
+ [data-report] #game #ride{flex-direction:row;align-items:end;justify-content:space-between;gap:0}
+ #reportUI #reportTitle{font-size:22px;line-height:1.1}
+ #reportUI #reportTag{display:none}
+ #reportUI .row{gap:4px}
+ #reportUI button{font-size:12px;height:34px;padding-inline:12px}
+ [data-report] #game #fieldVoice{top:58px;bottom:auto;left:50%;right:auto;transform:translateX(-50%);max-width:66vw;}
+}
+
+#roadMoments{margin:18px 0;border-radius:12px;background:#30452e0c;overflow:hidden}
+#roadMoments button{font-size:14px;font-weight:600;padding:11px 15px;justify-content:flex-start;gap:9px;text-align:left;min-height:44px;line-height:1.3}
+#roadMoments button:hover{background:#24452712;transform:none}
+#roadMoments svg{width:17px;height:17px;flex:none}
+#roadMoments small{color:#555741;display:block;font-size:12px;font-weight:500;line-height:1.35}
+#roadMoments #playRecent{display:flex;width:100%;flex-wrap:wrap;color:#2b4833}
+#playRecent small{margin-left:auto}
+#savedDrives>div{display:flex;align-items:center;border-top:1px solid #2d39191a}
+#savedDrives>div:first-child{border-top:0}
+#savedDrives button:first-child{flex:1 1 0;min-width:0}
+#savedDrives button:last-child{color:#5a4e40;min-width:44px;justify-content:center;align-self:stretch;font-size:12px}
+#savedDrives button>span{overflow-wrap:anywhere}
+#reportUI #keepDrive{color:var(--gold)}
+@media(max-width:740px){
+ #roadMoments button{padding:10px 12px}
+ #roadMoments #playRecent{gap:5px 9px}
+ #playRecent small{margin-left:26px;width:100%}
+ #reportUI #keepDrive{padding-inline:9px}
+}

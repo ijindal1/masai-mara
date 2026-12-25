@@ -1,0 +1,16 @@
+#displaySettings{border-block:1px solid #44391f30;padding:15px 0;margin:0 0 22px;font-size:14px}
+#displaySettings>div:first-child{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+#displaySettings output{font-variant-numeric:tabular-nums;font-size:13px;color:#6e5428}
+#displaySettings [role=radiogroup]{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;background:#e7e2d5;gap:3px;border-radius:30px;margin:9px 0 8px}
+#displaySettings label{position:relative}
+#displaySettings input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0}
+#displaySettings span{display:grid;place-items:center;min-height:40px;border-radius:23px;font-size:13px;font-weight:550}
+#displaySettings input:hover+span{background:#f9f5ed}
+#displaySettings input:checked+span{background:#293f32;color:#fff9ec}
+#displaySettings input:focus-visible+span{outline:2px solid #956013;outline-offset:2px}
+#displaySettings small{display:block;color:#565744;font-size:13px}
+#displayHelp{display:none}
+@media(max-width:480px){
+ #displayHelp{display:flex;width:100%;height:44px;border-top:1px solid #d9d1bf;margin-top:5px;font-size:14px}
+ #displaySettings span{min-height:44px}
+}

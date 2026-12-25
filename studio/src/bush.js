@@ -1,0 +1,327 @@
+import {contactGrass,closePatch} from './underfoot.js';
+import * as T from 'three';
+import {outcrop,mineral} from './outcrop.js';
+import {planting} from './standing-cover.js';
+import {veldMap,cover as coverMap} from './veld.js';
+import {tussocks} from './tussocks.js';
+import {seedHeads} from './stems.js';
+import {Batch,grove,materials} from './flora.js';
+import {rng} from './land.js';
+import {sites} from './bush-sites.js';
+import {feedingGrove} from './feeding-grove.js';
+import {riverGrove} from './river-grove.js';
+import {makeBatch,standFrustum} from './stand-frustum.js';
+import {treeForm} from './tree-form.js';
+import {lunchScenery} from './fig-scene.js';
+import {waterways} from './bush-water.js';
+
+const V=(...v)=>new T.Vector3(...v);
+const {floor,sin,cos,min,max,hypot,PI,abs}=Math,tau=PI*2;
+const id=(x,z)=>x*100000+z;
+const green=zone=>['camp','river','marsh'].includes(zone);
+const habitat=(ctx,x,z)=>ctx.free?ctx.zoneAt(x,z):ctx.zone(ctx.nearest(x,z).s);
+
+// Only keep a small, deterministic window of active terrain, irrespective
+// of route length. Cells are indexed by ground position, not drive time.
+function stream(size,radius,plant,onChange,focus=false){
+  const tiles=new Map();
+  let x0,z0,u0,v0;
+  function update(x,z){
+    const cx=floor(x/size),cz=floor(z/size);
+    const watching=focus&&closePatch.strength>.012;
+    const u=watching?floor(closePatch.x/size):null,v=watching?floor(closePatch.z/size):null;
+    if(cx===x0&&cz===z0&&u===u0&&v===v0)return;
+    x0=cx;z0=cz;u0=u;v0=v;
+    const keep=new Set();
+    function request(a,b,n){
+      for(let i=a-n;i<=a+n;i++)for(let j=b-n;j<=b+n;j++){
+        if((a-i)**2+(b-j)**2>(n+.35)**2)continue;
+        const k=id(i,j);keep.add(k);
+        if(!tiles.has(k))tiles.set(k,plant(i*size,j*size,rng(Math.imul(i,133653)+Math.imul(j,94943)+3476)));
+      }
+    }
+    request(cx,cz,radius);
+    if(watching)request(u,v,2);
+    for(const [k,patch] of tiles)if(!keep.has(k)){
+      patch?.dispose?.();tiles.delete(k);
+    }
+    onChange?.(tiles,x,z);
+  }
+  update.dispose=()=>{for(const p of tiles.values())p?.dispose?.();tiles.clear()};
+  return update;
+}
+
+function meadow(root,ctx,clock,obstructed){
+  const map=veldMap(rng),shade=ctx.canopy;
+  const mat=new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.09,alphaToCoverage:true,side:T.DoubleSide});
+  const fine=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  for(const m of [mat,fine])m.onBeforeCompile=shader=>{
+    shader.uniforms.grassTime=clock;
+    Object.assign(shader.uniforms,ctx.climate);
+    if(shade)Object.assign(shader.uniforms,shade.uniforms);
+    shader.vertexShader=(shade?.shader??'')+'uniform float grassTime,greenAmount,rainAmount; attribute float rise; attribute float stem;\n'+shader.vertexShader
+      .replace('#include <color_vertex>',`
+        #include <color_vertex>
+        float growth=.65+.21*sin(position.x*.071+position.z*.108)+.12*sin(position.x*.32-position.z*.19);
+        vColor.rgb*=mix(vec3(1.),vec3(.35,1.14,.48),greenAmount*growth*(1.-.24*stem));
+        vColor.rgb*=1.-rainAmount*.14;
+        ${shade?'vColor.rgb *= mix(vec3(1.),vec3(.23,.32,.37),canopy(position.xz));':''}
+      `)
+      .replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float range=distance(cameraPosition,position);
+      float fade=${m===fine?'smoothstep(8.5,14.,range)':'smoothstep(35.,74.,range)*(1.-studyAt(position.xz))'};
+      transformed.y+=stem*rise*((1.-fade)*(1.+.17*greenAmount)-1.);
+      // Use the same travelling gust as the acacias, stronger at the tips.
+      float wave=grassTime*1.35-position.x*.31+position.z*.14;
+      float gust=(.68+.32*sin(wave*.37))*(sin(wave)+.34*sin(wave*1.32+position.z*.76));
+      float ripples=sin(wave*2.8+position.z*1.83+position.x*.21);
+      float bend=stem*stem*rise*(1.-fade)*(.119*gust+.018*ripples+.047*rainAmount*(1.+gust));
+      transformed.xz+=vec2(.99,-.49)*bend;
+      transformed.y-=.16*abs(bend);
+    `);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal*=faceDirection;');
+    if(m===mat)coverMap(shader);
+    contactGrass(shader);
+  };
+  const size=24;
+  function plant(x0,z0,r){
+    const p=[],n=[],uv=[],c=[],idx=[],rise=[],stem=[];
+    // A bilinear field records the local slope, verges and wet channels.
+    const step=1.5,count=size/step,field=[];
+    for(let j=0;j<=count;j++)for(let i=0;i<=count;i++){
+      const x=x0+i*step,z=z0+j*step,q=ctx.nearest(x,z,0);
+      const w=ctx.water(x,z,false),mask=min(ctx.trackMargin?.(x,z,q)??q.d-3.24,w?w.d-w.width:100,obstructed(x,z)?-.85:100);
+      const bed=ctx.bank?.(x,z);
+      const worn=bed?max(bed.worn,bed.verge,.82*(1-min(1,abs(bed.v+20)*.04))*+(bed.u>0)):0;
+      const grazed=ctx.forage?.(x,z)??0;
+      // Keep open grazing lawns between taller stands of sedge.
+      // These banks are seen edge-on from the seated visitor, 30–45 m away.
+      const clumps=T.MathUtils.smoothstep(.43*sin(.14*x+.092*z)+.35*cos(.31*z-.118*x)+.24*sin(.053*z+.047*x),-.02,.87);
+      const margin=w?T.MathUtils.smoothstep(w.d-w.width,1.2,ctx.free?8.7:17):1;
+      const crop=(.463+.379*clumps)*(.28+.72*margin);
+      field.push({y:ctx.height(x,z,q),edge:bed&&w&&Math.abs(bed.v)<14?min(mask,w.d-w.width-5.8):mask,worn,crop:crop*(1-.59*grazed)});
+    }
+    const zone=habitat(ctx,x0+12,z0+12);
+    const lush=green(zone),sedge=zone==='marsh',dry=zone==='plains',short=zone==='camp'||zone==='village'&&!(ctx.free&&x0*x0+z0*z0<128**2);
+    const meadowLight=sedge||lush||short?1:1.068+.121*(1-T.MathUtils.smoothstep(Math.hypot(x0+12,z0+12),94,184));
+    function clump(x,y,z,h,width,angle,b,seed,tile,tilt){
+      const dx=cos(angle)*width*.5,dz=sin(angle)*width*.5,k=p.length/3;
+      const u=.25*(tile%4)+.001,v=.5*floor(tile/4)+.002;
+      const lean=.14*h+tilt*.71,arc=tilt*.43;
+      const amber=sedge?min(1,seed**2+.17*sin(.19*x+.253*z)+.08):0;
+      p.push(x-dx,y,z-dz,x+dx,y,z+dz,x+dx+lean,y+h,z+dz+arc,x-dx+lean,y+h,z-dz+arc);
+      uv.push(u,v,u+.248,v,u+.248,v+.496,u,v+.496);rise.push(h,h,h,h);stem.push(0,0,1,1);
+      for(let i=0;i<4;i++){
+        const col=b*meadowLight*(i<2?.698:1.016);
+        n.push(.17*cos(angle),.97,.18*sin(angle));
+        if(sedge)c.push(col*(.318+amber*.41),col*(.667+amber*.093),col*(.173+amber*.18));
+        else c.push(col*(lush?.476:seed<.18?.74:.96),col*(lush?.884:.848),col*(lush?.426:.807));
+      }
+      idx.push(k,k+1,k+2,k,k+2,k+3);
+    }
+    for(let i=0;i<(sedge?2178:1945);i++){
+      const x=r()*size,z=r()*size,u=floor(x/step),v=floor(z/step),f=x/step-u,g=z/step-v;
+      const a=v*(count+1)+u,b=a+count+1;
+      const read=k=>((1-f)*field[a][k]+f*field[a+1][k])*(1-g)+g*((1-f)*field[b][k]+f*field[b+1][k]);
+      const d=read('edge');if(d<.08)continue;
+      const sx=x0+x,sz=z0+z,y=read('y')-.056;
+      // Irregular tufts. Offset clusters so they do not recur in straight
+      // bands when seen obliquely from the passenger window.
+      const curl=sin(.133*sx+.31*sz)*1.1+.58*sin(.61*sx-.23*sz);
+      const patch=.47*sin(sx*.46+sz*.21+curl)+.31*sin(sx*.133-sz*.53-.52*curl)+.22*sin(sz*1.9+.61*sx);
+      const wear=read('worn');
+      if(wear>.63&&patch<.39*wear&&r()<wear*.82)continue;
+      const edge=min(1,.31+d*.77+.15*patch)*(1-.84*wear);
+      const canopy=read('crop');
+      const h=(.81+.57*r()+patch*.292)*edge*(short?.46:dry?.94:1.04)*(canopy+.12*(1-canopy));
+      const light=.67+r()*.36+patch*.13;
+      const angle=r()*PI,seed=r(),w=(1.014+r()*.664)*edge*(.43+.57*canopy),tilt=(r()-.5)*.37*edge*canopy;
+      if(sedge&&d<28){
+        const bladeWidth=w*(.37+.31*seed);
+        const u=sin(angle)*.126,v=cos(angle)*.126;
+        const grow=.94+.29*sin(sx*1.19+sz*.34+curl)*seed;
+        clump(sx-u,y+.024,sz+v,h*grow,bladeWidth,angle,light,seed,i%8,tilt);
+        clump(sx+u,y+.017,sz-v,h*(1.06-seed*.48),bladeWidth*1.13,angle+1.83,light*.91,1-seed,(i+3)%8,-tilt*.42);
+        if(i%2)clump(sx+.36*v,y-.01,sz+.36*u,h*.83,w*.89,angle-.97+seed*.4,light,.66*seed,(i+6)%8,tilt);
+        continue;
+      }
+      clump(sx,y,sz,h,w,angle,light,seed,i%8,tilt);
+      if(d<26&&i%4!==0){
+        const shift=(seed-.5)*.47*edge;
+        clump(sx+.67*shift,y,sz+shift,h*(.57+.4*seed),w*.81,angle+1.27+.45*seed,light*.94,seed,(i+5)%8,-tilt);
+      }
+    }
+    if(!p.length)return null;
+    const geo=new T.BufferGeometry();geo.setIndex(idx);
+    for(const [key,arr,size] of [['position',p,3],['normal',n,3],['color',c,3],['uv',uv,2],['rise',rise,1],['stem',stem,1]])
+      geo.setAttribute(key,new T.Float32BufferAttribute(arr,size));
+    const mesh=new T.Mesh(geo,mat);mesh.receiveShadow=true;root.add(mesh);
+    return {dispose(){root.remove(mesh);geo.dispose()}};
+  }
+  // Full 3D ribbons near the passenger break up straight edges at glancing
+  // angles. Short green leaves grow under the taller dry stems.
+  function blades(x0,z0,r){
+    const p=[],n=[],c=[],idx=[],rise=[],stem=[];
+    const zone=habitat(ctx,x0+4,z0+4),lush=green(zone),short=zone==='camp'||zone==='village';
+    for(let i=0;i<(zone==='marsh'?615:364);i++){
+      const x=x0+r()*8,z=z0+r()*8,q=ctx.nearest(x,z,0);
+      const d=ctx.trackMargin?.(x,z,q)??q.d-2.91;
+      if(d<-.19||obstructed(x,z))continue;
+      const water=ctx.water(x,z,false);if(water&&water.d<water.width)continue;
+      const y=ctx.height(x,z,q)-.026;
+      const edge=min(1,.18+max(0,d)*.85);
+      const bank=ctx.bank?.(x,z);
+      const grazed=ctx.forage?.(x,z)??0;
+      const h=(.47+r()*.56)*edge*(short?.46:1)*(bank?1-.84*max(bank.worn,bank.verge):1)*(.64-.35*grazed);
+      const tint=1-r()**2,scale=.74+.48*r();
+      const red=scale*(lush?.13:.26+.31*tint),greenish=scale*(lush?.31:.26+.145*tint),blue=scale*(lush?.054:.083+.11*tint);
+      const rot=r()*tau;
+      for(let j=0;j<(zone==='marsh'?9:6);j++){
+        const a=rot+2.4*j,dx=cos(a),dz=sin(a),w=.0024+.0055*r();
+        const len=h*(.42+.72*r()),arc=len*(.08+.51*r()),k=p.length/3;
+        const rootX=x+dx*.075,rootZ=z+dz*.075;
+        for(let v=0;v<5;v++){
+          const t=v===4?1:v<2?0:.59,f=v===4?0:w*(v%2===0?-1:1);
+          const reach=arc*t*t,light=[.42,.43,.91,.94,1.26][v];
+          p.push(rootX+dx*reach+dz*f+t*t*len*.16,y+t*len*(1-.27*t*arc),rootZ+dz*reach-dx*f);
+          n.push(.62*dx,.77,.62*dz);c.push(red*light,greenish*light,blue*light);rise.push(len);stem.push(t);
+        }
+        idx.push(k,k+1,k+2,k+2,k+1,k+3,k+2,k+3,k+4);
+      }
+    }
+    if(!p.length)return null;
+    const geo=new T.BufferGeometry();geo.setIndex(idx);
+    for(const [key,arr,size] of [['position',p,3],['normal',n,3],['color',c,3],['rise',rise,1],['stem',stem,1]])
+      geo.setAttribute(key,new T.Float32BufferAttribute(arr,size));
+    const mesh=new T.Mesh(geo,fine);mesh.receiveShadow=true;root.add(mesh);
+    return {dispose(){root.remove(mesh);geo.dispose()}};
+  }
+  const close=stream(8,2,blades),mid=stream(size,4,plant,null,true);
+  return {update(x,z){close(x,z);mid(x,z)},dispose(){close.dispose();mid.dispose();map.dispose();mat.dispose();fine.dispose()}};
+}
+
+// High and low detail forms reuse the same local tree generators as the
+// entrance drive. Instance matrices change only when the jeep enters a cell.
+function woodland(root,ctx,mats,plan,scene,sun){
+  const species=[],depths=[mats.woodDepth,mats.leafDepth];
+  const rock=mineral();
+  const dummy=new T.Object3D();
+  // Each family keeps its characteristic fork, lean, canopy and palette
+  // when a tree changes mesh detail. Younger thorns fill gaps between the
+  // mature, flat-topped umbrellas and the taller riverine crowns.
+  const habits=[
+    {seed:5917,angle:1.28,width:1.16,arch:.16,fork:.43,lean:.16,slope:.021,leaf:0x8b8756,bark:0x665446,flush:1.03},
+    {seed:131,angle:.3,width:.67,arch:.27,fork:.21,lean:.084,slope:.08,leaf:0x6b7234,bark:0x675c45,flush:1.41},
+    {seed:40153,open:true,thin:.875,angle:4.52,width:.91,arch:.18,fork:.31,lean:.18,slope:.087,leaf:0x8a8448,bark:0x60564f,flush:.89},
+    {seed:313,open:true,thin:1.1,angle:3.27,width:.68,arch:.21,fork:.32,lean:.06,slope:.057,leaf:0x657b42,bark:0x655644,flush:1.46},
+    {seed:81053,angle:2.4,width:.59,arch:.32,fork:.23,lean:.12,slope:.11,leaf:0x737933,bark:0x544533,flush:1.36}
+  ];
+  function variant(seed,kind,habit,capacity){
+    const lush=habit?.seed===313||habit?.seed===81053;
+    const recipe={wood:new Batch(),leaves:new Batch()};
+    if(kind==='acacia')recipe.form=habit.form=treeForm();
+    const tree=grove(seed,recipe),model=new T.Group();
+    if(kind==='acacia')tree.acacia(V(0,0,0),8,habit.width,habit.angle,true,lush,habit);
+    if(kind==='near'||kind==='far')tree.reducedTree(habit.form,kind==='near',habit);
+    if(kind==='scrub')tree.thorn(1.35,habit.width,habit.leaf);
+    const shadows=kind!=='far';
+    if(kind==='stone'){
+      model.add(new T.Mesh(outcrop(seed),rock));
+    }else{
+      recipe.wood.commit(model,kind,mats.wood,depths[0],shadows);
+      recipe.leaves.commit(model,kind,mats.leaves,depths[1],shadows);
+    }
+    const group=model.children.map(m=>{
+      const mesh=new T.InstancedMesh(m.geometry,m.material,capacity);
+      mesh.castShadow=mesh.receiveShadow=shadows;
+      mesh.customDepthMaterial=m.customDepthMaterial;
+      mesh.name='Mara · '+kind;
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      mesh.count=0;root.add(mesh);return mesh;
+    });
+    const entry={group,capacity,count:0,...makeBatch(group,capacity)};species.push(entry);return entry;
+  }
+  const hero=habits.map(h=>variant(h.seed,'acacia',h,14));
+  const mid=habits.map(h=>variant(h.seed,'near',h,72));
+  const far=habits.map(h=>variant(h.seed,'far',h,550));
+  for(const habit of habits)delete habit.form;
+  const shrub=habits.map(h=>variant(h.seed,'scrub',h,138));
+  const stone=habits.map((_,i)=>variant(i,'stone',null,150));
+  function rebuild(tiles,x,z){
+    const points=[];
+    for(const group of tiles.values())for(const p of group){
+      const d=hypot(x-p.x,z-p.z);
+      if(d<(p.kind==='tree'?746:p.kind==='stone'?180:195))points.push([d,p]);
+    }
+    points.sort((a,b)=>a[0]-b[0]);
+    for(const m of species)m.count=0;
+    ctx.canopy?.paint(points,x,z);
+    // Use a few extra close models behind a subject. The foreground
+    // trees can consume all of the ordinary budget in a dense grove.
+    let close=0,portrait=0;
+    for(const [d,p] of points){
+      const i=p.family;
+      // Trees framing a focused animal resolve down to individual
+      // branchlets, within the same per-frame geometry budget.
+      const focused=closePatch.strength>.012&&p.kind==='tree'?
+        hypot(p.x-closePatch.x,p.z-closePatch.z):Infinity;
+      const m=p.kind==='stone'?stone[i]:p.kind==='scrub'?shrub[i]:
+        ((d<76||p.size>1.64&&d<114||focused<36)&&close++<18||focused<75&&portrait++<8)&&hero[i].count<14?hero[i]:
+          (d<194||focused<172)&&mid[i].count<72?mid[i]:far[i];
+      if(m.count>=m.capacity)continue;
+      dummy.position.set(p.x,p.y-.026,p.z);
+      dummy.rotation.set(0,p.a,0);
+      dummy.scale.set(p.size*p.stretch,p.size,p.size*(p.family===0?1.21:1));
+      dummy.updateMatrix();
+      m.plant(m.count++,dummy.matrix,p.colour);
+    }
+    for(const m of species)m.rebuild(m.count);
+  }
+  const release=standFrustum(scene,sun,species,ctx);
+  const update=stream(48,16,plan.tile,rebuild,true);
+  return {update,dispose(){
+    release();update.dispose();plan.dispose();
+    for(const m of species)for(const mesh of m.group){
+      root.remove(mesh);mesh.geometry.dispose();mesh.dispose();
+    }
+    for(const m of Object.values(mats))m.dispose();
+    rock.dispose();
+  }};
+}
+
+export function buildBush(parent,ctx,sun,sky){
+  const root=new T.Group();root.name='Regional scenery';parent.add(root);
+  const clock={value:0};
+  const mats=materials(clock,sky),river=waterways(root,ctx,clock,sky),places=sites(root,ctx,mats);
+  const plan=planting(ctx),{obstructed}=plan;
+  const picnicSite=lunchScenery(root,ctx,mats),forks=riverGrove(root,ctx,mats),browse=feedingGrove(root,ctx,mats);
+  const trees=woodland(root,ctx,mats,plan,parent.parent??parent,sun);
+  const grass=meadow(root,ctx,clock,obstructed);
+  const grassy=(x,z,edge)=>{
+
+    const q=ctx.nearest(x,z,0);
+    const space=ctx.trackMargin?.(x,z,q)??q.d-3.24;
+    if(space<edge||obstructed(x,z))return;
+    const wet=ctx.water(x,z,false);
+    if(wet&&wet.d<wet.width+1.13)return;
+    const bank=ctx.bank?.(x,z);
+    if(bank&&(bank.worn>.3||bank.verge>.7))return;
+    const lush=green(habitat(ctx,x,z));
+    const h=(lush?1.243:1.108)*(1-.72*(ctx.forage?.(x,z)??0))*
+      (.646+.592*T.MathUtils.smoothstep(space,.09,.786)-.167*T.MathUtils.smoothstep(space,4,11));
+    return {h,y:ctx.height(x,z,q),green:lush};
+  };
+  const tips=seedHeads(root,clock,(x,z)=>grassy(x,z,.21),ctx.climate);
+  const drift=tussocks(root,clock,ctx.climate,(x,z)=>grassy(x,z,.814));
+  function update(t,metres){
+    clock.value=t;const {x,z}=ctx.free?(ctx.flight?.ground??ctx.driver):ctx.along(metres);
+    river.update(x,z);places.update(x,z);picnicSite.update(x,z,t);forks.update(x,z,t);browse.update(x,z);trees.update(x,z);grass.update(x,z);drift(x,z);tips(x,z,!!ctx.flight);
+  }
+  update.dispose=()=>{
+    picnicSite.dispose();drift.dispose();tips.dispose();grass.dispose();forks.dispose();browse.dispose();trees.dispose();river.dispose();places.dispose();
+    root.removeFromParent();
+  };
+  return update;
+}

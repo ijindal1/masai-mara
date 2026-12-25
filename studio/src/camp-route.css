@@ -1,0 +1,30 @@
+#routeCamp,#turnChoice{
+  font:550 13px/1.1 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;
+  font-variant-numeric:tabular-nums;
+  border-radius:22px;
+  padding:0 11px;
+  height:32px;
+  gap:6px;
+  color:#fff9ec;
+  border:1px solid #fff9ec66;
+  background:#152318b8;
+  max-width:100%;
+  text-shadow:none
+}
+#routeCamp{margin-top:8px}
+#routeCamp span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#routeCamp b{font-weight:500;white-space:nowrap}
+#routeCamp svg{width:15px;height:15px}
+#routeCamp[aria-pressed=true]{color:#b9f8dd;border-color:#b9f8dd7a;background:#112821e6}
+#turnChoice{display:inline-flex;vertical-align:middle;margin:-7px 0 0 8px;background:#b9f8dd;color:#12231d}
+#turnChoice[aria-pressed=true]{background:#ffdfa0;color:#1a241b}
+#turnChoice:hover,#routeCamp:hover{box-shadow:inset 0 0 0 1px currentColor}
+@media(pointer:coarse),(max-width:900px){
+  #routeCamp,#turnChoice{font-size:12px;height:32px;padding:0 9px;gap:4px}
+  #turnChoice{display:flex;margin:0}
+  #routeCamp{margin-top:5px}
+  #routeCamp[aria-pressed=true]{font-size:11px}
+}
+@media(max-height:500px){
+  #routeCamp,#turnChoice{height:27px}
+}

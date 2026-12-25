@@ -1,0 +1,77 @@
+#lightPanel{
+  max-height:calc(100dvh - max(4.2vh,22px,env(safe-area-inset-top)) - 72px - env(safe-area-inset-bottom));
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+#lightPanel .conditions{
+  display:grid;
+  gap:8px;
+  margin:6px 0 0;
+  padding:13px 0 5px;
+  border-top:1px solid #fff5de32;
+}
+#lightPanel .conditions [role=group]{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  background:#05130d80;
+  border:1px solid #fff5de24;
+  padding:3px;
+  border-radius:11px;
+}
+#lightPanel .conditions button{
+  font-size:13px;
+  height:34px;
+  border-radius:8px;
+  gap:6px;
+  color:var(--ivory);
+}
+#lightPanel .conditions button:hover{background:#ffdf9d24;transform:none}
+#lightPanel .conditions button[aria-pressed=true]{color:#182016;background:var(--gold)}
+#lightPanel .conditions button:focus-visible{outline-offset:2px}
+#lightPanel .conditions svg{width:17px;height:17px}
+#lightPanel .conditions p{min-height:2.8em;color:#f4f2e3cc;font-size:12px;line-height:1.4;padding:2px 1px 0}
+#lightPanel #hours button[aria-pressed=true]{color:#fff;text-decoration:underline;text-underline-offset:4px}
+#lightPanel #joinNight{font-size:13px;color:#ffdfa1;min-height:38px;gap:8px}
+#joinNight svg{width:17px;height:17px}
+#watchNight .kicker{margin-bottom:10px}
+#watchNight .row{gap:7px;flex-wrap:wrap}
+#watchNight button{width:auto;padding-inline:16px;font-size:14px}
+@media(max-width:740px){
+ #game #ride:has(#watchNight:not([hidden])){display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+ #game #ride:has(#watchNight:not([hidden])) #tools{display:flex;gap:8px}
+ #watchNight button{font-size:13px;height:41px}
+}
+body[data-self=true]:is([data-season=green],[data-season=night]) #place small{font-size:0}
+body[data-self=true][data-season=night] #place small:after{content:"Kenya  /  Night drive";font-size:10px;letter-spacing:.15em}
+body[data-self=true][data-season=green] #place small:after{content:"Kenya  /  Green season";font-size:10px;letter-spacing:.15em}
+@media(pointer:coarse){#lightPanel .conditions button{height:39px}}
+@media(max-height:421px){
+  #lightPanel .conditions {gap:4px;padding:6px 0 0;margin:3px 0 0}
+  #lightPanel .conditions button{height:31px}
+  #lightPanel .conditions p{display:none}
+}
+#passTime{
+  display:flex;align-items:center;width:100%;padding:6px 9px;height:37px;
+  border:1px solid #ffdd9338;border-radius:11px;margin:6px 0 2px;gap:7px;
+  background:#05130d55;color:#fff8e9;font-size:13px
+}
+#passTime svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.6;fill:none}
+#passTime small{margin-left:auto;font-size:11.5px;color:#e1dec9}
+#passTime:is(:hover,[aria-pressed=true]){background:#ffdf9d24;transform:none}
+#passTime[aria-pressed=true]{color:var(--gold);border-color:#ffe29a93}
+#lightButton[data-running] svg{color:var(--gold)}
+#lightButton[data-running]::after{content:"";background:var(--gold);border-radius:50%;width:5px;height:5px}
+@media(max-width:410px){#passTime small{font-size:11px}}
+
+#lightPanel[data-camp-hour] :is(#savePlace,#passTime,#joinNight,#sunHour,[data-minute="1230"],[aria-label=Season]),
+#lightPanel[data-camp-hour="1230"] #hours{display:none}
+#lightPanel[data-camp-hour] #hours button{min-width:27%;height:39px;font-size:14px}
+#lightPanel[data-camp-hour] label{pointer-events:none}
+@media(max-width:745px){
+  [data-outing=camp] #place{display:none}
+  [data-outing=camp] nav{width:100%;justify-content:flex-end}
+  [data-outing=camp] #atlasOpen{margin-right:auto}
+}
+#lightPanel:not([data-camp-hour]) #campMinute,
+#lightPanel[data-camp-hour="1230"] #campMinute{display:none}
+#lightPanel #campMinute{margin:6px 0 0}

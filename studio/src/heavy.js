@@ -1,0 +1,249 @@
+// Elephant and hippo motion. Distance is measured in model metres.
+// Slow elephant steps follow a lateral sequence, with longer contact in
+// front. Timing informed by Hutchinson et al. (2006), doi:10.1242/jeb.02443.
+import * as T from 'three';
+import {foothold,contactHeight} from './pasture-loop.js';
+import {hoofLead,hoofPhase} from './wildlife.js';
+const {sin,cos,PI,min,max,atan2,sqrt,floor,abs}=Math;
+const tau=2*PI,unit=x=>min(1,max(0,x)),ease=x=>unit(x)**2*(3-2*unit(x));
+export const heavySupport=(elephant,fore)=>elephant?(fore?.727:.688):(fore?.664:.621);
+
+export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
+  const {hip,fore,shin,foot,ankle,s,restX,restZ}=leg;
+  const phase=hoofPhase(step,hoofLead(elephant?'Elephant':'Hippo'),0,fore,s)/tau;
+  const cycle=phase-floor(phase),duty=heavySupport(elephant,fore);
+  // Let the heel come up while the front of the pad still bears weight.
+  // The free swing begins slightly later in the longer hind stride.
+  const release=elephant?(fore?.137:.147):0;
+  const pin=track?foothold(track,leg,duty,hoofLead('Elephant'),release):null;
+  const drive=pin&&!track.turn?1:stride;
+  const f=pin?pin.u:unit((cycle-duty)/(1-duty)),arc=sin(PI*f),lift=arc*arc*drive;
+  const swing=unit((f-release)/(1-release));
+  const reach=pin?pin.reach:(duty*.5-cycle+ease(swing))*tau/(elephant?2.68:4.1)*stride;
+  const stance=pin?0:(.066*s+.035*sin(seed*2.87))*(1-stride);
+  let toeX=restX+reach+stance,toeY=ankle+(elephant?.137:.096)*lift;
+  let across=pin?.lateral||0,rock=lift*(.13+.29*cos(f*PI));
+  if(elephant){
+    // Roll about the outer edge of the front pad. The foot unrolls as
+    // it comes through underneath the body and lands nearly level.
+    const angle=drive*(fore?.832:.763)*ease(f/.247)*(1-ease((f-.254)/.439));
+    const heel=.092*drive*ease((f-.595)/.197)*(1-ease((f-.792)/.208));
+    const pad=.19,tip=.296;
+    const foreShift=tip*(1-cos(angle))+pad*sin(angle);
+    const push=foreShift*(1-ease((f-.189)/.458));
+    rock=angle-heel;
+    across-=push*sin(pin?.yaw||0);
+    toeX+=push*cos(pin?.yaw||0);
+    toeY=ankle+tip*sin(angle)-pad*(1-cos(angle))+.147*sin(heel)+.115*drive*sin(PI*swing)**2;
+  }
+  if(ground){
+    pin.lateral=across;
+    ({x:toeX,y:toeY}=contactHeight(leg,ground,pin,toeX,toeY,.351));
+  }
+  if(elephant&&fore){leg.frontX=toeX;leg.frontZ=restZ+across}
+  // Work backwards from a planted, broad foot. Let the scapula slide
+  // more than the hip and the knee flex more than the carpus on recovery.
+  const shoulder=restX+(fore?.152:.092)*reach;
+  const dx=toeX-shoulder,dz=across/body.scale.z;
+  // The forearm swings forward under a tucked wrist. The hind shank
+  // trails the thigh in early swing, then the foot comes almost level
+  // under the hip. The two legs have opposite folds at their joints.
+  const span=min(1,max(-1,reach/.828));
+  const bend=elephant?
+    fore?.101-.12*span+.253*arc*drive*(1+.19*cos(f*PI)):
+      -.053-.107*span-.38*arc*drive*(1+.61*cos(f*PI)):
+    (fore?-.56:.72)*1.17*arc*drive*(1+.12*cos(f*PI));
+  const x=-sin(bend)*foot.position.y;
+  const y=shin.position.y+cos(bend)*foot.position.y;
+  const height=sqrt(max(.01,x*x+y*y-dx*dx-dz*dz));
+  const roll=pin?-atan2(dz,height):0;
+  const angle=atan2(dx,Math.hypot(height,dz))-atan2(x,-y);
+  const a=shoulder-body.position.x;
+  const h=toeY+height-body.position.y;
+  const c=cos(body.rotation.z),u=sin(body.rotation.z);
+  hip.position.set(c*a+u*h,c*h-u*a,(restZ-body.position.z)/body.scale.z);
+  // A broad foot stays square with the place it landed. On a curve
+  // the inside legs take shorter steps while the outside ones reach.
+  if(pin){
+    hip.rotation.set(0,0,-body.rotation.z);
+    hip.rotateX(roll).rotateZ(angle);
+  }else hip.rotation.set(0,0,angle-body.rotation.z);
+  shin.rotation.z=bend;
+  foot.rotation.set(-roll,pin?.yaw??0,-(angle+bend),'ZXY');
+  if(rock)foot.rotateZ(-rock);
+}
+
+// Rings are perpendicular to the centreline, including around the curl.
+// Each ring follows two adjacent muscles. A continuous skin across all the
+// segments keeps the outside of a tightly flexed bend from opening up.
+export function proboscis(m,head,hide){
+  const path=[[1.91,2.79,.124],[2.054,2.616,.275],[2.136,2.408,.292],[2.193,2.207,.251],
+    [2.233,1.994,.205],[2.235,1.777,.183],[2.215,1.557,.165],
+    [2.19,1.338,.146],[2.167,1.119,.131],[2.161,.903,.12],
+    [2.176,.7,.108],[2.209,.513,.097],[2.267,.347,.085],
+    [2.352,.222,.074],[2.473,.172,.069],[2.596,.174,.064],[2.675,.22,.05]];
+  const curve=new T.CatmullRomCurve3(path.map(([x,y])=>new T.Vector3(x,y,0)),false,'catmullrom',.47);
+  const n=path.length-1,rings=n*9,sections=28,color=new T.Color(hide);
+  // Derive the succession of muscle bends for a calf sampling the air
+  // from a continuous line. The base stays attached to the forehead.
+  const aim=[-.884,-1.192,-1.29,-1.17,-.95,-.72,-.44,-.16,.06,.24,.42,.597,.704,.728,.65,.526];
+  let prev=0;
+  const scent=aim.map((angle,i)=>{
+    const [x,y]=path[i],q=path[i+1],offset=angle-atan2(q[1]-y,q[0]-x);
+    const turn=offset-prev;prev=offset;
+    return turn;
+  });
+  scent.push(0);
+  const joints=[];
+  for(const [x,y] of path)joints.push(m.bone('trunk',joints.at(-1)??head,[x,y,0]));
+  for(let j=0;j<=rings;j++){
+    const t=j/rings,p=curve.getPoint(t),d=curve.getTangent(t);
+    const i=min(n-1,floor(t*n)),f=t*n-i;
+    const blend=path[i][2]*(1-f)+path[i+1][2]*f;
+    const groove=ease((t-.114)/.17)*(.75+.25*cos(47*t+m.seed));
+    const shift=t*161+1.39*sin(t*53)+.714*sin(t*91);
+    const r=blend*(1+.008*cos(t*251)+.013*sin(t*86));
+    const start=m.pos.length/3;
+    for(let k=0;k<sections;k++){
+      const a=tau*k/sections,frontal=cos(a);
+      const pleat=sin(shift+.55*cos(2*a+t*19)+.21*sin(a*4+t*21));
+      const size=r*(1+groove*(.027*pleat+.009*cos(t*263+sin(a*2+t*9))));
+      const dx=size*frontal*(1+.013*sin(5*a+t*27)+.012*sin(9*a+2.21*t));
+      const q=new T.Vector3(p.x-d.y*dx,p.y+d.x*dx,.936*size*sin(a));
+      m.skin(q,color,3,joints[i+1],f,joints[i],.918+.075*frontal+.043*pleat*groove);
+      if(j>0){
+        const b=start+k,c=start+(k+1)%sections;
+        m.indices.push(b-sections,c-sections,b,c-sections,c,b);
+      }
+    }
+  }
+  const tip=joints.at(-1);
+  const pinch=[];
+  for(const s of [-1,1]){
+    // Two opposed mobile projections around the paired nostrils.
+    const a=m.bone('finger',tip,[2.675-.02*s,.22+.034*s,0]);pinch.push(a);
+    m.oval(a,hide,2.704-.02*s,.24+.034*s,0,.054,.019,.027,.51,10,3);
+    m.oval(tip,0x30241d,2.68,.223,.018*s,.007,.015,.014,.51,8);
+  }
+  m.oval(tip,0x54483e,2.669,.216,0,.012,.05,.046,.51);
+  const mouth=m.bone('mandible',head,[1.663,2.11,0]);
+  // The lower lip tapers forward between the tusks. Round its rear
+  // attachment into the cheek so only the moving lip opens in profile.
+  m.sweep([[1.386,2.171,0,.115,.166],[1.511,2.094,0,.191,.243],
+    [1.693,2.015,0,.173,.268],[1.788,1.967,0,.126,.225],
+    [1.882,1.921,0,.088,.135],[1.945,1.917,0,.049,.081],
+    [1.995,1.939,0,.008,.015]],mouth,2,0x67584a,-.21,20,3);
+  for(const s of [-1,1])m.sweep([[1.711,2,s*.292,.011,.006],
+    [1.832,1.963,s*.239,.027,.016],[1.918,1.952,s*.136,.029,.017],
+    [1.972,1.944,s*.064,.013,.006]],mouth,-1,0x33201c,-.126,10,2);
+  return {joints,pinch,mouth,scent,along:joints.map(j=>j.position.clone())};
+}
+
+// Each feeding sweep goes from feeling along the grass to pinching a tuft,
+// rolling the tip inside the tusks and releasing it at the lower lip.
+const rollWeights=[.06,.155,.24,.25,.2,.095];
+const gather=[0,0,.066,.374,.261,-.110,-.597,-.599,-.617,-.602,-.541,-.561,-.661,-.882,-.568,-.691,-.11];
+export function elephantPose(b,f,step,stride,graze,t,seed,young){
+  const {body,head}=b,{joints,pinch,mouth}=f;
+  const u=t*.89+seed;
+  const strideSway=sin(step-.28)*stride;
+  body.position.set(0,.018*(cos(2*step+.73)-1)*stride+.003*sin(1.69*u),.061*strideSway);
+  body.rotation.z=.016*stride*sin(2*step-.51);
+  head.position.y=2.382-(young?.047:.102)+.012*sin(.71*u)+.014*stride*cos(step*2.0-.36);
+  head.rotation.y+=.041*strideSway;
+  head.rotation.z+=.022*stride*cos(2*step+.18)-body.rotation.z*.77;
+  const clock=.146*t+seed*.426,n=floor(clock),p=clock-n;
+  // A calf sometimes interrupts a feed to investigate the air. Its own
+  // clock and phase govern the gesture, including when no one is near.
+  const sample=young&&sin(n*2.41+seed*6.118)>.81;
+  const curious=sample?ease((p-.056)/.116)*(1-ease((p-.87)/.13)):0;
+  const sniff=sample?ease((p-.173)/.29)*(1-ease((p-.585)/.309)):0;
+  const reach=unit(graze*1.5)*(1-stride)*(1-curious);
+  const lift=ease((p-.23)/.26)*(1-ease((p-.636)/.27))*reach;
+  const grasp=ease((p-.12)/.095)*(1-ease((p-.527)/.08))*reach;
+  const sweep=sin(PI*lift);
+  head.rotation.z+=.13*sweep+.025*reach*(1-lift)+sniff*(.115+.028*cos(u*3.9));
+  head.rotation.y+=sniff*.06*sin(u*2.1);
+  const swing=(.59+.41*stride)*(1-.82*reach);
+  const coil=max(0,sin(.725*u+1.83))**4;
+  // A trunk does not swing like a rigid pendulum. Roll the lower
+  // section around its length to turn the last curl in, out or sideways.
+  // Spread the twist over several rings so it cannot kink at a hinge.
+  const side=sin(seed*7.472)>.0?1:-1;
+  const roll=side*(1.29+1.05*sin(.41*u+seed*3.09)+.352*cos(step*.5)*stride+.25*sin(seed*26.4));
+  const down=(1-reach)*(1-lift);
+  const twist=down*roll;
+  const shorten=(1-lift)*(young?.051:.094)+down*((young?.096:.035)+.014*cos(u*1.13)-.01*strideSway);
+  joints.forEach((joint,i)=>{
+    const k=i/(joints.length-1),bias=(young?1.21:1);
+    const a=(.023*sin(1.38*u+3*k)+.022*stride*cos(step-2.53*k))*(1-.69*k)
+       +stride*.017*ease((i-1)/2)*(1-ease((i-5)/3));
+    const bend=swing*(a+(.028+.206*coil+.037*cos(seed*4.19))*k**3*bias);
+    joint.rotation.y=twist*(rollWeights[i-5]||0)*(1-sniff);
+    joint.position.copy(f.along[i]);
+    if(i>=5&&i<13)joint.position.multiplyScalar(1-shorten);
+    const flex=i<5?ease(lift*4):lift;
+    joint.rotation.z=bend*(1-lift)+flex*gather[i]+(i===3?.34:0)*sweep+reach*(1-lift)*.006*sin(u*1.47-k*4.5)*k;
+    joint.rotation.x=.019*cos(u*1.17+seed+k*3.06)*(1-lift)+strideSway*.012+.009*down*side*sin(step-2.3*k);
+    if(sniff>0){
+      // Curl the last few centimetres into the breeze. Lead slightly
+      // with the root on the way up and let the tip follow it down.
+      const drift=.073*sin(2.87*u-3.6*k+seed)*k**4;
+      const weight=sniff+.528*sniff*(1-sniff)*(.54-k)*cos(PI*2*(p-.34));
+      joint.rotation.z+=weight*(f.scent[i]+drift-joint.rotation.z);
+      joint.rotation.x+=weight*.039*k*sin(2.03*u-3*k);
+    }
+  });
+  const fingers=.53*grasp-sniff*(.177+.083*sin(6.24*u));
+  pinch[0].rotation.z=fingers;pinch[1].rotation.z=-fingers;
+  mouth.rotation.z=-.135*lift-.031*(1+sin(u*5.7))-.102*sniff;
+  for(let i=0;i<2;i++){
+    const s=i?1:-1;
+    // Flex and hold between flaps. Left and right have separate lag.
+    const lag=u+i*.239+.227*sin(seed*31.+i),beat=lag*1.42+1.03*cos(lag*.86)+.245*sin(seed*.77+i);
+    const flap=max(0,cos(beat))**3,tail=max(0,cos(beat-.43))**3;
+    // Turning the head carries the inside fan across the shoulder.
+    // Counter-rotate the hinge as the rim approaches the rib cage.
+    const fold=-.221+.443*flap+.142*sniff+.051*sin(lag*.79)+.022*strideSway+.049*sin(seed*2.69+i*2.11);
+    f.ears[i].rotation.y=s*max(-.19-.856*s*head.rotation.y,fold);
+    f.ears[i].rotation.x=s*(.051*sin(lag*2.1)+.031*strideSway+.068*(1-flap));
+    f.folds[i].rotation.y=s*(-.124+.304*(tail-flap)+.071*cos(lag*1.872)+.021*strideSway);
+    f.folds[i].rotation.x=s*(.056*sin(lag*2.27)+.065*tail);
+    f.eyes[i].scale.y=1-.863*ease((cos(1.193*u+.469*sin(.817*u))-.977)/.021);
+  }
+}
+
+// Avoid the advancing toe, including when a glance or coil brings the
+// tip toward a foreleg. Work within the animal, before world transforms.
+const where=new T.Vector3(),link=new T.Vector3(),turn=new T.Quaternion();
+const rounded=x=>.5*(x+sqrt(x*x+.000157));
+export function trunkRoom(body,head,joints,legs,stride){
+  if(stride<.001)return;
+  turn.copy(body.quaternion);
+  where.copy(head.position).applyQuaternion(turn).add(body.position);
+  turn.multiply(head.quaternion);
+  let lift=0;
+  for(let k=0;k<joints.length;k++){
+    const muscle=joints[k];
+    where.add(link.copy(muscle.position).applyQuaternion(turn));
+    turn.multiply(muscle.quaternion);
+    if(k<6||where.y>1.458)continue;
+    const radius=.093+.063*unit(where.y);
+    for(const leg of legs)if(leg.fore){
+      const retreat=1.-.76*ease((where.y-.16)/1.37);
+      const dz=where.z-(leg.restZ+(leg.frontZ-leg.restZ)*retreat);
+      const influence=ease((.511-abs(dz))/.206);
+      if(!influence)continue;
+      const toe=leg.restX+(leg.frontX-leg.restX)*retreat;
+      const side=sqrt(rounded(.316**2-dz*dz));
+      const space=rounded(toe+.122+side+radius-where.x);
+      const advance=space*influence*ease((1.458-where.y)/.392)/max(.379,1.72-where.y);
+      lift+=advance**6;
+    }
+  }
+  // Share a small correction between five roots of the pendulum.
+  const arc=.416*Math.tanh(2.832*lift**(1/6))*ease(stride/.42);
+  joints[1].rotation.z+=arc*.08;joints[2].rotation.z+=arc*.177;
+  joints[3].rotation.z+=arc*.298;joints[4].rotation.z+=arc*.271;
+  joints[5].rotation.z+=arc*.174;
+}
