@@ -1,5 +1,5 @@
 // Prepare a self-contained directory for https://ishita.space/masai-mara/.
-// No account, external script, API key or server-side component is needed.
+// Play works with or without the optional first-party statistics endpoint.
 import {readFile,writeFile,readdir,stat} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {assets as land,bin} from './land-assets.mjs';
@@ -11,17 +11,22 @@ assert.equal(paths.length,2);
 for(const name of paths)assert.match(name,/^index-[a-zA-Z0-9_-]+\.(?:js|css)$/);
 const preloads=bin.map(name=>'<link rel="preload" as="fetch" crossorigin href="./land/'+name+'.bin">');
 const source=await readFile('dist/index.html','utf8');
+const visit=await readFile('tools/visit.js','utf8');
+assert.ok(!visit.includes('</script>'));
 const head=[
   '<base href="/masai-mara/">',
   '<meta name="robots" content="noindex, nofollow">',
   '<meta property="og:url" content="'+base+'">',
   '<link rel="canonical" href="'+base+'">',
-  ...preloads
+  ...preloads,
+  '<script>'+visit+'</script>'
+
 ];
 const html=source.replace('<meta charset="utf-8">','<meta charset="utf-8">\n'+head.join('\n'))
-  .replace('property="og:image" content="./land/opening.jpg"','property="og:image" content="'+base+'land/opening.jpg"')
-  .replace('</details>\n</dialog>\n<dialog id="outings"', '  <p><a href="./NOTICE.txt" target="_blank" rel="noopener">Full credits and licences</a></p>\n  </details>\n</dialog>\n<dialog id="outings"');
-assert.ok(html.includes('content="'+base+'land/opening.jpg"'));
+  .replace('property="og:image" content="./land/opening.jpg"','property="og:image" content="'+base+'land/opening.jpg?v=sunset"')
+  .replace('src="./land/opening.jpg"','src="./land/opening.jpg?v=sunset"')
+  .replace('</details>\n</dialog>\n<dialog id="outings"', '  <p>We count visits, play time and activities to improve the game. Photos, journal text and saves stay in your browser. We respect Global Privacy Control and Do Not Track. <a href="./?analytics=off">Reload without analytics</a></p>\n  <p><a href="./NOTICE.txt" target="_blank" rel="noopener">Full credits and licences</a></p>\n  </details>\n</dialog>\n<dialog id="outings"');
+assert.ok(html.includes('content="'+base+'land/opening.jpg?v=sunset"'));
 assert.ok(html.includes('noindex'));
 assert.ok(html.includes('NOTICE.txt'));
 await writeFile('dist/index.html',html);
