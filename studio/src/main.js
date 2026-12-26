@@ -28,6 +28,7 @@ import {picnicUI,figsNear,lunchHour} from './figs.js';
 import {picnicTree} from './reserve.js';
 import {marketUI} from './market.js';
 import {region} from './regional.js';
+import {prepareWoodland} from './bush.js';
 import {buildAtlas} from './atlas.js';
 import {getReport,startReport,advanceReport,reportFrame,logPanel,moveToFrame} from './radio.js';
 import {newSafari,road} from './roam.js';
@@ -63,6 +64,8 @@ let flightTime=null,level=24,wind;
 let measuring=0, samples=0, missed=0, busy=0;
 const keys=new Set(), pointers=new Map();
 let pinch=0;
+// The optional counter is installed only in the website build.
+const visit=window.maraVisit;
 const modal=()=>document.querySelector('dialog[open]');
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const icon=(id,name)=>el(id).querySelector('use').setAttribute('href','#'+name);
@@ -673,7 +676,43 @@ function fade(ms=490){
 function plan(page='menu'){
   if(boarding)return;
   document.body.classList.remove('clean');talk.end();lightPanel(false);stay.open(page);
+  // Prepare the reusable jeep, sky and lights while the visitor browses.
+  // Never build a route or advance the simulation on a speculative click.
+  if(world&&window.requestIdleCallback&&!warming)warming=window.requestIdleCallback(warmExplore);
 }
+let warming;
+function warmExplore(){
+  warming=null;
+  if(boarding||document.hidden||!el('outings').open)return;
+  if(!regional)regional=region(world);
+  else if(!prepareWoodland())return;
+  warming=window.requestIdleCallback(warmExplore);
+}
+const travelStatus=el('travelStatus');
+async function prepareDrive(message){
+  travelStatus.firstElementChild.textContent=message;
+  travelStatus.hidden=false;
+  // Give the browser a paint before the synchronous terrain and herd work.
+  await Promise.all([loadRelief(),new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))]);
+}
+// Keep the current seat, replay and camp clock paused behind the preview.
+const sunsetView=el('sunsetView'),sunsetPlay=el('playSunset');
+let sunsetAge=0,sunsetPaused=false;
+function pauseSunset(value){
+  sunsetPaused=value;
+  sunsetPlay.textContent=sunsetAge>=6.2?'Replay':value?'Play':'Pause';
+}
+function previewSunset(){
+  sunsetAge=0;pauseSunset(reduce);
+  el('leaveSunset').textContent=started?'Back to my trip':'Back to title';
+  el('sunsetGate').hidden=started;
+  showDialog(sunsetView);
+}
+sunsetPlay.onclick=()=>{
+  if(sunsetAge>=6.2)sunsetAge=0;
+  pauseSunset(!sunsetPaused);
+};
+el('sunsetGate').onclick=()=>{sunsetView.close();startStay()};
 function stayContext(){
   const onRoad=!drive&&!walk.active&&!picnic&&flightTime===null;
   const seat=free()&&!log()&&!visiting()&&!drive.ctx.skyWatch&&!weather.night;
@@ -733,6 +772,7 @@ function home(path){
 }
 function enterPreview(frame){
   if(!ready||started||modal())return;
+  if(frame.i===0){startStay();return}
   const seen=frame.object&&visible.find(a=>a.object===frame.object);
   sound.unlock();leaveRegion();started=true;shortRide=false;cut=0;
   sec=frame.sec;camera=moving=glassing=false;lift=0;zoom=1;
@@ -760,11 +800,10 @@ function enterPreview(frame){
 function startStay(){
   if(walk.hasKey&&!previousStay){home();return}
   const fromTitle=!started;
-  if(fromTitle&&!previousStay&&opening.atGate()){opening.stay();return}
   leaveRegion();shortRide=true;cut=0;sec=0;
-  // From the title the jeep is already here. Let the vehicle start
-  // moving in the same shot. Only fade when returning from elsewhere.
-  play();if(!fromTitle)fade();
+  // The sunset preview has its own clock. Every new ride starts with
+  // the full approach to the gate, however long the preview has played.
+  play();fade();
   if(fromTitle)paceHint('ride');
 }
 function finishTransfer(){
@@ -789,6 +828,7 @@ function transferUpdate(){
 }
 function outing(id,byRoad=false){
   if(boarding)return;
+  if(id==='sunset-view'){previewSunset();return}
   sound.unlock();talk.end();lightPanel(false);
   if(id==='menu'||id==='day'||id==='reports'||id==='leaving'){plan(id);return}
   if(id==='lastMiles'||id==='fullRoad'){leaveForGate(id==='fullRoad');return}
@@ -916,7 +956,8 @@ async function openReport(id){
   if(!log())checkPoint();
   sound.unlock();boarding=true;
   try{
-    await loadRelief();leaveRegion();started=true;
+    await prepareDrive('Opening replay · '+entry.title);
+    leaveRegion();started=true;
     const previous={...weather};
     Object.assign(weather,{green:entry.green,rain:!!entry.rain,night:false});
     const ctx=newSafari({...entry,id:'view'},entry.seed,entry.start);
@@ -1067,6 +1108,7 @@ function saveView(){
 }
 let recentShot,proofTimer,proofInCamera=false;
 function confirmShot(shot){
+  visit?.photo();
   sound.shutter();flash();updateJournalCount();
   el('toast').hidden=true;
   const button=el('proof');
@@ -1110,7 +1152,8 @@ async function selfDrive(start,night=false,request=null,subject=null){
   sound.unlock();
   boarding=true;
   try{
-    await loadRelief();
+    await prepareDrive(subject?'Looking for '+subject.plural:night?'Setting out for Mara North':
+      start?.name?'Heading to '+start.name:'Preparing your jeep');
     leaveRegion();
     setWeather({night});nightPaused=false;
     if(subject){
@@ -2462,6 +2505,7 @@ canvas.onwheel=e=>{
 };
 const views=['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyD','KeyW','KeyS'];
 window.addEventListener('keydown',e=>{
+  if(boarding){if(!e.metaKey&&!e.ctrlKey&&!e.altKey)e.preventDefault();return}
   if(!ready||e.metaKey||e.ctrlKey||e.altKey||modal())return;
   if(e.target===reelTime&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','End','Home','PageUp','PageDown'].includes(e.code))return;
   if(!started&&e.code==='KeyM'){if(!e.repeat)el('reelSound').click();return}
@@ -2555,8 +2599,16 @@ document.addEventListener('visibilitychange',()=>{
 function tick(ms){
   const dt=last?Math.min((ms-last)*.001,.25):0;
   last=ms;
-  if(document.hidden||modal()){
+  if(document.hidden||modal()||boarding){
+    visit?.pause();
     clearHint();scrollTravel.stop();sound.update(sec,false,false);
+    if(sunsetView.open&&!document.hidden){
+      world.sunsetDrive(t,sunsetAge);
+      if(!sunsetPaused){
+        sunsetAge=Math.min(6.2,sunsetAge+dt);
+        if(sunsetAge>=6.2)pauseSunset(true);
+      }
+    }
     requestAnimationFrame(tick);return;
   }
   t+=dt;
@@ -2727,6 +2779,7 @@ function tick(ms){
     }
   }
   visible=!started?opening.draw(world,t,dt):drive||wind?.site?regional.render(t,yaw,pitch,zoom,+moving,lift,guidedSubject?.id):world.render(t,sec,yaw,pitch,zoom,+moving,lift,flightTime,level,walk.active?walk:null,picnic,wind);
+  if(!travelStatus.hidden)travelStatus.hidden=true;
   firstStop(metres);hintTick();
   if(guidedSubject){
     // Naserian may be in frame when the visitor asks her to point out an
@@ -2826,14 +2879,25 @@ function tick(ms){
       started=true;seek(CAMP);
     }
     ready=true;el('load').classList.add('ready');
+    visit?.ready();
     const params=new URLSearchParams(location.search);
     if(params.has('map'))atlas();
     else if(params.has('drive'))selfDrive(gate);
     setTimeout(()=>el('load').hidden=true,500);
   }
+  if(visit&&started&&!boarding&&!recovering){
+    const river=drive?.ctx.passage??parkedSafari?.ctx.passage;
+    const crossing=!!river?.group&&visible.some(p=>p.animal?.passage&&p.animal.inRiver&&
+      !p.obscured&&Math.abs(p.x)<1&&Math.abs(p.y)<1);
+    visit.frame(camera&&glassing,!!pointed&&lift>.7,!!drive&&!log()&&weather.night,
+      flightTime!==null&&!wind?.overlook,!!river?.view,crossing);
+  }else visit?.pause();
   requestAnimationFrame(tick);
 }
 function failure(error){
+  travelStatus.hidden=true;
+  if(sunsetView.open)sunsetView.close();
+  visit?.failed();
   console.error(error);
   el('load').classList.remove('ready');el('load').hidden=false;
   el('wait').textContent='The reserve could not open. Use a browser with WebGL 2 and hardware acceleration, then reload.';

@@ -1,5 +1,5 @@
-// Four seats in the working reserve. No film player or timeline in the
-// visitor's save. On entry the current seat and its subject are handed on.
+// The first preview is a glimpse ahead. Entering it starts at Sekenani.
+// The other three previews hand their current seat and subject to the guest.
 import {timeAt,DURATION} from './route.js';
 import {flightPath} from './wind.js';
 import {pauses} from './pauses.js';
@@ -8,12 +8,12 @@ import {waitingGuard} from './walk.js';
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b));
 const ease=k=>k*k*(3-2*k);
 const slides=[
-  ['Jeep',0,'Sekenani Gate','“If you see something, tell me to stop.”','Ride along'],
-  ['Zebras',4.18,'On the plains','Follow one zebra through the dust.','Watch the zebras'],
-  ['Balloon',7.74,'First light','The herd goes on past the bend.','Ride the balloon'],
-  ['Camp',11.76,'By the fire','“I’ll walk you back when you’re ready.”','Sit by the fire']
+  ['Giraffes',0,'Mara at sunset','“If you see something, tell me to stop.”','Start at the gate'],
+  ['Zebras',6.2,'On the plains','Follow one zebra through the dust.','Watch the zebras'],
+  ['Balloon',9.76,'First light','The herd goes on past the bend.','Ride the balloon'],
+  ['Camp',13.78,'By the fire','“I’ll walk you back when you’re ready.”','Sit by the fire']
 ];
-const end=15.4;
+const end=17.42;
 const $=id=>document.getElementById(id);
 export function firstLight({reduce,enter,returning}){
   const intro=$('intro'), kicker=intro.querySelector('.gateTag'),copy=intro.querySelector('p');
@@ -112,9 +112,8 @@ export function firstLight({reduce,enter,returning}){
     if(changed)change(i);
     buttons[i].style.setProperty('--at',k.toFixed(4));
     if(i===0){
-      const sec=timeAt(-23+26*k);
-      frame={i,sec,yaw:0,pitch:0,zoom:1};
-      return world.render(t,sec,0,0,1,+!paused);
+      frame={i,sec:0,yaw:0,pitch:0,zoom:1};
+      return world.sunsetDrive(t,age);
     }
     if(i===1){
       const sec=timeAt(34.4);
@@ -147,11 +146,10 @@ export function firstLight({reduce,enter,returning}){
     return world.render(t,DURATION,0,0,1,0,0,null,24,guest);
   }
   function listen(sound,on){
-    const running=!paused&&clock<(slides[at+1]?.[1]??end)-.001;
     if(!on||!frame){sound.update(0,false,false);return}
-    sound.update(frame.sec,at===0&&running,true,undefined,undefined,undefined,true,frame.yaw);
+    sound.update(frame.sec,false,true,undefined,undefined,undefined,true,frame.yaw);
     if(frame.guest)sound.grounds(frame.guest);
-    sound.surroundings({speed:at===0&&running?5.8:0,s:at===1?38:at===2?680:-12,
+    sound.surroundings({speed:0,s:at===1?38:at===2?680:33,
       air:frame.air,walk:frame.guest,yaw:frame.yaw});
   }
   async function prepare(world,stage){
@@ -167,7 +165,7 @@ export function firstLight({reduce,enter,returning}){
     await renderSoon();
     const balloon=flightPath(null,14);
     world.render(0,timeAt(680),-.19,-.364,1,0,0,6.67,14,null,false,balloon);
-    stage('At Sekenani Gate');
+    stage('Waiting for the giraffes');
   }
-  return {draw,stay,key,listen,prepare,atGate:()=>at===0&&frame?.i===0};
+  return {draw,stay,key,listen,prepare};
 }

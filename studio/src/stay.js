@@ -14,7 +14,7 @@ export function makeStay({select,dialog,context,accept}){
     list.replaceChildren(...rowsFor(page,i).map(item=>outingButton(item,state,choose)));
     for(const [n,b] of [...tabs.children].entries())b.setAttribute('aria-pressed',String(n===i));
     $('planIntro').hidden=page==='menu'&&i!==1;
-    if(page==='menu'&&i===1)$('planIntro').textContent='Live sightings change as animals move. Choose a replay to see a particular moment.';
+    if(page==='menu'&&i===1)$('planIntro').textContent='Live sightings change as animals move. For the jeep crossing, choose Giraffes at sunset.';
     pane.scrollTop=0;
   }
   tabs.replaceChildren(...collections.map(([label],i)=>{

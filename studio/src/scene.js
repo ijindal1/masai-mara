@@ -30,6 +30,7 @@ import {createPicnic} from './picnic.js';
 import {addFlora} from './flora.js';
 import {trafficLayer} from './herds.js';
 import {grasslandMigration} from './migration-ground.js';
+import {titleCrossing,crossingTime} from './title-crossing.js';
 import {addWildlife} from './wildlife.js';
 
 import {along,nearest,height,journey,CAMP,HERD} from './route.js';
@@ -122,6 +123,7 @@ export async function build(canvas,progress=()=>{},seed=0) {
   const stop=createPicnic(scene,cast);
   const grass=addGrass(scene,stop.clearance,sky);
   const wildlife=addWildlife(scene,route,seed);
+  const crossing=titleCrossing(scene);
   const hoofprints=grasslandMigration(scene,seed,sky.sphere.material.uniforms);
   // The original road is a single track. Other parties stop off the verge
   // near sightings, leaving the centre clear for the transfer.
@@ -150,7 +152,8 @@ export async function build(canvas,progress=()=>{},seed=0) {
   const suspension=rideMotion();
   const point=new T.Vector3();
   const receptionFocus={local:new T.Vector3(),weight:0,lean:0};
-  function render(t,sec,yaw,pitch,zoom,drive,lens=0,flightTime=null,level=24,walk=null,picnic=false,wind=null) {
+  function render(t,sec,yaw,pitch,zoom,drive,lens=0,flightTime=null,level=24,walk=null,picnic=false,wind=null,crossingAge=null) {
+    const sunset=crossingAge!==null;
     if((flightTime!==null)!==above){
       setDaylight(flightTime!==null);
       hemi.groundColor.copy(earth);
@@ -192,6 +195,15 @@ export async function build(canvas,progress=()=>{},seed=0) {
         hemi.color.lerp(pale,morning);
         scene.fog.color.lerp(dawnHaze,morning);
         scene.fog.density+=.0024*morning;
+      }
+      if(sunset){
+        key.color.setHex(0xffbd75);
+        key.intensity=4.85;
+        hemi.color.setHex(0xd6daed);
+        hemi.groundColor.setHex(0xf2bf94);
+        hemi.intensity=1.26;
+        scene.fog.color.setHex(0xf4c18d);
+        scene.fog.density=.00265;
       }
       if(picnic){
         scene.fog.color.setHex(0xa5b8d3);
@@ -280,12 +292,14 @@ export async function build(canvas,progress=()=>{},seed=0) {
     }else{
       const f=along(s+8);
       key.target.position.set(f.x,f.y,f.z);
-      apparent('Sun',gateMinute/60,weather.green,key.position).applyAxisAngle(up,-entryAngle).setLength(72).add(key.target.position);
+      if(sunset)key.position.set(-.58,.154,-1).applyAxisAngle(up,angle);
+      else apparent('Sun',gateMinute/60,weather.green,key.position).applyAxisAngle(up,-entryAngle);
+      key.position.setLength(72).add(key.target.position);
     }
     eye.getWorldPosition(temp);
     sky.greenAmount.value=+weather.green;
     shower(walk,t,dt,key,hemi,night);
-    sky(t,above,temp.x,temp.y,temp.z,Math.max(evening,.84*morning),night);
+    sky(t,above,temp.x,temp.y,temp.z,sunset?.94:Math.max(evening,.84*morning),night);
     nightMapAt(campHour,campNorth);
     if(walk||above)sky.sphere.material.uniforms.sunDir.value.copy(arc);
     else sky.sphere.material.uniforms.sunDir.value.subVectors(key.position,key.target.position).normalize();
@@ -294,6 +308,7 @@ export async function build(canvas,progress=()=>{},seed=0) {
     parties.visible=!above&&!walk;
     if(parties.visible)updateParties(t,s,!picnic&&drive?speed:0);
     wildlife.update(t,above?HERD:s,temp.x,temp.z);
+    crossing(crossingAge,wildlife.targets);
     hoofprints(camera,wildlife.targets,height);
     groundContact(camera,wildlife.targets,!above&&!walk&&!picnic?key:null,zoom,lens);
     if(!above&&!walk&&!picnic&&lens<.85){
@@ -338,5 +353,19 @@ export async function build(canvas,progress=()=>{},seed=0) {
     if(above){flight.basket.getWorldPosition(temp);return temp}
     return jeep.position;
   }
-  return {render,camera,seed,campNorth,station,sightlines,renderer,sky,cast,small,stop,optics,lower:display.lower,scene,flora,places};
+  function sunsetDrive(t,age){
+    // Turn gently with the leading animal. Leave the left third free for
+    // the title on wide screens, and lift the subject above it on phones.
+    const phone=1-smooth(.55,1.32,aspect);
+    // Open mid-stride on desktop so the full adult fits a 16:10 card.
+    // Keep the original mark on a phone, where the calf is already in shot.
+    age+=1.94*(1-phone);
+    const yaw=T.MathUtils.lerp(-.205-.026*age,.12-.076*age,phone);
+    // A detour from camp must not reset the dusk or night adaptation.
+    const saved={campHour,evening,night,morning,lastTime,atWindow};
+    const view=render(t,crossingTime,yaw,.044-.22*phone,1,0,0,null,24,null,false,null,age);
+    ({campHour,evening,night,morning,lastTime,atWindow}=saved);
+    return view;
+  }
+  return {render,sunsetDrive,camera,seed,campNorth,station,sightlines,renderer,sky,cast,small,stop,optics,lower:display.lower,scene,flora,places};
 }

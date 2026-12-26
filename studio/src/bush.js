@@ -5,7 +5,7 @@ import {planting} from './standing-cover.js';
 import {veldMap,cover as coverMap} from './veld.js';
 import {tussocks} from './tussocks.js';
 import {seedHeads} from './stems.js';
-import {Batch,grove,materials} from './flora.js';
+import {Batch,grove,materials,plantGeometry} from './flora.js';
 import {rng} from './land.js';
 import {sites} from './bush-sites.js';
 import {feedingGrove} from './feeding-grove.js';
@@ -202,53 +202,67 @@ function meadow(root,ctx,clock,obstructed){
   return {update(x,z){close(x,z);mid(x,z)},dispose(){close.dispose();mid.dispose();map.dispose();mat.dispose();fine.dispose()}};
 }
 
+// Each family keeps its characteristic fork, lean, canopy and palette
+// when a tree changes mesh detail. Younger thorns fill gaps between the
+// mature, flat-topped umbrellas and the taller riverine crowns.
+const habits=[
+  {seed:5917,angle:1.28,width:1.16,arch:.16,fork:.43,lean:.16,slope:.021,leaf:0x8b8756,bark:0x665446,flush:1.03},
+  {seed:131,angle:.3,width:.67,arch:.27,fork:.21,lean:.084,slope:.08,leaf:0x6b7234,bark:0x675c45,flush:1.41},
+  {seed:40153,open:true,thin:.875,angle:4.52,width:.91,arch:.18,fork:.31,lean:.18,slope:.087,leaf:0x8a8448,bark:0x60564f,flush:.89},
+  {seed:313,open:true,thin:1.1,angle:3.27,width:.68,arch:.21,fork:.32,lean:.06,slope:.057,leaf:0x657b42,bark:0x655644,flush:1.46},
+  {seed:81053,angle:2.4,width:.59,arch:.32,fork:.23,lean:.12,slope:.11,leaf:0x737933,bark:0x544533,flush:1.36}
+];
+// Only shapes are shared. The materials, lighting and each instance's
+// location and colour still belong to the selected route.
+const forms=[];
+function family(index){
+  if(forms[index])return forms[index];
+  const habit=habits[index],{seed}=habit,form=treeForm();
+  const lush=seed===313||seed===81053;
+  function branches(kind){
+    const wood=new Batch(),leaves=new Batch();
+    const tree=grove(seed,{wood,leaves,form:kind==='acacia'?form:null});
+    if(kind==='acacia')tree.acacia(V(0,0,0),8,habit.width,habit.angle,true,lush,habit);
+    else if(kind==='scrub')tree.thorn(1.35,habit.width,habit.leaf);
+    else tree.reducedTree(form,kind==='near',habit);
+    return {wood:plantGeometry(wood.buffers()),leaves:plantGeometry(leaves.buffers())};
+  }
+  return forms[index]={acacia:branches('acacia'),near:branches('near'),far:branches('far'),
+    scrub:branches('scrub'),stone:{rock:outcrop(index)}};
+}
+export function prepareWoodland(){
+  const i=habits.findIndex((_,n)=>!forms[n]);
+  if(i<0)return false;
+  family(i);
+  return i+1<habits.length;
+}
+
+
 // High and low detail forms reuse the same local tree generators as the
 // entrance drive. Instance matrices change only when the jeep enters a cell.
 function woodland(root,ctx,mats,plan,scene,sun){
-  const species=[],depths=[mats.woodDepth,mats.leafDepth];
+  const species=[],depths={wood:mats.woodDepth,leaves:mats.leafDepth};
   const rock=mineral();
   const dummy=new T.Object3D();
-  // Each family keeps its characteristic fork, lean, canopy and palette
-  // when a tree changes mesh detail. Younger thorns fill gaps between the
-  // mature, flat-topped umbrellas and the taller riverine crowns.
-  const habits=[
-    {seed:5917,angle:1.28,width:1.16,arch:.16,fork:.43,lean:.16,slope:.021,leaf:0x8b8756,bark:0x665446,flush:1.03},
-    {seed:131,angle:.3,width:.67,arch:.27,fork:.21,lean:.084,slope:.08,leaf:0x6b7234,bark:0x675c45,flush:1.41},
-    {seed:40153,open:true,thin:.875,angle:4.52,width:.91,arch:.18,fork:.31,lean:.18,slope:.087,leaf:0x8a8448,bark:0x60564f,flush:.89},
-    {seed:313,open:true,thin:1.1,angle:3.27,width:.68,arch:.21,fork:.32,lean:.06,slope:.057,leaf:0x657b42,bark:0x655644,flush:1.46},
-    {seed:81053,angle:2.4,width:.59,arch:.32,fork:.23,lean:.12,slope:.11,leaf:0x737933,bark:0x544533,flush:1.36}
-  ];
-  function variant(seed,kind,habit,capacity){
-    const lush=habit?.seed===313||habit?.seed===81053;
-    const recipe={wood:new Batch(),leaves:new Batch()};
-    if(kind==='acacia')recipe.form=habit.form=treeForm();
-    const tree=grove(seed,recipe),model=new T.Group();
-    if(kind==='acacia')tree.acacia(V(0,0,0),8,habit.width,habit.angle,true,lush,habit);
-    if(kind==='near'||kind==='far')tree.reducedTree(habit.form,kind==='near',habit);
-    if(kind==='scrub')tree.thorn(1.35,habit.width,habit.leaf);
+  function variants(kind,capacity){
     const shadows=kind!=='far';
-    if(kind==='stone'){
-      model.add(new T.Mesh(outcrop(seed),rock));
-    }else{
-      recipe.wood.commit(model,kind,mats.wood,depths[0],shadows);
-      recipe.leaves.commit(model,kind,mats.leaves,depths[1],shadows);
-    }
-    const group=model.children.map(m=>{
-      const mesh=new T.InstancedMesh(m.geometry,m.material,capacity);
-      mesh.castShadow=mesh.receiveShadow=shadows;
-      mesh.customDepthMaterial=m.customDepthMaterial;
-      mesh.name='Mara · '+kind;
-      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      mesh.count=0;root.add(mesh);return mesh;
+    return habits.map((_,index)=>{
+      const group=[];
+      for(const [part,geometry] of Object.entries(family(index)[kind])){
+        if(!geometry)continue;
+        const mesh=new T.InstancedMesh(geometry,part==='rock'?rock:mats[part],capacity);
+        mesh.castShadow=mesh.receiveShadow=shadows;
+        mesh.customDepthMaterial=depths[part];
+        mesh.name='Mara · '+kind;
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        mesh.count=0;root.add(mesh);group.push(mesh);
+      }
+      const entry={group,capacity,count:0,...makeBatch(group,capacity)};
+      species.push(entry);return entry;
     });
-    const entry={group,capacity,count:0,...makeBatch(group,capacity)};species.push(entry);return entry;
   }
-  const hero=habits.map(h=>variant(h.seed,'acacia',h,14));
-  const mid=habits.map(h=>variant(h.seed,'near',h,72));
-  const far=habits.map(h=>variant(h.seed,'far',h,550));
-  for(const habit of habits)delete habit.form;
-  const shrub=habits.map(h=>variant(h.seed,'scrub',h,138));
-  const stone=habits.map((_,i)=>variant(i,'stone',null,150));
+  const hero=variants('acacia',14),mid=variants('near',72),far=variants('far',550);
+  const shrub=variants('scrub',138),stone=variants('stone',150);
   function rebuild(tiles,x,z){
     const points=[];
     for(const group of tiles.values())for(const p of group){
@@ -284,7 +298,7 @@ function woodland(root,ctx,mats,plan,scene,sun){
   return {update,dispose(){
     release();update.dispose();plan.dispose();
     for(const m of species)for(const mesh of m.group){
-      root.remove(mesh);mesh.geometry.dispose();mesh.dispose();
+      root.remove(mesh);mesh.dispose();
     }
     for(const m of Object.values(mats))m.dispose();
     rock.dispose();

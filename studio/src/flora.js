@@ -192,7 +192,7 @@ class Batch {
   }
   commit(root,name,mat,depth,near){plantBatch(this.buffers(),root,name,mat,depth,near)}
 }
-function plantBatch(buffers,root,name,mat,depth,near){
+export function plantGeometry(buffers){
   if(!buffers)return;
   const geometry=new THREE.BufferGeometry();
   const {p,n,c,uv,flex,index,ranges}=buffers;
@@ -204,6 +204,11 @@ function plantBatch(buffers,root,name,mat,depth,near){
   geometry.setIndex(new THREE.BufferAttribute(index,1));
   geometry.userData.ranges=ranges;
   geometry.computeBoundingSphere();geometry.boundingSphere.radius+=.28;
+  return geometry;
+}
+function plantBatch(buffers,root,name,mat,depth,near){
+  const geometry=plantGeometry(buffers);
+  if(!geometry)return;
   const mesh=new THREE.Mesh(geometry,mat);
   mesh.name=name;mesh.matrixAutoUpdate=false;
   mesh.receiveShadow=mesh.castShadow=near;

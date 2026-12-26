@@ -68,7 +68,7 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
   }
   const camera=passengerView(new T.PerspectiveCamera(56,1,.06,1760));
   jeep.add(camera);
-  const exterior=buildParked(scene,kit(),workshop,{wheels:[],paint:0xf3e0c0});
+  let exterior;
   const artisan=cast.market(scene),lunch=cast.lunch(scene),crews=cast.convoy(scene);
   const people=cast.roadside(scene),worldPoint=new T.Vector3(),eye=new T.Vector3();
   const suspension=rideMotion();
@@ -130,7 +130,9 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     jeep.position.set(p.x,p.y+motion.lift,p.z);
     jeep.rotation.set(p.grade+motion.nod,angle,motion.roll,'YXZ');
     const outside=lookout||!!ctx.visit||above;
-    jeep.visible=!outside;exterior.visible=outside;
+    jeep.visible=!outside;
+    if(outside&&!exterior)exterior=buildParked(scene,kit(),workshop,{wheels:[],paint:0xf3e0c0});
+    if(exterior)exterior.visible=outside;
     if(outside){exterior.position.copy(jeep.position);exterior.quaternion.copy(jeep.quaternion)}
     if(aim){
       const object=animals.targets.filter(g=>g.species===aim.species)

@@ -668,7 +668,9 @@ function artisan(parent,db){
 // A small, reusable roadside ensemble. The reception party wears work
 // uniforms, while village residents and other travellers meet in small groups.
 function roadside(parent,db){
-  const people=[
+  // Wildlife replays far from a settlement need no roadside characters.
+  let people;
+  const makePeople=()=>[
     ['host','welcome',0xe0c397],['steward','service',0xba6a38],['reader','talk',0xbf5e3a],
     ['friend','talk',0xd1cfc2],['visitor','talk',0x96a5a6],['server','talk',0x836542],
     ['traveller','talk',0xcb913f],['reader','talk',0x769790],
@@ -694,6 +696,8 @@ function roadside(parent,db){
     if(ctx.free&&hypot(eye.x-verge.x,eye.z-verge.z)<near)station=verge;
     const onStreet=station===verge;
     if(ctx.free&&station?.type==='village'&&(ctx.hour<6||ctx.hour>18.75))station=null;
+    if(!people&&!station)return;
+    people??=makePeople();
     if(last!==station){
       last=station;
       for(const o of people)o.group.visible=false;

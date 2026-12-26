@@ -106,14 +106,25 @@ dialog .primary:hover{background:#47573e}
 .empty svg{width:31px;height:31px;stroke-width:1.2}
 #photos small{color:#656357;font-size:13px}
 #load{display:grid;isolation:isolate;align-content:center;justify-items:center;gap:24px;background:#1b241d;transition:opacity .45s}
-#load img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
-#load::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#11201896,#111b14c9 63%,#111811ad)}
+#load img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:62% center}
+#load::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#2214070a 46%,#160e0452 72%,#140d08c9)}
 #load h2{font-size:clamp(72px,10vw,142px);margin:0}
 #load .kicker{font-size:11px;letter-spacing:.22em}
-#load #wait{font-size:12px;letter-spacing:.04em;text-transform:none;color:#ffefce}
+#load #wait{position:absolute;bottom:8%;width:100%;padding:0 22px;text-align:center;text-shadow:0 1px 6px #1b1108;font-size:13px;letter-spacing:.04em;text-transform:none;color:#ffefce}
 #credits :is(#downloadMap,#downloadStars){font-size:14px;color:#684122;text-decoration:underline;text-underline-offset:4px;padding:5px 0;background:none;border:0}
 @media(prefers-reduced-motion:reduce){#load{transition:none}#load #wait{animation:none}}
 #load.ready{opacity:0;pointer-events:none}
+#travelStatus{position:fixed;inset:0;z-index:100;background:#101a1740;display:grid;place-items:center;cursor:progress;touch-action:none}
+#travelStatus span{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--ivory);background:#142016ed;border:1px solid #fff3;border-radius:30px;padding:13px 22px;max-width:90vw;box-shadow:0 5px 30px #0002}
+#travelStatus span::before{content:"";flex:none;width:14px;height:14px;border:2px solid #fff4;border-top-color:var(--gold);border-radius:50%}
+@media(prefers-reduced-motion:no-preference){#travelStatus span::before{animation:travelling .85s linear infinite}}
+@keyframes travelling{to{transform:rotate(360deg)}}
+body:has(#sunsetView[open]) #game>:not(#view){visibility:hidden}
+#sunsetView[open]{position:fixed;inset:0;display:flex;gap:10px;align-content:flex-end;align-items:flex-end;justify-content:center;flex-wrap:wrap;max-width:none;width:100%;max-height:none;height:100dvh;margin:0;border-radius:0;background:linear-gradient(transparent 72%,#19140670);box-shadow:none;color:var(--ivory);padding:16px 10px max(6vh,env(safe-area-inset-bottom));animation:none}
+#sunsetView::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+#sunsetView button{width:auto;height:44px;font-size:14px;padding:0 18px}
+#sunsetView .glass{background:#17211bcc}
+#sunsetView .primary{background:var(--ivory);color:var(--ink)}
 #wait{animation:fade 1.35s alternate infinite;text-align:center;max-width:75%}
 @keyframes fade{from{opacity:.35}}
 @keyframes appear{from{opacity:0;transform:translateY(8px)}}

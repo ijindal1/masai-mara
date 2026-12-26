@@ -6,7 +6,7 @@ const icon=(path)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+
 const arrow=icon('M3 12h17m-7-7 7 7-7 7');
 $('arrival').innerHTML='Start at the gate'+arrow;
 if($('continueStay').hidden)$('intro').querySelector('p').innerHTML='“If you see something, tell me to stop.”<small>Naserian, your driver and guide</small>';
-$('intro').insertAdjacentHTML('afterbegin',$('continueStay').hidden?'<div class="gateTag">Sekenani Gate <i></i> August 2016</div>':'<div class="gateTag">Your safari <i></i> Welcome back</div>');
+$('intro').insertAdjacentHTML('afterbegin',$('continueStay').hidden?'<div class="gateTag">Mara at sunset <i></i> August 2016</div>':'<div class="gateTag">Your safari <i></i> Welcome back</div>');
 $('continueStay').innerHTML='Continue your safari'+arrow;
 $('moreReports').textContent='More replays';
 $('reportUI').setAttribute('aria-label','Wildlife replay');

@@ -8,6 +8,7 @@ import {returnTrips} from './goodbye.js';
 // Keep the same names and order each time. A look-out on a live road is a
 // different invitation from a replay. The latter always carries its label.
 const activities=[
+ ['sunset-view','Opening scene','Giraffes at sunset','Watch the family cross in front of the jeep.'],
  ['air','First light','Ride a balloon','Drift over the migration at sunrise.'],
  ['report-hunt','Replay','Lioness on the hunt','Watch the zebras spot her in the grass.'],
  ['camp','Sarova','Check in at camp','Meet Grace and collect your room key.'],
@@ -33,7 +34,7 @@ const directory=new Map([...lookouts,...activities].map(row=>[row[0],row]));
 const byId=keys=>keys.split(' ').map(id=>directory.get(id));
 export const collections=[
  ['All',activities],
- ['Animals',byId('reports find-lion find-elephant find-giraffe find-zebra find-wildebeest find-leopard find-hippo find-gazelle find-hyena find-crocodile river')],
+ ['Animals',byId('sunset-view reports find-lion find-elephant find-giraffe find-zebra find-wildebeest find-leopard find-hippo find-gazelle find-hyena find-crocodile river')],
  ['Safaris',byId('air day river night picnic reports figs leaving')],
  ['Camp',byId('camp room fire pool isokon nature guide')],
  ['People',byId('gate guide talek nature figs isokon fire')]
@@ -77,7 +78,7 @@ export function outingButton(row,state,choose){
  const replay=id.startsWith('report-');
  if(replay&&when!=='Replay')when='Replay  ·  '+when;
  b.type='button';b.dataset.outing=id;
- const art=coverFor(id);
+ const art=id==='sunset-view'?document.getElementById('arrivalImage').src:coverFor(id);
  if(art){
    const cover=new Image();cover.alt='';cover.src=art;cover.decoding='async';cover.draggable=false;
    const frame=document.createElement('picture');frame.append(cover);b.append(frame);

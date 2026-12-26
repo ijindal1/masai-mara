@@ -72,6 +72,7 @@ function terrainModel(sites){
   return {marsh,terrain,height,zoneAt,near,bank};
 }
 
+let fixedStops;
 function landmarks(){
   // Buildings are fixed to one side of the track even if approached from
   // behind. Prefer the side with more room for a lodge and parking court.
@@ -147,7 +148,8 @@ function motorists(ctx){
   };
 }
 export function newSafari(start=gate,seed=Math.random()*4294967296,startTime=reserveTime()){
-  const stops=landmarks(),model=terrainModel(stops),driver={};
+  fixedStops??=landmarks();
+  const stops=fixedStops.map(p=>({...p})),model=terrainModel(stops),driver={};
   const ctx={free:true,wildlifeSeed:seed,stops,driver,odometer:0,traffic:[],creatures:[],animalTime:startTime,rivers:rivers.map(r=>r.points),
     ...model,nearest:road,hazard:Infinity,behind:Infinity,
     along:(s,side=0)=>offset(!s?driver:typeof s==='object'?s:stops[s-1],side)};
