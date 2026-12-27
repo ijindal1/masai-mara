@@ -68,13 +68,18 @@ export function tuftShade(shader,green,point){
         shade-=vec3(.57,.39,.231)*facing;
         shade*=mix(1.,.69,offset);
         outgoingLight*=1.-up*coverFall*shade;
+        #ifdef MARA_RIVER_GRASS
+          // Keep a trace of the same crowns on the bank as the lift
+          // carries the camera beyond the reach of individual stems.
+          outgoingLight*=mix(vec3(1.),vec3(.61,1.04,.72),up*coverFall*crown);
+        #endif
         coverShade=mix(coverShade,crown*coverFall*.62,up);
       }
       outgoingLight*=1.-coverShade*vec3(.415,.378,.315);
       #include <opaque_fragment>
     `);
 }
-export function tussocks(parent,time,climate,soil){
+export function tussocks(parent,time,climate,soil,photo=false){
   const lean=perf(),cell=48,n=lean?3:4,count=lean?313:538;
   const shade=shadeField(climate.greenAmount);
   const model=new T.BufferGeometry(),p=[],u=[],col=[],norm=[],ix=[];
@@ -97,6 +102,7 @@ export function tussocks(parent,time,climate,soil){
   for(const [name,array,dim]of [['position',p,3],['normal',norm,3],['uv',u,2],['color',col,3]])model.setAttribute(name,new T.Float32BufferAttribute(array,dim));
   model.setIndex(ix);
   const mat=new T.MeshLambertMaterial({map:scans.themeda,side:T.DoubleSide,alphaTest:.117,alphaToCoverage:true,vertexColors:true});
+  if(photo)mat.defines={...mat.defines,MARA_RIVER_GRASS:1};
   mat.onBeforeCompile=s=>{
     s.uniforms.tuftTime=time;
     s.uniforms.tuftGreen=climate?.greenAmount??{value:0};
@@ -106,12 +112,23 @@ export function tussocks(parent,time,climate,soil){
       float depth=length(root-cameraPosition);
       float scale=smoothstep(6.88,22.38,depth)*(1.-smoothstep(${lean?'93.,143.':'126.,189.'},depth));
       float down=(cameraPosition.y-root.y)/max(1.,depth);
-      float fromAir=smoothstep(5.,17.,cameraPosition.y-root.y)*smoothstep(.083,.292,down);
+      #ifdef MARA_RIVER_GRASS
+        float fromAir=smoothstep(12.,48.,cameraPosition.y-root.y)*smoothstep(.083,.292,down);
+      #else
+        float fromAir=smoothstep(5.,17.,cameraPosition.y-root.y)*smoothstep(.083,.292,down);
+      #endif
       scale*=(1.-fromAir)*(1.-crush.g*.88)*(1.-nearTuft(root.xz));
       float gust=sin(dot(root.xz,vec2(.52,.21))+tuftTime*1.61);
       float salt=fract(sin(dot(root.xz,vec2(.352,.715)))*52.6);
       station=vec2(salt,scale);
+      #ifdef MARA_RIVER_GRASS
+        // Keep the plant's proportions through the fade. Wide, flattened
+        // cards on the sloping riverbank look like pale streaks of litter.
+        transformed.xz*=.57+.32*scale;
+        transformed.y=position.y*(.58+.42*scale)-.19*(1.-scale);
+      #else
       transformed.y=position.y*scale-.33*(1.-scale);
+      #endif
       transformed.x+=uv.y*(.071*gust-.197*salt);
       transformed.y*=.918+.178*salt;
       if(scale<.007)transformed=vec3(0.,-5.,0.);
@@ -132,6 +149,10 @@ export function tussocks(parent,time,climate,soil){
       diffuseColor.rgb*=straw*mix(vec3(1.126,1.107,.97),vec3(.802,1.084,.801),lush);
       float scatter=.34+.236*station.x+.411*wisps;
       diffuseColor.a*=smoothstep(.049,.886,sample1.a)*smoothstep(.0,.41,station.y)*edge*min(1.,fade)*scatter;
+      #ifdef MARA_RIVER_GRASS
+        diffuseColor.rgb*=vec3(.88,.78,.51);
+        diffuseColor.a*=smoothstep(.24,.95,station.y);
+      #endif
     `).replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
     contactGrass(s,true);
   };
@@ -149,7 +170,8 @@ export function tussocks(parent,time,climate,soil){
       const ground=soil(x,z);
       if(!ground)continue;
       const wet=(.083+.146*patch)+.53*ground.green;
-      points.push([x,ground.y,z,angle,width,h*ground.h,tint*(1-.384*wet),tint*(1.023+.11*wet),tint*(1.16-.53*wet)]);
+      const span=photo?min(width,.28+2.18*h*ground.h):width;
+      points.push([x,ground.y,z,angle,span,h*ground.h,tint*(1-.384*wet),tint*(1.023+.11*wet),tint*(1.16-.53*wet)]);
     }
     return points;
   }

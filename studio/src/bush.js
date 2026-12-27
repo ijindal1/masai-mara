@@ -52,9 +52,10 @@ function stream(size,radius,plant,onChange,focus=false){
 }
 
 function meadow(root,ctx,clock,obstructed){
-  const map=veldMap(rng),shade=ctx.canopy;
+  const photo=!!ctx.riverPhoto,map=veldMap(rng,photo),shade=ctx.canopy;
   const mat=new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.09,alphaToCoverage:true,side:T.DoubleSide});
   const fine=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  if(photo)mat.defines={...mat.defines,MARA_RIVER_GRASS:1};
   for(const m of [mat,fine])m.onBeforeCompile=shader=>{
     shader.uniforms.grassTime=clock;
     Object.assign(shader.uniforms,ctx.climate);
@@ -116,7 +117,12 @@ function meadow(root,ctx,clock,obstructed){
       for(let i=0;i<4;i++){
         const col=b*meadowLight*(i<2?.698:1.016);
         n.push(.17*cos(angle),.97,.18*sin(angle));
-        if(sedge)c.push(col*(.318+amber*.41),col*(.667+amber*.093),col*(.173+amber*.18));
+        if(photo){
+          // A few olive shoots among sun-bleached tips on the dry August bank.
+          const dry=.48+.25*sin(x*.32+z*.17)+.26*seed+(i<2?-.17:.06);
+          c.push(col*(.54+.53*dry),col*(.77+.106*dry),col*(.42+.26*dry));
+        }
+        else if(sedge)c.push(col*(.318+amber*.41),col*(.667+amber*.093),col*(.173+amber*.18));
         else c.push(col*(lush?.476:seed<.18?.74:.96),col*(lush?.884:.848),col*(lush?.426:.807));
       }
       idx.push(k,k+1,k+2,k,k+2,k+3);
@@ -138,7 +144,7 @@ function meadow(root,ctx,clock,obstructed){
       const h=(.81+.57*r()+patch*.292)*edge*(short?.46:dry?.94:1.04)*(canopy+.12*(1-canopy));
       const light=.67+r()*.36+patch*.13;
       const angle=r()*PI,seed=r(),w=(1.014+r()*.664)*edge*(.43+.57*canopy),tilt=(r()-.5)*.37*edge*canopy;
-      if(sedge&&d<28){
+      if(!photo&&sedge&&d<28){
         const bladeWidth=w*(.37+.31*seed);
         const u=sin(angle)*.126,v=cos(angle)*.126;
         const grow=.94+.29*sin(sx*1.19+sz*.34+curl)*seed;
@@ -147,10 +153,13 @@ function meadow(root,ctx,clock,obstructed){
         if(i%2)clump(sx+.36*v,y-.01,sz+.36*u,h*.83,w*.89,angle-.97+seed*.4,light,.66*seed,(i+6)%8,tilt);
         continue;
       }
-      clump(sx,y,sz,h,w,angle,light,seed,i%8,tilt);
+      // Grazing cuts the tops, but the low skirts still spread across the soil.
+      const height=photo?h*(.74+.21*patch+.28*seed):h;
+      const spread=photo?w*(1.03+.77*wear):w;
+      clump(sx,y,sz,height,spread,angle,light,seed,i%8,photo?tilt+.14*h:tilt);
       if(d<26&&i%4!==0){
-        const shift=(seed-.5)*.47*edge;
-        clump(sx+.67*shift,y,sz+shift,h*(.57+.4*seed),w*.81,angle+1.27+.45*seed,light*.94,seed,(i+5)%8,-tilt);
+        const shift=(seed-.5)*(photo?.72*spread:.47*edge);
+        clump(sx+.67*shift,y,sz+shift,height*(.57+.4*seed),spread*.81,angle+1.27+.45*seed,light*.94,seed,(i+5)%8,-tilt);
       }
     }
     if(!p.length)return null;
@@ -164,7 +173,7 @@ function meadow(root,ctx,clock,obstructed){
   // angles. Short green leaves grow under the taller dry stems.
   function blades(x0,z0,r){
     const p=[],n=[],c=[],idx=[],rise=[],stem=[];
-    const zone=habitat(ctx,x0+4,z0+4),lush=green(zone),short=zone==='camp'||zone==='village';
+    const zone=habitat(ctx,x0+4,z0+4),lush=!photo&&green(zone),short=zone==='camp'||zone==='village';
     for(let i=0;i<(zone==='marsh'?615:364);i++){
       const x=x0+r()*8,z=z0+r()*8,q=ctx.nearest(x,z,0);
       const d=ctx.trackMargin?.(x,z,q)??q.d-2.91;
@@ -199,7 +208,7 @@ function meadow(root,ctx,clock,obstructed){
     return {dispose(){root.remove(mesh);geo.dispose()}};
   }
   const close=stream(8,2,blades),mid=stream(size,4,plant,null,true);
-  return {update(x,z){close(x,z);mid(x,z)},dispose(){close.dispose();mid.dispose();map.dispose();mat.dispose();fine.dispose()}};
+  return {update(x,z,focus){close(focus.x,focus.z);mid(x,z)},dispose(){close.dispose();mid.dispose();map.dispose();mat.dispose();fine.dispose()}};
 }
 
 // Each family keeps its characteristic fork, lean, canopy and palette
@@ -312,26 +321,31 @@ export function buildBush(parent,ctx,sun,sky){
   const plan=planting(ctx),{obstructed}=plan;
   const picnicSite=lunchScenery(root,ctx,mats),forks=riverGrove(root,ctx,mats),browse=feedingGrove(root,ctx,mats);
   const trees=woodland(root,ctx,mats,plan,parent.parent??parent,sun);
-  const grass=meadow(root,ctx,clock,obstructed);
-  const grassy=(x,z,edge)=>{
-
+  const grass=meadow(root,ctx,clock,obstructed),photo=ctx.riverPhoto;
+  const grassy=(x,z,edge,wearLimit=.3)=>{
     const q=ctx.nearest(x,z,0);
     const space=ctx.trackMargin?.(x,z,q)??q.d-3.24;
     if(space<edge||obstructed(x,z))return;
     const wet=ctx.water(x,z,false);
     if(wet&&wet.d<wet.width+1.13)return;
     const bank=ctx.bank?.(x,z);
-    if(bank&&(bank.worn>.3||bank.verge>.7))return;
-    const lush=green(habitat(ctx,x,z));
+    if(bank&&(bank.worn>wearLimit||bank.verge>.7))return;
+    const lush=!photo&&green(habitat(ctx,x,z));
     const h=(lush?1.243:1.108)*(1-.72*(ctx.forage?.(x,z)??0))*
       (.646+.592*T.MathUtils.smoothstep(space,.09,.786)-.167*T.MathUtils.smoothstep(space,4,11));
-    return {h,y:ctx.height(x,z,q),green:lush};
+    const crop=photo ? .86*(1-.76*(bank?.worn??0)) : 1;
+    return {h:h*crop,y:ctx.height(x,z,q),green:lush};
   };
-  const tips=seedHeads(root,clock,(x,z)=>grassy(x,z,.21),ctx.climate);
-  const drift=tussocks(root,clock,ctx.climate,(x,z)=>grassy(x,z,.814));
+  const tips=seedHeads(root,clock,(x,z)=>grassy(x,z,.21,photo ? .89 : .3),ctx.climate);
+  const drift=tussocks(root,clock,ctx.climate,(x,z)=>grassy(x,z,.814),!!photo);
   function update(t,metres){
-    clock.value=t;const {x,z}=ctx.free?(ctx.flight?.ground??ctx.driver):ctx.along(metres);
-    river.update(x,z);places.update(x,z);picnicSite.update(x,z,t);forks.update(x,z,t);browse.update(x,z);trees.update(x,z);grass.update(x,z);drift(x,z);tips(x,z,!!ctx.flight);
+    clock.value=t;const view=ctx.free?(ctx.flight?.ground??ctx.driver):ctx.along(metres);
+    const {x,z}=view;
+    river.update(x,z);places.update(x,z);picnicSite.update(x,z,t);forks.update(x,z,t);browse.update(x,z);trees.update(x,z);
+    // The car remains parked across the water during the photograph.
+    // Cover both banks and spend the fine-blade budget around the herd.
+    const field=photo?ctx.passage.r:view,focus=photo?.subject??view;
+    grass.update(field.x,field.z,focus);drift(field.x,field.z);tips(focus.x,focus.z,!!ctx.flight);
   }
   update.dispose=()=>{
     picnicSite.dispose();drift.dispose();tips.dispose();grass.dispose();forks.dispose();browse.dispose();trees.dispose();river.dispose();places.dispose();

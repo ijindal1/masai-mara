@@ -399,6 +399,7 @@ export function buildGround(parent,ctx,textures,frame,ridge){
   parent.add(world);
   const shade=ctx.canopy=canopyField();
   const clock={value:0},material=landscape(textures,clock,shade,ctx.climate,frame,ridge);
+  if(ctx.riverPhoto)material.defines={...material.defines,MARA_RIVER_GRASS:1};
   const updateStones=gravel(world,ctx);
   const tuftAt=(x,z)=>{
     const q=ctx.nearest(x,z,0);

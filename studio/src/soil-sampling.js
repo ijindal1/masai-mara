@@ -86,7 +86,11 @@ const sampling=`
   // as the observer climbs past the tops of the thorn trees.
   vec3 fromAbove(vec3 earth,vec2 p,vec2 broad,vec2 flock,float cover,float fresh){
     float lookingDown=-airPath.y;
-    float mixIn=smoothstep(7.,22.,lookingDown)*smoothstep(.038,.145,lookingDown/max(1.,length(airPath)));
+    #ifdef MARA_RIVER_GRASS
+      float mixIn=smoothstep(8.,44.,lookingDown)*smoothstep(.038,.145,lookingDown/max(1.,length(airPath)));
+    #else
+      float mixIn=smoothstep(7.,22.,lookingDown)*smoothstep(.038,.145,lookingDown/max(1.,length(airPath)));
+    #endif
     float middle=length(airPath.xz);
     float field=smoothstep(36.,161.,middle)*(1.-smoothstep(524.,784.,middle));
     earth=grassBanks(earth,p,broad,flock,field*(1.-.79*mixIn),fresh,cover);
@@ -108,6 +112,9 @@ const sampling=`
     float openGrass=smoothstep(-.367,.273,broad.x+.4*broad.y+.48*flock.y);
     layer*=mix(vec3(1.),vec3(1.32,1.032,.783)+grazing*vec3(.25,.187,.058),lowLight);
     layer*=1.+lowLight*(openGrass-.32)*.329;
+    #ifdef MARA_RIVER_GRASS
+      layer*=mix(vec3(1.),vec3(.73,.96,.81),.45+.47*openGrass);
+    #endif
     return mix(earth,layer,mixIn);
   }
 `;
