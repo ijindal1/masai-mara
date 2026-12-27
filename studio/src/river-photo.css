@@ -1,0 +1,83 @@
+body.river-mode #game>:not(#view,#travelStatus,#load){display:none!important}
+body.river-mode #view{filter:saturate(.89) contrast(1.06)}
+#riverPhoto{
+  --rf-edge:max(17px,min(3.5vw,4.4vh));--rf-glass:#172019ab;
+  position:fixed;inset:0;z-index:5;isolation:isolate;font:14px/1.2 var(--sans);color:var(--canvas);
+  background:linear-gradient(#0c110e73,transparent 21%,transparent 62%,#0c110eae 96%),
+    radial-gradient(ellipse at 50% 44%,transparent 42%,#23120345);
+}
+.rf-stage{position:absolute;inset:0;touch-action:none;cursor:grab;outline:none}
+.rf-stage:active{cursor:grabbing}
+#riverPhoto.rf-clean{background:none}
+#riverPhoto.rf-clean>:not(.rf-stage){display:none}
+#riverPhoto.rf-clean .rf-stage{cursor:none}
+#riverPhoto :is(button,a){
+  min-height:44px;min-width:44px;gap:8px;font:inherit;white-space:nowrap;color:var(--canvas);
+  text-shadow:0 1px 6px #10150fc9;border-radius:50px;
+}
+#riverPhoto :is(button,a):hover{background:#ffffff21}
+#riverPhoto svg{height:18px;width:18px}
+.rf-heading,.rf-print,.rf-lens,.rf-manual{position:absolute;display:flex;align-items:center}
+.rf-heading,.rf-print{top:max(env(safe-area-inset-top),var(--rf-edge));height:50px}
+#riverPhoto #rfCinema{margin-left:-14px}
+.rf-heading{left:max(env(safe-area-inset-left),var(--rf-edge));gap:15px;text-shadow:0 1px 7px #15150f99}
+.rf-heading strong{display:block;font:italic 420 32px/1 var(--serif);letter-spacing:-.035em}
+.rf-heading small{display:block;font-size:10px;font-weight:700;letter-spacing:.15em;line-height:1.45;text-transform:uppercase}
+#riverPhoto #rfExit,.rf-print,.rf-lens,.rf-manual{background:var(--rf-glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.rf-print{right:max(env(safe-area-inset-right),var(--rf-edge));border-radius:7px;padding:3px 7px 3px 4px;gap:3px}
+#riverPhoto .rf-print #rfRestore{padding-right:12px;border-radius:5px}
+.rf-print img{width:60px;height:40px;object-fit:cover;border:2px solid var(--canvas);border-radius:3px}
+#rfCopy{padding:0 10px}
+#riverPhoto .rf-print #rfSave{border-left:1px solid #fff5d552;border-radius:0}
+.rf-lens{right:max(env(safe-area-inset-right),var(--rf-edge));top:45%;flex-direction:column;border-radius:25px;transform:translateY(-50%)}
+#riverPhoto .rf-lens button{font:24px/1 system-ui}
+.rf-dock{position:absolute;bottom:max(3.9vh,16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(680px,94vw);text-shadow:0 2px 7px #19130b}
+.rf-tip{text-align:center;line-height:1.34;text-wrap:balance;font:italic 435 clamp(18px,2vw,24px)/1.18 var(--serif);pointer-events:none}
+.rf-timeline,.rf-buttons{display:flex;align-items:center;justify-content:center}
+.rf-timeline{gap:10px;margin:2px 0 7px}
+#riverPhoto #rfSeek{margin:0;min-width:0;height:44px}
+#rfTime{font:13px/1.2 ui-monospace,monospace;white-space:nowrap;text-align:right;min-width:71px}
+.rf-buttons{gap:5px}
+#riverPhoto .rf-buttons button{padding:0 15px}
+#riverPhoto #rfTake{font-weight:700;background:var(--canvas);color:var(--ink);text-shadow:none;min-height:50px;order:0;padding:0 22px}
+#riverPhoto #rfTake:hover{background:#ffdfa1}
+#riverPhoto #rfTake svg{width:21px;height:21px}
+.rf-manual{top:50%;left:50%;transform:translate(-50%,-50%);padding:18px;gap:12px;border-radius:10px;width:min(94vw,500px);background:var(--ink)}
+.rf-manual label{flex:1;min-width:0}
+.rf-manual input{font-size:16px;width:100%;padding:7px;margin-top:9px;user-select:text}
+@media(max-width:670px){
+  .rf-heading{gap:9px}.rf-heading strong{font-size:26px}.rf-heading small{font-size:8px}
+  .rf-print{top:max(calc(env(safe-area-inset-top) + 61px),77px);right:var(--rf-edge);height:46px}
+  .rf-print img{height:35px;width:50px}
+  #riverPhoto{font-size:13px}
+  .rf-buttons{display:grid;grid-template-columns:auto auto;width:100%;gap:4px 10px}
+  #riverPhoto .rf-buttons button{padding:0 11px}
+  #riverPhoto #rfTake{grid-column:2;grid-row:1;padding:0 14px;min-height:46px}
+  .rf-timeline{gap:3px;margin:3px 0}
+  .rf-tip{padding:0 15px}
+  #rfTime{font-size:12px}
+  .rf-lens{right:10px}
+}
+@media(max-width:670px) and (min-height:580px){
+  .rf-print{right:auto;left:var(--rf-edge)}
+}
+@media(max-height:520px){
+  #riverPhoto{--rf-edge:10px;font-size:12px}
+  .rf-heading strong{font-size:24px}.rf-heading small{display:none}
+  .rf-heading{gap:7px}
+  .rf-print{top:var(--rf-edge)}
+  .rf-print #rfRestore span{display:none}
+  #riverPhoto .rf-print #rfRestore{padding:0}
+  .rf-dock{bottom:max(5px,env(safe-area-inset-bottom));width:min(640px,86vw)}
+  .rf-tip{font-size:17px}
+  .rf-timeline{margin:-4px 0}
+  .rf-buttons{display:flex;gap:2px}
+  #riverPhoto .rf-buttons :is(button,#rfTake){padding:0 11px;min-height:44px}
+}
+@media(max-height:520px) and (max-width:575px){
+  #riverPhoto .rf-buttons button svg,.rf-heading div,.rf-tip{display:none}
+  .rf-heading{gap:1px}
+  #riverPhoto #rfCinema{margin:0}
+  #riverPhoto .rf-buttons :is(button,#rfTake){padding:0 6px}
+  .rf-dock{width:98vw}
+}

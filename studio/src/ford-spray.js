@@ -4,7 +4,7 @@
 // One instance per swimmer, independent of frame rate and playback speed.
 import * as T from 'three';
 
-function sheets(root,burst,sun){
+function sheets(root,burst,light){
   const limit=burst?19:94,n=burst?1848:94;
   const g=new T.InstancedBufferGeometry();
   const seed=[],velocity=[],style=[],vertices=[],index=[];
@@ -43,12 +43,13 @@ function sheets(root,burst,sun){
   g.setAttribute('fleck',new T.Float32BufferAttribute(style,4));
   g.setAttribute('entry',poses);g.setAttribute('stroke',states);
   g.setIndex(index);
-  const mat=new T.ShaderMaterial({uniforms:{sun},transparent:true,depthWrite:false,
+  const mat=new T.ShaderMaterial({uniforms:light,transparent:true,depthWrite:false,
     vertexShader:`
       attribute vec4 jet, fleck, launch, entry, stroke;
+      uniform vec3 riverSun;
       varying vec2 loc;
       varying vec4 spume;
-      varying float rime;
+      varying vec2 rime;
       void main(){
         float age=entry.w,scale=stroke.w;
         float id=stroke.z;
@@ -86,10 +87,14 @@ function sheets(root,burst,sun){
         float living=smoothstep(.0,.036,t)*smoothstep(.0,.066,p.y)*(1.-smoothstep(.39,1.27,e));
         if(living<.003){
           gl_Position=vec4(2.,2.,2.,1.);
-          loc=vec2(0.);spume=vec4(0.);rime=0.;return;
+          loc=vec2(0.);spume=vec4(0.);rime=vec2(0.);return;
         }
         mat2 basis=mat2(stroke.xy,vec2(-stroke.y,stroke.x));
         p.xz=basis*p.xz*scale;
+        // Bright transmission through the droplets, strongest looking
+        // upriver into a low sun. Use the same sun as the water below.
+        float forward=max(0.,dot(normalize(entry.xyz+p-cameraPosition),riverSun));
+        float rim=forward*forward*(.28+.72*forward*forward);
         vec4 eye=viewMatrix*vec4(entry.xyz+p,1.);
         vec3 vel=vec3(speed.x*exp(-e*1.52),speed.y-9.81*e,speed.z*exp(-e*1.52));
         vel.xz=basis*vel.xz*scale;
@@ -97,7 +102,7 @@ function sheets(root,burst,sun){
         float shift=max(.001,length(axis));
         vec2 dir=axis/shift;
         float pixel=(-eye.z)/(391.*projectionMatrix[1][1]);
-        float width=max(.69*pixel,radius);
+        float width=max(.69*pixel,radius*(1.+.24*rim));
         float stretch=width+.0038*shift*(1.-cloud);
         eye.xy+=position.y*dir*stretch+position.x*vec2(dir.y,-dir.x)*width;
         gl_Position=projectionMatrix*eye;
@@ -106,14 +111,14 @@ function sheets(root,burst,sun){
         float opacity=intensity*living*alpha*clamp(radius/width,.16,1.);
         float sparkle=sin((fleck.x+.03*id)*118.+4.*t);
         spume=vec4(opacity,clamp(fleck.y+.13*sparkle,0.,1.),body,cloud);
-        rime=launch.w;
+        rime=vec2(launch.w,rim);
       }
     `,
     fragmentShader:`
       varying vec2 loc;
       varying vec4 spume;
-      varying float rime;
-      uniform float sun;
+      varying vec2 rime;
+      uniform float sun,warmth;
       void main(){
         float r=dot(loc,loc);
         if(r>1.)discard;
@@ -123,11 +128,16 @@ function sheets(root,burst,sun){
         vec3 colour=mix(vec3(.092,.056,.032),vec3(.85,.775,.632),smoothstep(.04,.79,hue));
         colour+=vec3(1.35,1.39,1.44)*smoothstep(.73,.954,hue)*(1.-smoothstep(.0,.88,r));
         if(spume.w>.5||spume.z>.5){
-          float lump=sin(6.13*loc.x+13.17*rime)+cos(8.47*loc.y-1.93*loc.x+9.8*rime);
+          float lump=sin(6.13*loc.x+13.17*rime.x)+cos(8.47*loc.y-1.93*loc.x+9.8*rime.x);
           a*=max(.0,.94+.28*lump+.33*sin(16.*loc.y+3.67*lump)*sin(20.*loc.x+2.1*lump));
           colour+=vec3(.194,.168,.133);
         }
-        gl_FragColor=vec4(colour*sun,a);
+        vec3 beam=mix(vec3(1.,.93,.82),vec3(1.,.52,.18),warmth);
+        float mist=.23+.73*spume.w+.29*spume.z;
+        float pin=3.8*smoothstep(.65,.97,hue)*mask*mask;
+        colour*=sun*mix(vec3(1.),beam,.47*warmth);
+        colour+=beam*sun*rime.y*(mist+pin)*(.94+2.4*warmth);
+        gl_FragColor=vec4(colour,min(1.,a*(1.+.37*rime.y)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -152,7 +162,8 @@ function sheets(root,burst,sun){
 }
 
 export function fordSpray(root,ctx){
-  const sun={value:1},burst=sheets(root,true,sun),swim=sheets(root,false,sun);
+  const light={sun:{value:1},warmth:{value:0},riverSun:ctx.riverSun??{value:new T.Vector3(0,1,0)}};
+  const burst=sheets(root,true,light),swim=sheets(root,false,light);
   return {
     add(a,f,t){
       if(a.range>132||!a.passage)return;
@@ -166,7 +177,8 @@ export function fordSpray(root,ctx){
     },
     end(){
       const day=ctx.conditions;
-      sun.value=day.afterDark?.04:1-.68*(day.evening||0)-.17*(day.wet||0);
+      light.sun.value=day.afterDark?.04:1-.58*(day.evening||0)-.17*(day.wet||0);
+      light.warmth.value=day.afterDark?0:(day.evening||0)*(1-(day.wet||0));
       burst.end();swim.end();
     }
   };

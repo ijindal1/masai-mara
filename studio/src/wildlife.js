@@ -238,7 +238,7 @@ export const coatSheen=`
   outgoingLight+=scatter*vec3(.29,.26,.228)*pow(max(0.,fringe),3.04);
   #include <opaque_fragment>
 `;
-export function coat(species,pattern=null) {
+export function coat(species,pattern=null,ford=null) {
   const mat = new T.MeshStandardMaterial({roughness:.89,vertexColors:true});
   mat.onBeforeCompile = shader => {
     shader.vertexShader = 'attribute vec3 zone; varying vec3 vRest; varying vec3 vZone;\n' +
@@ -252,12 +252,42 @@ export function coat(species,pattern=null) {
       shader.uniforms.tawny={value:scans.tawny};
     }
     if(species==='Wildebeest')shader.uniforms.brindle={value:scans.brindled};
+    // The close rigs share one material. Measure each animal against
+    // the waterline from its own root, even after a seek or camera cut.
+    if(ford){
+      const {r,level}=ford;
+      shader.uniforms.bankOrigin={value:new T.Vector3(r.x,level+.02,r.z)};
+      shader.uniforms.bankNormal={value:new T.Vector3(r.nx,r.width,r.nz)};
+      shader.vertexShader='uniform vec3 bankOrigin,bankNormal;varying float damp;\n'+
+        shader.vertexShader.replace('vRest=position;',`
+          vRest=position;
+          vec3 delta=modelMatrix[3].xyz-bankOrigin;
+          float across=dot(delta.xz,bankNormal.xz);
+          float depth=-delta.y/max(.1,length(modelMatrix[0].xyz));
+          float washed=smoothstep(.0,.64,depth);
+          float leaving=smoothstep(.0,bankNormal.y,across);
+          damp=max(washed,leaving*(1.-smoothstep(.0,34.,across-bankNormal.y)));
+        `);
+      shader.fragmentShader='varying float damp;\n'+shader.fragmentShader;
+    }
     shader.fragmentShader = (pattern?hide+pattern+'\n':species==='Zebra'?zebraHide:species==='Giraffe'?giraffeHide:gnuHide)+
        shader.fragmentShader.replace('#include <color_fragment>',`
        #include <color_fragment>
        if (vZone.x>-.5) diffuseColor.rgb*=mantle(vRest,vZone.x,vZone.y);
        ${species==='Giraffe'?listening:species==='Zebra'?zebraMane:species==='Wildebeest'?keratin:''}
        diffuseColor.rgb*=vZone.z;
+       ${ford?`
+         // The top of the back dries first. Wet clumps on the flanks
+         // absorb more light but catch narrower streaks of the sky.
+         float wetFur=0.;
+         if(damp>.001&&vZone.x>-.5){
+           vec2 p=vRest.xy+vec2(.14,.29)*abs(vRest.z);
+           float tuft=fibre(p*vec2(54.,12.)+vZone.y);
+           float dry=smoothstep(.65,1.56,vRest.y+.24*(tuft-.5));
+           wetFur=damp*(1.-.56*dry)*(.76+.24*tuft);
+           diffuseColor.rgb*=1.-.46*wetFur;
+         }
+       `:''}
        // Hair follows the bind-pose flow. Fade subpixel fibres before they
        // shimmer. The glossy eye and the damp nose have different responses.
        float fineHair=0.;
@@ -279,9 +309,17 @@ export function coat(species,pattern=null) {
          if (vZone.x< -1.5 && vZone.x> -3.5)roughnessFactor=vZone.x< -2.5?.51:.23;
          ${species==='Wildebeest'?'else if(vZone.x< -5.5&&vZone.x> -7.7)roughnessFactor=.72+.23*(vZone.x+6.);':''}
          else roughnessFactor=clamp(roughnessFactor+.22*fineHair,.65,1.);
-       `).replace('#include <opaque_fragment>',coatSheen);
+         ${ford?'roughnessFactor=mix(roughnessFactor,.24,wetFur);':''}
+       `).replace('#include <opaque_fragment>',(ford?`
+         if(wetFur>.001){
+           vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+           float sky=smoothstep(-.14,.51,ray.y);
+           float glancing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+           outgoingLight+=wetFur*sky*vec3(.054,.057,.059)*(.41+2.1*glancing*glancing);
+         }
+       `:'')+coatSheen);
   };
-  mat.customProgramCacheKey=()=>species+'/pelage5';
+  mat.customProgramCacheKey=()=>species+(ford?'/river':'/pelage5');
   return mat;
 }
 

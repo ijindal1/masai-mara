@@ -54,22 +54,28 @@ function middleDistance(root){
 
 function wakes(root,ctx){
   const plane=new T.PlaneGeometry(1,1).rotateX(-PI/2);
-  const count=260,params=new T.InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+  const count=260,params=new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage);
   plane.setAttribute('crest',params);
   // A shallow trough down the centre between a pair of diverging wakes.
   // Shadows are drawn into the same plane so a swimmer feels immersed.
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
+    uniforms:{riverSun:ctx.riverSun??{value:new T.Vector3(0,1,0)}},
     vertexShader:`
-      attribute vec3 crest;
-      varying vec3 state;
+      uniform vec3 riverSun;
+      attribute vec4 crest;
+      varying vec4 state;
+      varying float gold;
       varying vec2 st;
       void main(){
         state=crest;st=uv;
+        vec3 ray=normalize(instanceMatrix[3].xyz-cameraPosition);
+        gold=(1.-smoothstep(.06,.54,riverSun.y))*smoothstep(.16,.95,dot(ray,riverSun));
         gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      varying vec3 state;
+      varying vec4 state;
+      varying float gold;
       varying vec2 st;
       float hash(vec2 p){
         vec3 p3=fract(vec3(p.xyx)*.1031);
@@ -81,7 +87,24 @@ function wakes(root,ctx){
         f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
       }
-      void main(){
+      // A pair of broken crests at the actual hoof strike. Unlike the
+      // pressure waves below they stay behind as the swimmer moves off.
+      vec4 landing(float age){
+        vec2 p=(st-.5)*vec2(6.5,6.5);
+        float edge=field(4.3*p+state.x);
+        float foam=field(21.*p+vec2(3.6*age,state.x));
+        float radius=.19+2.47*age/(1.+.32*age);
+        float d=length(p*vec2(.94,1.05))-radius+.19*(edge-.5)+.075*(foam-.5);
+        float w=.085+min(.16,.55*fwidth(d));
+        float first=1.-smoothstep(.0,w,abs(d));
+        float second=1.-smoothstep(.0,w,abs(d+.17+.22*age));
+        float trough=1.-smoothstep(.0,w*1.28,abs(d-.121));
+        float froth=(first+.65*second)*smoothstep(.16,.8,.42*edge+.87*foam);
+        float alpha=state.y*clamp(.82*froth+.28*trough,0.,.87);
+        vec3 lit=mix(vec3(.9,.79,.62),vec3(1.8,1.,.37),gold);
+        return vec4(mix(vec3(.042,.026,.013),lit,smoothstep(.02,.63,froth)),alpha);
+      }
+      vec4 wake(){
         float t=state.x;
         vec2 p=vec2(st.x-.76,(st.y-.5)*.58);
         float s=length(p*vec2(1.,1.27));
@@ -100,8 +123,12 @@ function wakes(root,ctx){
         float wash=smoothstep(.6,.82,.64*froth+.52*bubbles)*(1.-smoothstep(.024,.085,abs(side+.04)));
         foam=clamp(foam+.43*wash*eddy+.31*eddy*max(0.,bubbles-.38),0.,1.);
         float alpha=clamp((.532*eddy+.96*foam+.143*sideWave)*state.y,0.,.93);
-        if(alpha<.018)discard;
-        gl_FragColor=vec4(mix(vec3(.032,.023,.017),vec3(.76,.70,.57),clamp(foam*1.42,0.,1.)),alpha);
+        vec3 lit=mix(vec3(.76,.70,.57),vec3(1.34,.82,.41),gold);
+        return vec4(mix(vec3(.032,.023,.017),lit,clamp(foam*1.42,0.,1.)),alpha);
+      }
+      void main(){
+        gl_FragColor=state.w>0.?landing(state.w):wake();
+        if(gl_FragColor.a<.018)discard;
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -115,15 +142,24 @@ function wakes(root,ctx){
     begin(){mesh.count=0},
     add(a,f,time,light=1){
       spray.add(a,f,time);
+      const h=a.splash;
+      if(h&&h.age>0&&h.age<1.58&&mesh.count<count){
+        const i=mesh.count++,u=.59*a.size;
+        obj.position.set(h.x+h.c*u,f.stage+.029,h.z+h.s*u);
+        obj.rotation.y=-Math.atan2(h.s,h.c);
+        obj.scale.set(6.5*a.size,1,6.5*a.size);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
+        const energy=smoothstep(h.age,0,.075)*(1-smoothstep(h.age,.31,1.58));
+        params.setXYZW(i,a.phase,energy*light,0,h.age);
+      }
       const depth=smoothstep(f.soak,.005,.36);
       if(!depth||mesh.count>=count)return;
-      const impact=a.impact||0;
+      const impact=a.passage?0:a.impact||0;
       const i=mesh.count++,size=a.size;
       const c=cos(a.angle),s=-sin(a.angle);
       obj.position.set(a.x-c*size*.79,f.stage+.022+(i%5)*.002,a.z-s*size*.79);
       obj.rotation.y=a.angle;
       obj.scale.set(5.25*size,1,3.14*size);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
-      params.setXYZ(i,time%1024+a.phase,depth*light,impact);
+      params.setXYZW(i,time%1024+a.phase,depth*light,impact,0);
     },
     end(){
       mesh.visible=mesh.count>0;
@@ -148,7 +184,7 @@ export function riverLife(root,ctx){
       let i=0;
       for(const a of herd){
         a.detail=i++<17&&a.range<69||(a.id===ctx.passage.leader||a.head>.015)&&a.range<128||
-          a.id===lead||a.id===ctx.glassTarget||chosenForFocus({species:a.kind,animal:a});
+          a.id===lead||a.id===ctx.riverPhoto?.subject?.id||a.id===ctx.glassTarget||chosenForFocus({species:a.kind,animal:a});
         const f=a.foot=footing(a,ctx);
         if(!a.detail)column.add(a,f);
         water.add(a,f,ctx.animalTime);

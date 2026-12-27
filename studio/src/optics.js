@@ -77,7 +77,8 @@ export function campCamera(renderer,small){
     swirls:{value:woodFireNoise()},hearth:{value:new T.Vector4(0,0,0,0)},
     adaptation:{value:meters[0].texture},frame:{value:target.texture},surface:{value:depth},pixel:{value:new T.Vector2()},
     axes:{value:new T.Matrix3()},origin:{value:new T.Vector3()},movement:{value:new T.Vector3()},
-    airTime:{value:0},veld:{value:0},lens:{value:1},night:{value:0},range:clip,aperture:{value:0}
+    airTime:{value:0},veld:{value:0},lens:{value:1},night:{value:0},range:clip,aperture:{value:0},
+    riverSun:{value:new T.Vector3()}
   };
   const film=new T.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,
@@ -90,7 +91,7 @@ export function campCamera(renderer,small){
       uniform sampler2D frame,surface,adaptation;
       uniform float night,lens,veld,airTime,aperture;
       uniform mat3 axes;
-      uniform vec3 origin,movement;
+      uniform vec3 origin,movement,riverSun;
       uniform vec2 pixel,range;
       ${woodFire(small)}
       float metres(vec2 p){
@@ -266,6 +267,17 @@ export function campCamera(renderer,small){
         emulsion*=mix(vec3(1.071,1.087,1.079),vec3(1.015,1.026,1.073),airDistance);
         emulsion+=vec3(.0046,.0054,.0061);
         c=mix(c,emulsion,strength*.88);
+        if(dot(riverSun,riverSun)>.5){
+          // Haze gathers behind the herd. Only a lens pointed into the
+          // light catches the glint of wet coats and backlit droplets.
+          float intoSun=max(0.,dot(normalize(axes*ray),riverSun));
+          float scatter=pow(intoSun,6.);
+          float farBank=smoothstep(19.,150.,front);
+          c+=vec3(.064,.034,.012)*farBank*(.54+scatter*2.6);
+          c+=bloom*vec3(.022,.015,.009)*(1.+scatter);
+          c+=vec3(.19,.10,.038)*pow(intoSun,26.);
+          c=mix(c,c*vec3(.90,.98,1.08),.83*(1.-smoothstep(.0,.17,luma)));
+        }
         vec2 q=st*2.-1.;
         c*=1.-(.065-.039*veld)*dot(q,q);
         gl_FragColor=vec4(c,1.);
@@ -279,7 +291,9 @@ export function campCamera(renderer,small){
   scene.add(new T.Mesh(plane,film));
   const focalPoint=new T.Vector3();
   const sight=sightProof(renderer,depth,clip);
-  const render=(world,eye,night,veld=0,t=0,shutter=0,subjects,fire,featured)=>{
+  const render=(world,eye,night,veld=0,t=0,shutter=0,subjects,fire,featured,riverSun=null)=>{
+    if(riverSun)uniforms.riverSun.value.copy(riverSun);
+    else uniforms.riverSun.value.setScalar(0);
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);
     uniforms.pixel.value.set(1/size.x,1/size.y);
@@ -368,7 +382,9 @@ export function campCamera(renderer,small){
       }
     }
     if(lastTime===undefined)sight.prepare();
-    meter.delta.value=lastTime===undefined||t<lastTime||t-lastTime>.5?-1:t-lastTime;
+    // The camera can move around a frozen river. A meter on the wildlife
+    // clock would hold the previous shot's focus throughout the crane move.
+    meter.delta.value=riverSun||lastTime===undefined||t<lastTime||t-lastTime>.5?-1:t-lastTime;
     lastTime=t;
     meter.history.value=meters[1-next].texture;
     renderer.setRenderTarget(meters[next]);

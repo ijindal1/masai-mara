@@ -3,14 +3,15 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const js=readFileSync(new URL('./visit.js', import.meta.url),'utf8');
-function load({search='',referrer='',navigator={},host='ishita.space',hidden=false,offline=false}={}){
+function load({search='',referrer='',navigator={},host='ishita.space',hidden=false,offline=false,riverEntries=false}={}){
   const posts=[], window=new EventTarget(),document=new EventTarget();
   const timers=new Map();
   let ms=0,id=0;
   Object.assign(document,{hidden,referrer});
   let context=vm.createContext({
     window, document, URL, URLSearchParams, crypto,
-    navigator,location:{search,hostname:host,protocol:offline?'file:':'https:'},
+    navigator,location:{search,hostname:host,protocol:offline?'file:':'https:',
+      get hash(){throw new Error('Analytics must not read the replay fragment')}},
     performance:{now:()=>ms},addEventListener:window.addEventListener.bind(window),
     setTimeout:fn=>{timers.set(++id,fn);return id},clearTimeout:token=>timers.delete(token),
     fetch:(url,options)=>{
@@ -18,7 +19,8 @@ function load({search='',referrer='',navigator={},host='ishita.space',hidden=fal
       assert.equal(options.credentials,'omit');
       assert.equal(options.referrerPolicy,'origin');
       posts.push(JSON.parse(options.body));
-      return Promise.resolve({ok:true,status:204});
+      const headers=new Headers(riverEntries?{'X-Mara-River-Entries':'1'}:{});
+      return Promise.resolve({ok:true,status:204,headers});
     }
   });
   vm.runInContext(js,context);
@@ -61,4 +63,27 @@ assert.equal(new Set(a.posts.map(x=>x.id)).size,1);
 assert.notEqual(load().posts[0].id,v.id);
 a.time(301);a.change(true);
 assert(a.posts.at(-1).seconds<181);
+for(const [riverEntries,fromLink,expected] of [
+  [true,false,'river-photo'],[true,true,'river-link'],[false,false,'scene'],[false,true,'scene']
+]){
+  const r=load({riverEntries,search:'?mara_check=1',referrer:'https://ishita.space/masai-mara/#river=private'});
+  await Promise.resolve();
+  r.api.ready();r.api.riverPhoto(fromLink);
+  r.time(5,false,false,false,false,true,true);r.flush();
+  assert.equal(r.posts.at(-1).entry,'none');
+  assert.equal(r.posts.at(-1).photos,0);
+  r.input();r.api.photo();r.flush();
+  assert.equal(r.posts.at(-1).entry,'none');
+  r.time(1,false,false,false,false,true,true);r.flush();
+  const event=r.posts.at(-1);
+  assert.equal(event.entry,expected);
+  assert.equal(event.photos,1);
+  assert.equal(event.river,1);
+  assert.equal(event.crossing,1);
+  assert.equal(event.qa,1);
+  assert(!JSON.stringify(r.posts).includes('private'));
+  r.api.riverPhoto(!fromLink);r.api.photo();r.flush();
+  assert.equal(r.posts.at(-1).entry,expected);
+  assert.equal(r.posts.at(-1).photos,2);
+}
 console.log('PASS: visible play, 59/60 seconds, hidden tab, idle limit, opt-outs, no previews, no referrer details, activities and photos.');

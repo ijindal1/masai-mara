@@ -37,6 +37,7 @@
     let opened = false, entered = false, lastBody = '', version = 0;
     let active = 0, next = 15, timer, retry, retries = 0, stopped = false;
     let interacted = false, route = 'explore', glassesUp = false;
+    let riverEntries = false, pendingPhotos = 0;
     let lastInput = 0, lastFrame = null;
     function send() {
       clearTimeout(timer); timer = undefined;
@@ -59,6 +60,9 @@
           credentials: 'omit', referrerPolicy: 'origin', mode: 'same-origin',
           keepalive: true, cache: 'no-store'
         }).then(r => {
+          // A previous Pages Function accepts only the original entry names.
+          // Keep sending 'scene' until this endpoint acknowledges both new ones.
+          if (r.ok && r.headers?.get('X-Mara-River-Entries') === '1') riverEntries = true;
           if (sent !== version) return;
           if (r.status >= 500) lost();
           else if (!r.ok) stopped = true;
@@ -99,14 +103,23 @@
       ready() { data.ready = 1; schedule(); },
       failed() { data.failed = 1; lastFrame = null; send(); },
       pause() { lastFrame = null; },
-      photo() { if (entered) { data.photos = Math.min(9999, data.photos + 1); schedule(); } },
+      riverPhoto(fromLink) {
+        if (!entered) route = fromLink === true ? 'river-link' : 'river-photo';
+      },
+      photo() {
+        // The first action on a reopened still can itself be a shutter press.
+        // Never send that count until the first interactive frame.
+        if (entered) { data.photos = Math.min(9999, data.photos + 1); schedule(); }
+        else if (interacted && data.ready && !document.hidden) pendingPhotos = Math.min(9999, pendingPhotos + 1);
+      },
       frame(lens, spotted, night, balloon, river, crossing) {
         if (!interacted || !data.ready || document.hidden || stopped) return;
         const now = performance.now();
         const start = !entered;
         if (start) {
           entered = true;
-          data.entry = route;
+          data.entry = !riverEntries && route.startsWith('river-') ? 'scene' : route;
+          data.photos = pendingPhotos;
         }
         // Called only from a rendered, in-game frame. Do not charge a player
         // for inactive tabs, blocking dialogs, freezes or a forgotten window.

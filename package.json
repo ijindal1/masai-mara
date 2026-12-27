@@ -8,7 +8,8 @@
     "build:web": "vite build && node tools/website.mjs",
     "build:offline": "node tools/standalone.mjs",
     "preview": "vite preview --base /masai-mara/",
-    "test": "node Fieldwork/tests/river-view.mjs",
+    "test": "node Fieldwork/tests/river-view.mjs && node Fieldwork/tests/river-photo.mjs",
+    "test:photo": "node tools/local-check.mjs tools/check-river-photo.mjs",
     "test:desktop": "node tools/local-check.mjs Fieldwork/tests/reaction.mjs desktop",
     "test:mobile": "node tools/local-check.mjs Fieldwork/tests/reaction.mjs mobile --phone",
     "test:journey": "node tools/local-check.mjs Fieldwork/Retest/run/journey.mjs"

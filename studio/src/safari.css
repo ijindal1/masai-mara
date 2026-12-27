@@ -695,7 +695,7 @@ body:not([data-mode=title]) #game #sceneStrip{display:none}
 #game #intro button{pointer-events:auto}
 #game #intro p{min-height:2.52em;margin-bottom:23px}
 #game #intro .row{align-items:center;gap:17px}
-#game :is(#stepIn:not(.primary),#arrival.alternate){background:linear-gradient(#14191268,#14191295);color:var(--ivory);font:700 16px/1.1 var(--sans);gap:18px;height:59px;border:1px solid #fff5d378;padding:0 21px;backdrop-filter:blur(9px)}
+#game :is(#stepIn:not(.primary),#arrival.alternate){background:linear-gradient(#14191268,#14191295);color:var(--ivory);font:700 16px/1.1 var(--sans);gap:18px;height:59px;border:1px solid #fff5d378;border-radius:6px;padding:0 21px;backdrop-filter:blur(9px)}
 #game #intro :is(#stepIn:not(.primary),#arrival.alternate):hover{background:#191912c9}
 #game #stepIn:not(.primary) svg{width:21px;height:21px;transform:rotate(-35deg)}
 #game #intro .alternate svg{width:21px;height:21px;transform:rotate(-35deg)}
@@ -727,8 +727,6 @@ body:not([data-mode=title]) #game #sceneStrip{display:none}
   [data-mode=title] #game header{display:none}
   #game #intro{bottom:max(5.2dvh,env(safe-area-inset-bottom),26px)}
   #game #intro p{margin-bottom:13px;max-width:none;min-height:2.55em;font-size:clamp(18px,5.4vw,23px)}
-  #game #intro .row{flex-direction:column;align-items:flex-start;gap:6px;min-height:110px}
-  #game #intro :is(.primary,#stepIn){font-size:15px;width:min(227px,100%);height:52px;justify-content:space-between;padding:0 16px}
   [data-mode=title] #grade:after{background:linear-gradient(0deg,#111709cb,transparent 67%),linear-gradient(180deg,#10150d84,transparent 21%)}
 }
 @media(max-height:580px){
@@ -736,16 +734,11 @@ body:not([data-mode=title]) #game #sceneStrip{display:none}
   #game #intro p small{margin-top:4px}
   #game #intro .gateTag{margin:0 0 11px}
   #game #intro{bottom:5.4vh}
-  #game #intro .row{flex-direction:row;gap:7px;min-height:0}
-  #game #intro :is(.primary,#stepIn){width:auto;min-width:145px;height:46px;font-size:14px;padding:0 13px;gap:10px}
   #game #sceneStrip{top:12px}
   [data-mode=title] #game header{top:15px}
 }
 @media(max-width:418px) and (max-height:580px){
   #game #intro{left:14px;right:14px;bottom:13px}
-  #game #intro :is(.primary,#stepIn){flex:1;font-size:12px;gap:0;padding:0 8px;min-width:0}
-  #game #intro .row{flex-wrap:nowrap}
-  #game #stepIn svg{width:15px}
 }
 
 #game #sceneStrip button[data-frame]{text-shadow:0 1px 3px #0f0d09bd,0 0 14px #111811f0;color:#fff8ee;opacity:.91;font-size:clamp(13px,1.09vw,18px)}
@@ -753,6 +746,69 @@ body:not([data-mode=title]) #game #sceneStrip{display:none}
 #game #sceneStrip [data-frame]:before{box-shadow:0 1px 4px #0f0d0940}
 @media(max-width:460px){
   #game #sceneStrip button[data-frame]{font-size:12px;justify-content:center}
+}
+
+/* Keep the river photograph in the same place as the four previews change. */
+#game #riverPhotoStart{
+  position:absolute;bottom:-7px;right:0;gap:15px;padding:7px 18px 7px 7px;
+  border-radius:7px;border:1px solid #fff5d378;background:#111a16bd;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  color:var(--ivory);text-align:left;font:480 23px/1 var(--serif);letter-spacing:-.025em;
+}
+#game #riverPhotoStart img{width:90px;height:59px;object-fit:cover;border-radius:3px}
+#game #riverPhotoStart small{
+  display:flex;align-items:center;gap:7px;margin-bottom:7px;color:var(--gold);
+  font:700 10px/1 var(--sans);text-transform:uppercase;letter-spacing:.14em;
+}
+#game #riverPhotoStart small svg{width:16px;height:16px}
+#game #riverPhotoStart>svg{margin-left:3px;transition:transform .25s}
+#game #riverPhotoStart:is(:hover,:focus-visible){background:#111a16ef;border-color:var(--ivory)}
+@media(prefers-reduced-motion:no-preference){
+  #game #riverPhotoStart:hover>svg{transform:translateX(4px)}
+}
+@media(min-width:721px){
+  #game #intro{right:clamp(34px,6.4vw,120px)}
+}
+@media(max-width:1020px){
+  #game #riverPhotoStart{gap:11px;padding:5px 12px 5px 5px;font-size:20px;bottom:-5px}
+  #game #riverPhotoStart small{letter-spacing:.09em;font-size:9px;gap:5px;margin-bottom:5px}
+  #game #riverPhotoStart img{width:70px;height:50px}
+  #game #riverPhotoStart>svg{width:18px;height:18px}
+  #game #intro .row{gap:9px}
+  #game #intro .row :is(.primary,#arrival,#stepIn){height:52px;padding:0 14px;min-width:0;gap:9px;font-size:14px}
+}
+@media(min-width:721px) and (max-width:827px){
+  #game #riverPhotoStart>svg{display:none}
+  #game #intro .row :is(.primary,#arrival,#stepIn){padding:0 11px;gap:6px;font-size:13px}
+}
+@media(max-width:720px){
+  #game #intro .row:has(#stepIn){width:min(100%,356px);max-width:none;display:flex;flex-wrap:nowrap}
+  #game #intro .row :is(.primary,#arrival,#stepIn){width:auto;flex:1;padding:0 10px;gap:5px}
+  #game #intro .row:has(#stepIn[hidden]) #arrival{padding:0 17px}
+  #game #intro .row:has(#stepIn:not([hidden])) svg{display:none}
+  #game #intro .row:has(#stepIn:not([hidden])) button{justify-content:center}
+  #game #riverPhotoStart{position:static;width:min(100%,356px);margin-top:10px;justify-content:space-between}
+  #game #riverPhotoStart span{flex:1}
+}
+@media(max-width:400px),(max-width:720px) and (max-height:420px){
+  #game #intro .row :is(.primary,#arrival,#stepIn){font-size:13px}
+}
+@media(max-width:350px){
+  #game #riverPhotoStart{gap:9px;font-size:18px}
+  #game #riverPhotoStart img{width:60px}
+  #game #riverPhotoStart>svg{display:none}
+}
+@media(min-width:510px) and (max-width:720px) and (max-height:420px){
+  #game #intro{left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right))}
+  #game #intro .row:has(#stepIn){width:min(356px,calc(100% - 266px))}
+  #game #riverPhotoStart{position:absolute;width:256px;font-size:18px;gap:9px;margin-top:0}
+  #game #riverPhotoStart img{width:62px}
+  #game #riverPhotoStart>svg{display:none}
+}
+@media(max-width:509px) and (max-height:355px){
+  #game #intro .gateTag{display:none}
+  #game #intro{bottom:10px}
+  #game #intro p{font-size:16px}
 }
 
 #game #glassActions{width:max-content;justify-content:center}

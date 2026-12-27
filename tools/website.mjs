@@ -25,7 +25,7 @@ const head=[
 const html=source.replace('<meta charset="utf-8">','<meta charset="utf-8">\n'+head.join('\n'))
   .replace('property="og:image" content="./land/opening.jpg"','property="og:image" content="'+base+'land/opening.jpg?v=sunset"')
   .replace('src="./land/opening.jpg"','src="./land/opening.jpg?v=sunset"')
-  .replace('</details>\n</dialog>\n<dialog id="outings"', '  <p>We count visits, play time and activities to improve the game. Photos, journal text and saves stay in your browser. We respect Global Privacy Control and Do Not Track. <a href="./?analytics=off">Reload without analytics</a></p>\n  <p><a href="./NOTICE.txt" target="_blank" rel="noopener">Full credits and licences</a></p>\n  </details>\n</dialog>\n<dialog id="outings"');
+  .replace('</details>\n</dialog>\n<dialog id="outings"', '  <p>We count visits, play time and activities to improve the game. Photos, journal text and saves stay in your browser. Sharing a crossing sends the scene settings in the link. Our analytics never receive that link. We respect Global Privacy Control and Do Not Track. <a href="./?analytics=off">Reload without analytics</a></p>\n  <p><a href="./NOTICE.txt" target="_blank" rel="noopener">Full credits and licences</a></p>\n  </details>\n</dialog>\n<dialog id="outings"');
 assert.ok(html.includes('content="'+base+'land/opening.jpg?v=sunset"'));
 assert.ok(html.includes('noindex'));
 assert.ok(html.includes('NOTICE.txt'));

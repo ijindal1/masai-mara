@@ -4,6 +4,7 @@ import {timeAt,DURATION} from './route.js';
 import {flightPath} from './wind.js';
 import {pauses} from './pauses.js';
 import {waitingGuard} from './walk.js';
+import {placeFrames} from './place-frames.js';
 
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b));
 const ease=k=>k*k*(3-2*k);
@@ -17,6 +18,8 @@ const end=17.42;
 const $=id=>document.getElementById(id);
 export function firstLight({reduce,enter,returning}){
   const intro=$('intro'), kicker=intro.querySelector('.gateTag'),copy=intro.querySelector('p');
+  const photograph=$('riverPhotoStart');
+  photograph.querySelector('img').src=placeFrames['visit-river'];
   const row=intro.querySelector('.row'),answer=returning&&copy.textContent;
   row.insertAdjacentHTML('beforeend','<button id="stepIn" type="button"><span></span><svg><use href="#arrow"/></svg></button>');
   const join=$('stepIn'),title=join.querySelector('span');
@@ -82,7 +85,8 @@ export function firstLight({reduce,enter,returning}){
   const stay=()=>{if(frame)enter(frame)};
   toggle.onclick=()=>pause(!paused);
   join.onclick=stay;
-  for(const button of [join,arrival]){
+  const actions=[join,arrival,photograph,$('continueStay')];
+  for(const button of actions){
     button.onpointerenter=()=>held=true;
     button.onpointerleave=()=>held=false;
   }
@@ -100,7 +104,7 @@ export function firstLight({reduce,enter,returning}){
     // A pointer or keyboard focus holds the shot at its end so the
     // destination never changes under a finger, mouse or return key.
     if(!paused&&$('load').hidden){
-      const stayHere=held||[join,arrival].includes(document.activeElement);
+      const stayHere=held||actions.includes(document.activeElement);
       const next=slides[at+1]?.[1]??end;
       clock=stayHere?Math.min(clock+dt,next-.0001):(clock+dt)%end;
     }

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {apparent} from './night-sky.js';
+import {passage} from './passage.js';
 
 // Fine dust takes time to settle. Once a hoof has left the ground its
 // plume moves with the crosswind, independently of the animal and camera.
@@ -100,13 +101,47 @@ export function hoofDust(root){
     cursor=(cursor+1)%capacity;geo.instanceCount=min(capacity,geo.instanceCount+1);
     latest=t;changed=true;
   }
+  // A photograph can be opened at a different frame rate or run in
+  // reverse. Sample the last few seconds on a fixed grid in herd time,
+  // keeping only the running animals' dry contacts, not a frame history.
+  const contacts=new Map();
+  let crossing;
+  function photograph(ctx){
+    const {r,age,group}=ctx.passage;
+    crossing??=passage(ctx.wildlifeSeed);
+    clear();
+    const now=Math.floor(age*4),from=now-Math.ceil(4*lifetime);
+    for(const tick of contacts.keys())if(tick<from||tick>now)contacts.delete(tick);
+    for(let tick=from;tick<=now;tick++){
+      const t=tick/4;
+      if(!contacts.has(tick)){
+        const list=[],here=[];
+        crossing(r.stop.x,r.stop.z,ctx.animalTime-age+t,ctx.conditions,list);
+        for(const a of list){
+          if(a.group!==group||a.run<.16||a.lift>.04||a.inRiver||cos(a.step*2)<-.12)continue;
+          const x=a.x-.46*cos(a.angle),z=a.z+.46*sin(a.angle);
+          const bed=ctx.bank(x,z);
+          if(!bed||Math.abs(bed.u)<bed.width+.2)continue;
+          here.push({x,z,y:ctx.height(x,z),angle:a.angle,force:.29+.38*a.run});
+        }
+        contacts.set(tick,here);
+      }
+      random=Math.imul(tick,7919)+12821;
+      for(const h of contacts.get(tick))puff(h.x,h.y,h.z,t,h.angle,.79,h.force);
+    }
+    clock.value=age;
+  }
   return {
     emit(x,y,z,t,strong,power=1,angle=0){
       if(t<latest)clear();
       puff(x,y,z,t,angle,strong?1:.39,power*(strong?.92:.39));
       if(strong&&power>=.57)puff(x,y,z,t,angle,.56,power*.57);
     },
-    update(t,day){
+    update(t,day,photo){
+      if(photo&&Number.isFinite(photo.passage?.age)){
+        t=photo.passage.age;
+        photograph(photo);
+      }else if(crossing){clear();contacts.clear();crossing=null}
       if(t<clock.value||!day.dust||t-latest>lifetime)clear();
       clock.value=t;amount.value=day.dust;
       dust.visible=geo.instanceCount>0;

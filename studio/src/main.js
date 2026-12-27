@@ -1,4 +1,6 @@
 import {firstLight} from './first-light.js';
+import {riverPhoto} from './river-photo.js';
+import {deserialize} from './river-take.js';
 import {reachGuest,reachPicnic} from './reach.js';
 import {survey,bestStop} from './scout.js';
 import {stopForView,atLookout,firstInView} from './lookout.js';
@@ -689,6 +691,31 @@ function warmExplore(){
   warming=window.requestIdleCallback(warmExplore);
 }
 const travelStatus=el('travelStatus');
+let photograph;
+const sharedRiver=deserialize(location.hash);
+async function openRiverPhoto(restore=null){
+  if(boarding||started||photograph)return;
+  boarding=true;
+  if(!restore)sound.unlock();
+  clearHint();keys.clear();pointers.clear();
+  try{
+    await prepareDrive('Opening the Mara River');
+    regional??=region(world);
+    photograph=riverPhoto({regional,world,restore,reduce,sound,visit,audible:!restore&&!muted,onExit(){
+      photograph=null;last=0;
+      if(location.hash.startsWith('#river='))history.replaceState(history.state,'',location.pathname+location.search);
+      el('riverPhotoStart').focus({preventScroll:true});
+    }});
+    last=0;
+  }catch(error){failure(error)}finally{boarding=false}
+}
+window.addEventListener('resize',()=>photograph?.resize());
+window.addEventListener('hashchange',()=>{
+  const frame=deserialize(location.hash);
+  if(!ready||!frame||modal())return;
+  if(photograph)photograph.restore(frame);
+  else openRiverPhoto(frame);
+});
 async function prepareDrive(message){
   travelStatus.firstElementChild.textContent=message;
   travelStatus.hidden=false;
@@ -2252,7 +2279,7 @@ const buttons={
   verandaWatch:raiseGlasses,visitTalek,joinTable,shorten,speak:meetHere,passenger:passengerPause,tryDrive:()=>{if(drive?.ctx.passenger)togglePassenger()},riverWatch:watchRiver,fordAbove:aboveBank,
   joinNight:()=>outing('night'),goNight:()=>outing('night'),
   goDawn:()=>{el('sunHour').value=360;daylight();lightPanel(false);fade()},
-  plans:()=>plan(),continueStay:resumeStay,arrival:startStay,souvenir:keepView,
+  plans:()=>plan(),continueStay:resumeStay,arrival:startStay,souvenir:keepView,riverPhotoStart:openRiverPhoto,
   outAction:()=>shortRide?toggleDrive():picnic?talk.meet('picnic'):nightToggle(),
   outLeave:()=>shortRide?finishTransfer():home(),driveFromSeat:()=>takeWheel(true),
   flightList:()=>plan('flights'),airWatch:raiseGlasses,airCamera:()=>showCamera(true),
@@ -2505,6 +2532,7 @@ canvas.onwheel=e=>{
 };
 const views=['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyD','KeyW','KeyS'];
 window.addEventListener('keydown',e=>{
+  if(photograph){photograph.key(e);return}
   if(boarding){if(!e.metaKey&&!e.ctrlKey&&!e.altKey)e.preventDefault();return}
   if(!ready||e.metaKey||e.ctrlKey||e.altKey||modal())return;
   if(e.target===reelTime&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','End','Home','PageUp','PageDown'].includes(e.code))return;
@@ -2596,6 +2624,24 @@ document.addEventListener('visibilitychange',()=>{
   last=0;
 });
 
+function adaptDisplay(dt){
+  // Resizing clears the drawing buffer. Adapt before drawing, never
+  // between the render and presentation or the visitor sees a black flash.
+  if(dt>0&&dt<.24){
+    measuring+=dt;samples++;
+    if(dt>.029)missed++;
+    if(samples>=40){
+      // Take pressure off high-density displays after two overloaded
+      // windows. A short pause when entering a new area is not sustained
+      // load. Keep at least a CSS pixel per sample on the gentler step.
+      const mean=measuring/samples;
+      busy=mean>.0208&&missed>=4?busy+1:0;
+      if(mean>.046||busy>1){world.lower(mean>.046);busy=0}
+      measuring=samples=missed=0;
+    }
+  }
+}
+
 function tick(ms){
   const dt=last?Math.min((ms-last)*.001,.25):0;
   last=ms;
@@ -2609,6 +2655,12 @@ function tick(ms){
         if(sunsetAge>=6.2)pauseSunset(true);
       }
     }
+    requestAnimationFrame(tick);return;
+  }
+  if(photograph){
+    photograph.tick(dt,adaptDisplay);
+    if(!ready)firstFrameReady();
+    travelStatus.hidden=true;
     requestAnimationFrame(tick);return;
   }
   t+=dt;
@@ -2763,21 +2815,7 @@ function tick(ms){
     canvas.dataset.altitude=level.toFixed(2);
     canvas.dataset.drift=wind.distance.toFixed(2);
   }
-  // Resizing clears the drawing buffer. Adapt before drawing, never
-  // between the render and presentation or the visitor sees a black flash.
-  if(t>1&&dt>0&&dt<.24){
-    measuring+=dt;samples++;
-    if(dt>.029)missed++;
-    if(samples>=40){
-      // Take pressure off high-density displays after two overloaded
-      // windows. A short pause when entering a new area is not sustained
-      // load. Keep at least a CSS pixel per sample on the gentler step.
-      const mean=measuring/samples;
-      busy=mean>.0208&&missed>=4?busy+1:0;
-      if(mean>.046||busy>1){world.lower(mean>.046);busy=0}
-      measuring=samples=missed=0;
-    }
-  }
+  if(t>1)adaptDisplay(dt);
   visible=!started?opening.draw(world,t,dt):drive||wind?.site?regional.render(t,yaw,pitch,zoom,+moving,lift,guidedSubject?.id):world.render(t,sec,yaw,pitch,zoom,+moving,lift,flightTime,level,walk.active?walk:null,picnic,wind);
   if(!travelStatus.hidden)travelStatus.hidden=true;
   firstStop(metres);hintTick();
@@ -2878,12 +2916,10 @@ function tick(ms){
     if(new URLSearchParams(location.search).has('camp')){
       started=true;seek(CAMP);
     }
-    ready=true;el('load').classList.add('ready');
-    visit?.ready();
+    firstFrameReady();
     const params=new URLSearchParams(location.search);
     if(params.has('map'))atlas();
     else if(params.has('drive'))selfDrive(gate);
-    setTimeout(()=>el('load').hidden=true,500);
   }
   if(visit&&started&&!boarding&&!recovering){
     const river=drive?.ctx.passage??parkedSafari?.ctx.passage;
@@ -2893,6 +2929,11 @@ function tick(ms){
       flightTime!==null&&!wind?.overlook,!!river?.view,crossing);
   }else visit?.pause();
   requestAnimationFrame(tick);
+}
+function firstFrameReady(){
+  ready=true;el('load').classList.add('ready');
+  visit?.ready();
+  setTimeout(()=>el('load').hidden=true,500);
 }
 function failure(error){
   travelStatus.hidden=true;
@@ -2908,7 +2949,11 @@ setUI();
 Promise.all([build(canvas,stage=>{el('wait').textContent=stage},wildlifeSeed),loadAlbum()])
  .then(async ([result])=>{
    world=result;updateJournalCount();
-   await opening.prepare(world,stage=>{el('wait').textContent=stage});
+   if(sharedRiver){
+     el('wait').textContent='Reopening the river photograph';
+     await openRiverPhoto(sharedRiver);
+     if(!photograph)return;
+   }else await opening.prepare(world,stage=>{el('wait').textContent=stage});
    requestAnimationFrame(tick);
  }).catch(failure);
 

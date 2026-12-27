@@ -68,7 +68,7 @@ export function encounters(root,ctx,obtain,targets){
         if(a.foot&&a.range<123&&a.foot.soak<.12){
           const {x,z,angle,size,foot}=a;
           shadow.add(x,foot.feet,z,cos(angle),-sin(angle),Math.tan(foot.tilt),1.32*size,.83*size);
-          if(a.run>.32&&!ctx.conditions.wet&&(contacts.get(a.id)??-1)<t){
+          if(!ctx.riverPhoto&&a.run>.32&&!ctx.conditions.wet&&(contacts.get(a.id)??-1)<t){
             dust.emit(x,foot.feet,z,t,true,.69,angle);contacts.set(a.id,t+.31+random()*.29);
           }
         }
@@ -95,7 +95,7 @@ export function encounters(root,ctx,obtain,targets){
       // The head can respond rapidly to danger. The whole body needs
       // time to pivot, especially when coming to rest or leaving cover.
       const previous=bearings.get(a.id);
-      if(previous!==undefined&&kind!=='Leopard'&&dt>=0&&dt<.55){
+      if(previous!==undefined&&!ctx.riverPhoto&&kind!=='Leopard'&&dt>=0&&dt<.55){
         const speed=dt*(small?6.1:a.activity==='stand'||a.spar>.05?5.5:1.05+1.24*a.stride+1.6*a.run);
         angle=previous+clamp(wrap(angle-previous),-speed,speed);
       }
@@ -132,7 +132,7 @@ export function encounters(root,ctx,obtain,targets){
       const fixed=a.gate||kind==='Leopard'||kind==='Spotted hyena';
       const rig=obtain(kind,a.variant,a.id,fixed?a.phase:null,kind==='Lion'&&a.young,fixed?null:a.phase);
       rig.mesh.visible=true;
-      rig.mesh.castShadow=range<77;
+      rig.mesh.castShadow=range<77||a.id===ctx.riverPhoto?.subject?.id;
       rig.mesh.position.set(x,feet,z);
       rig.mesh.scale.setScalar(size);
       rig.mesh.rotation.set(0,angle,a.foot?.tilt??(a.feet!=null?a.tilt:submerged?0:Math.atan(slope)),'YXZ');
@@ -179,7 +179,7 @@ export function encounters(root,ctx,obtain,targets){
         // sounds and the bodies of large groups blend into a soft rumble.
         const feline=kind==='Lion'||kind==='Leopard'||kind==='Spotted hyena';
         ctx.hooves+=(range<38?.009:.045)*min(3,a.speed)*(1-smoothstep(range,8,61))*(small?a.lift>0?0:.15:feline?.14:1);
-        marks.step(rig,a,driver,t,dt,angle,range);
+        if(!ctx.riverPhoto)marks.step(rig,a,driver,t,dt,angle,range);
         if(a.clash>.58&&!ctx.conditions.wet&&(contacts.get(a.id)??-1)<t){
           dust.emit(x-.32*fx,y,z-.32*fz,t,true,1,angle);
           contacts.set(a.id,t+.32);
@@ -191,6 +191,6 @@ export function encounters(root,ctx,obtain,targets){
     walker.end();river.end();
     bearings=next;marks.finish();
     if(contacts.size>96)for(const [id,until] of contacts)if(until<t)contacts.delete(id);
-    ctx.hooves=min(1,ctx.hooves);dust.update(t,ctx.conditions);shadow.finish();
+    ctx.hooves=min(1,ctx.hooves);dust.update(t,ctx.conditions,ctx.riverPhoto?ctx:null);shadow.finish();
   };
 }

@@ -46,9 +46,9 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
   function daylight(t,p,lens){
     // Interpolate the same EAT ephemeris used by the star map. The
     // seasonal solar direction drives both visible light and shadows.
-    const dt=Math.min(.25,t-(previousTime??t));previousTime=t;
+    const dt=clamp(t-(previousTime??t),0,.25);previousTime=t;
     if(ctx.free){
-      hour=first||Math.abs(hour-live.hour)>3.5?live.hour:hour+(live.hour-hour)*(1-Math.exp(-9*dt));
+      hour=first||ctx.riverPhoto||Math.abs(hour-live.hour)>3.5?live.hour:hour+(live.hour-hour)*(1-Math.exp(-9*dt));
     }else hour=14;
     const dir=apparent('Sun',hour,ctx.free&&weather.green,uniforms.sunDir.value);
     const warmth=ctx.free?1-T.MathUtils.smoothstep(dir.y,.099,.703):0;
@@ -129,11 +129,12 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     const motion=suspension(t,ctx.odometer??s,speed,angle,lookout||first?0:1-lens);
     jeep.position.set(p.x,p.y+motion.lift,p.z);
     jeep.rotation.set(p.grade+motion.nod,angle,motion.roll,'YXZ');
-    const outside=lookout||!!ctx.visit||above;
+    const photo=ctx.riverPhoto;
+    const outside=lookout||!!ctx.visit||above||!!photo;
     jeep.visible=!outside;
-    if(outside&&!exterior)exterior=buildParked(scene,kit(),workshop,{wheels:[],paint:0xf3e0c0});
-    if(exterior)exterior.visible=outside;
-    if(outside){exterior.position.copy(jeep.position);exterior.quaternion.copy(jeep.quaternion)}
+    if(outside&&!photo&&!exterior)exterior=buildParked(scene,kit(),workshop,{wheels:[],paint:0xf3e0c0});
+    if(exterior)exterior.visible=outside&&!photo;
+    if(outside&&!photo){exterior.position.copy(jeep.position);exterior.quaternion.copy(jeep.quaternion)}
     if(aim){
       const object=animals.targets.filter(g=>g.species===aim.species)
         .map(({object})=>object.getWorldPosition(new T.Vector3()))
@@ -191,7 +192,10 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
       camera.position.set(0,52,50);
       camera.rotation.set(-.58+pitch,-yaw,0,'YXZ');camera.fov=65;
     }
-    if(above){
+    if(photo){
+      if(camera.parent!==scene)scene.add(camera);
+      photo.frame(camera,aspect);
+    }else if(above){
       if(camera.parent!==balloon.basket)balloon.basket.add(camera);
       const state=ctx.flight;
       balloon.update(state.elapsed,state.level,yaw,pitch,camera,state,lens);
@@ -207,13 +211,14 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     uniforms.time.value=t;
     const reach=above?32:9;
     sun.target.position.set(visual.x-reach*Math.sin(visual.angle),visual.y,visual.z-reach*Math.cos(visual.angle));
+    if(photo)sun.target.position.set(photo.subject.x,photo.subject.foot.feet,photo.subject.z);
     const night=daylight(t,visual,lens);
     hoofprints(camera,animals.targets,ctx.height,ctx.conditions,ctx.animalTime);
     const focus=groundContact(camera,animals.targets,!above&&!ctx.visit&&night<.3?sun:null,zoom,lens,ctx.passage?ctx.creatures:null);
     if(!above){
       // Re-use the same texels at a finer pitch through binoculars.
       // Follow the animal with enough room for its companions and tree.
-      const span=43-focus*(18+16*T.MathUtils.smoothstep(zoom,2.3,9.6));
+      const span=photo?18+46*photo.wide:43-focus*(18+16*T.MathUtils.smoothstep(zoom,2.3,9.6));
       const projection=sun.shadow.camera;
       if(projection.right!==span){
         Object.assign(projection,{left:-span,right:span,top:span,bottom:-span});
@@ -235,7 +240,8 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     }
     horizon?.frame(camera);
     let stats;
-    if(optics)stats=optics(scene,camera,night,1-night,t,motion.shutter,animals.targets,null,ctx.log?.follow?ctx.log.entry.actors:null);
+    if(optics)stats=optics(scene,camera,night,1-night,t,motion.shutter,animals.targets,null,
+      photo?[photo.subject.id]:ctx.log?.follow?ctx.log.entry.actors:null,photo?uniforms.sunDir.value:null);
     else {renderer.render(scene,camera);stats=renderer.info.render}
     const canvas=renderer.domElement;
     canvas.dataset.triangles=stats.triangles;

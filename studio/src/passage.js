@@ -114,10 +114,14 @@ function path(r,m,t){
   // u goes from the far bank to the observer's bank. The current adds a
   // second component while swimming. A fan of tracks opens on leaving.
   const end=(2*w-2.72)/2.07;
-  const u=-w+1.14+1.55*t
+  const track=-w+1.14+1.55*t
     +3.91*(span(t,-2.6,-1.1)-1.85)
     -3.39*(span(t,-.35,.35)-.0875)
     +3.32*span(t,end-1.7,end+.07)-3.64*span(t,end+2,end+5);
+  // Stagger the followers. Use one increasing delay per file so neighbours
+  // can't overtake each other. Leave the final run to the bank unchanged.
+  const gap=m.row?smooth(10,42,-track-r.width)*(2.7+2.6*sin(4.76*m.j+m.turn)):0;
+  const u=track-gap;
   // Every file runs on a shared pace so the last row cannot overtake
   // the first. Spread and current are spatial fields. Even as adjacent
   // animals accelerate at different times their tracks remain distinct.
@@ -127,9 +131,20 @@ function path(r,m,t){
   const spread=1+.518*approach+.82*fan+.0022*incoming+.0044*leaving;
   const bend=sin(.092*u+1.1*m.turn)+.68*cos(.129*u+2.81*m.turn);
   const lateral=.089*sin(.69*t+p)+.056*sin(.28*t+p)+(.12*approach+.14*fan)*sin(2.1*p);
-  const v=m.v*spread+m.drift*drift+bend*(.46+.72*approach+.79*fan)
+  let v=m.v*spread+m.drift*drift+bend*(.46+.72*approach+.79*fan)
     +m.turn*(.183*leaving+2.95*fan-.055*incoming)+lateral;
-  return {...riverPoint(r,u,v),u,v,end};
+  if(incoming>10){
+    // Out on the plain, three loose groups converge at the ford.
+    // The two widening gaps are monotone across the herd. Individuals
+    // wander within their own corridor, independent of playback order.
+    const stray=sin(p*2.41+.083*incoming);
+    if(m.row)v+=.45*stray*smooth(10,23,incoming);
+    const left=(2.55+1.96*sin(.108*incoming+m.turn))*Math.tanh(m.lane+3.3);
+    const right=(2.51+2.04*cos(.093*incoming-m.turn))*Math.tanh(m.lane-2.8);
+    const open=m.lane*1.86+left+right+1.12*stray+1.74*bend-.036*m.turn*incoming;
+    v=mix(v,open,smooth(26,59,incoming));
+  }
+  return {...riverPoint(r,u,v),u,v,end,gap};
 }
 function sample(wave,m,dt,age,time,x,z){
   const {r}=wave;
@@ -168,7 +183,7 @@ function sample(wave,m,dt,age,time,x,z){
     splash={...m.hit,age:(t-m.hit.time)/m.pace};
   }
   const head=smooth(-3,-1.16,t)*(1-smooth(.32,1.4,t));
-  const step=phase+((1.55*4.5)*t+(9.6-1.55*4.5)*span(t,-2.2,-1.1)
+  const step=phase+((1.55*4.5)*t-4.5*p.gap+(9.6-1.55*4.5)*span(t,-2.2,-1.1)
       +(5.68-9.6)*span(t,-.18,.18)+(9.7-5.68)*span(t,p.end-1.4,p.end+.4)
       +(6.44-9.7)*span(t,p.end+2,p.end+5))/size;
   return {id,group:wave.id,x:p.x,z:p.z,angle,speed,vx,vz,size,phase,variant,kind:'Wildebeest',young:size<.8,

@@ -170,7 +170,7 @@ function anchor(ctx,e,j,seed,placed){
   return {x,z,heading,size,variant:E?baby:male,depth};
 }
 
-export function herdModels(root){
+export function herdModels(root,ctx){
   const materials={},pools=new Map();
   // Encounter records are cheap. Create GPU meshes only for visible groups.
   const identities=new Map();
@@ -207,7 +207,9 @@ export function herdModels(root){
     const reptile=species==='Crocodile',small=species===tommy;
     const rig=classic.has(species)?mammal:newMammal;
     const coatKey=species==='Hippo'?species+k+':'+!!variant:cub?'lion-cub':species;
-    const material=materials[coatKey]??=(small?gazelleCoat():reptile?scaleMaterial():classic.has(species)?coat(species):hideMaterial(species,cub));
+    const r=species==='Wildebeest'&&ctx?.riverPhoto&&ctx.passage?.r;
+    const ford=r&&!materials[coatKey]?ctx.bank(r.x,r.z):null;
+    const material=materials[coatKey]??=(small?gazelleCoat():reptile?scaleMaterial():classic.has(species)?coat(species,null,ford):hideMaterial(species,cub));
     const a=small?makeGazelle(seed,material,variant):reptile?crocodile(seed,material):rig(species,seed,material,variant,cub);
     a.phase=seed;
     root.add(a.mesh);
@@ -219,7 +221,7 @@ export function herdModels(root){
 
 export function buildHerds(parent,ctx,crews){
   const root=new T.Group();root.name='Wildlife and passing jeeps';parent.add(root);
-  const targets=[],{obtain,pools}=herdModels(root);
+  const targets=[],{obtain,pools}=herdModels(root,ctx);
   const traffic=trafficLayer(root,ctx,crews);
   const migrationHerd=migration(root);
   const discover=ctx.free?encounters(root,ctx,obtain,targets):null;

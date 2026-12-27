@@ -10,7 +10,8 @@ export function riverMirror(ctx,water,earth){
   const up=new T.Vector3(),ahead=new T.Vector3(),sky=new T.Vector3(0,1,0);
   const floor=new T.Plane(),corner=new T.Vector4(),clip=new T.Vector4();
   const ripple={value:0},daylight={value:new T.Vector3()};
-  let target,last=-10;
+  const lastView=new T.Matrix4(),lastLens=new T.Matrix4();
+  let target,last=-10,lastInstant;
   function draw(renderer,scene,camera,jeep,small,t,sun){
     daylight.value.copy(sun);
     const p=camera.getWorldPosition(view.position);
@@ -26,7 +27,17 @@ export function riverMirror(ctx,water,earth){
       *(1-T.MathUtils.smoothstep(p.y-level,72,91));
     if(show<=0){amount.value=0;return}
     amount.value=show;
-    if(target&&t>=last&&t-last<(small?.115:.067))return;
+    // In an interactive photograph the viewer can move while the river
+    // clock stands still. Cache a stationary shot, never the previous lens.
+    if(ctx.riverPhoto){
+      if(target&&ctx.animalTime===lastInstant&&lastView.equals(camera.matrixWorld)&&
+          lastLens.equals(camera.projectionMatrix))return;
+      lastView.copy(camera.matrixWorld);lastLens.copy(camera.projectionMatrix);
+      lastInstant=ctx.animalTime;
+    }else{
+      lastInstant=undefined;
+      if(target&&t>=last&&t-last<(small?.115:.067))return;
+    }
     last=t;
     if(!target){
       target=new T.WebGLRenderTarget(small?322:622,small?224:376,{depthBuffer:true});
@@ -62,7 +73,7 @@ export function riverMirror(ctx,water,earth){
       jeep.visible=car;renderer.shadowMap.autoUpdate=shadows;
     }
   }
-  if(ctx.free)ctx.drawRiver=draw;
+  if(ctx.free){ctx.drawRiver=draw;ctx.riverSun=daylight}
   return {uniforms:{riverGlass:glass,riverMatrix:matrix,mirrorWeight:amount,baseStage:ripple,riverSun:daylight},
-    dispose(){target?.dispose();delete ctx.drawRiver}};
+    dispose(){target?.dispose();delete ctx.drawRiver;delete ctx.riverSun}};
 }
