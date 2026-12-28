@@ -184,62 +184,61 @@ function whoop(ctx,round){
 export const risingWhoop=ctx=>whoop(ctx,false);
 export const roundWhoop=ctx=>whoop(ctx,true);
 
-// A low, irregular throat pulse under a brief, reedy lift. Let a little
-// of the nasal resonance carry on speakers too small for the low rumble.
-// A calf calls in a shorter arc with more air at the end of the note.
+// A nearly level call to a wandering calf, followed by the shorter
+// rising and falling voice of the youngster. Reinforce the low harmonics
+// so the call carries even on speakers that cannot play its fundamental.
 function contactCall(ctx,young){
-  const f=young?73+noise()*6:30+noise()*2;
-  const chest=formant(young?202:126,97),throat=formant(young?355:231,132);
-  const nasal=formant(young?612:438,194),buzz=formant(young?1350:980,362);
-  const tone=(young?584:436)*(1+.043*noise());
-  let phase=0,reed=0,air=0,drift=0,tremor=0;
-  return sample(ctx,young?1.09+.08*noise():2.04+.12*noise(),(t,u)=>{
-    air+=.26*(noise()-air);
-    drift+=.005*(air-drift);
-    tremor+=.00087*(drift-tremor);
-    const swell=sin(PI*u)**.76;
-    const lift=min(1,t*(young?10:3.7))*exp(-3.5*(u-.28)**2);
-    const quiver=.029*sin(32*t+1.5*sin(8*t))+.013*sin(77*t)+1.14*drift+2*tremor;
-    const breath=1+.124*sin(33*t+2*lift)+.08*sin(61*t)+2.4*tremor;
-    phase+=tau*f*(.87+.42*lift-.16*u+quiver)/rate;
-    const pulse=(max(0,cos(phase))**9-.13)*(.88+.23*air)+.22*air;
-    reed+=tau*tone*(.74+.44*lift+.028*sin(13*u)-.41*u+quiver+.042*sin(phase))/rate;
-    const grit=young?0:sin(phase+.7)*.29+.86*drift;
-    const rasp=Math.tanh((1.96*sin(reed)+1.37*sin(reed*2+.55))*(1+grit)+
-      (young?.8:2.53)*air+.48*sin(phase));
-    const body=.009*chest(pulse)+.017*throat(pulse)+.038*nasal(pulse);
-    const call=.041*rasp+.084*buzz(rasp)+.106*air;
-    const rough=young?0:grit*call+.15*body+.045*air;
-    const flare=min(1,max(0,(u-.095)*24))*exp(-11*(u-.31)**2);
-    return .35*Math.tanh(3*swell*breath*(body+(call+rough)*flare+.041*air));
+  const f=young?29+.6*noise():20.3+.38*noise();
+  const chest=formant(young?66:40,young?22:15),nose=formant(young?164:116,young?23:13);
+  const throat=formant(young?249:184,young?33:21),airway=formant(young?369:267,62);
+  const rasp=formant(young?642:418,young?218:129),breath=formant(young?1130:845,360);
+  const duration=young?1.26+.06*noise():1.86+.11*noise();
+  let phase=0,air=0,flow=0,jitter=0,pressure=0,drift=0,low=0;
+  return sample(ctx,duration,(t,u)=>{
+    air+=.069*(noise()-air);
+    low+=.034*(air-low);
+    jitter+=.0042*(air-jitter);
+    pressure+=.00049*(jitter-pressure);
+    drift+=.0003*(pressure-drift);
+    // Air pressure wanders independently of individual vocal fold cycles.
+    const swell=sin(PI*(.54*u+.46*Math.sqrt(u)))**.85;
+    const contour=young?.90+.219*sin(u*PI)-.049*u:1-.048*u+.042*sin(PI*u);
+    phase+=tau*f*(contour+1.36*jitter+3.18*drift)/rate;
+    // Differentiate glottal flow before resonating it in the trunk.
+    const open=max(0,cos(phase+.6*sin(phase-.81)))**(12+3*swell);
+    const pulse=open*(1+low+11*pressure)+(.47-.31*swell)*low+.014*air;
+    const source=pulse-flow;
+    flow=pulse;
+    const body=1.24*chest(source)+(4.35-.68*swell)*nose(source)
+      +(1.4+2.55*swell)*throat(source)+(.72+3.7*swell**3)*airway(source);
+    // A little air escapes at each opening and roughens the release.
+    const texture=(air-low)*(.21+.33*u+1.17*open);
+    const grain=.41*rasp(texture)+.37*breath(texture)+.048*air;
+    return (young?.36:.77)*swell*(body+(young?1.98:.92)*grain);
   });
 }
 export const elephantCall=ctx=>contactCall(ctx,false);
 export const calfCall=ctx=>contactCall(ctx,true);
 
-// A broad pad loads progressively. Pressure reaches the ground first,
-// then the heel settles through the loose topsoil. Leave the low tails
-// long enough to overlap the next foot without adding extra footfalls.
+// The broad pad takes weight gradually, with a little extra pressure
+// under the shoulders. Stems scrape and release at different moments.
 function padStep(ctx,front){
-  // A nearby adult's front pad transfers the weight of the shoulders.
-  // A short hollow knock carries the impact above the rolling low end.
-  const wood=formant(372+noise()*58,157),base=137+noise()*13;
-  const earth=formant(69+noise()*9,54),pad=formant(167+noise()*18,107);
-  const grass=formant(486+noise()*86,322),heel=.047+noise()*.014;
-  let air=0,soil=0;
-  return sample(ctx,.56,t=>{
+  const earth=formant(73+noise()*15,68),pad=formant(154+noise()*31,124);
+  const settle=.079+.025*noise(),release=.16+random()*.18;
+  const rustle=.068+random()**2*.186;
+  const stems=Array.from({length:6},()=>[.02+random()*.44,48+random()*215,random()]);
+  let air=0,soil=0,straw=0;
+  return sample(ctx,.57+.072*noise(),t=>{
     const n=noise();
-    air+=.39*(n-air);
-    soil+=.094*(air-soil);
-    const load=min(1,t*49)*exp(-9.1*t)+.42*exp(-33*abs(t-heel));
-    const brush=exp(-20*abs(t-heel-.023))+.22*exp(-32*abs(t-.17));
-    const low=.053*earth(soil)+.107*pad(air)+.147*soil;
-    const scuff=.058*grass(air)+.047*(air-soil)+.009*n;
-    if(!front)return .3*Math.tanh(3.2*(load*low+brush*scuff));
-    const hit=min(1,170*t)*exp(-19*t);
-    const knock=sin(tau*(base*t+.86*(1-exp(-67*t))))+.46*sin(tau*t*(base*2.36-327*t));
-    const strike=hit*(.196*knock+.51*wood(air)+.25*air);
-    return .55*Math.tanh(2.3*(load*low+brush*scuff+strike));
+    straw+=.44*(n-straw);
+    air+=.22*(straw-air);
+    soil+=.056*(air-soil);
+    const load=min(1,t/settle)*exp(-7*t)+.39*exp(-24*abs(t-settle));
+    const body=(front?1:.63)*load*(.031*earth(soil)+.066*pad(soil)+.19*soil);
+    const brush=exp(-9*abs(t-release))+.43*exp(-15*abs(t-settle));
+    let crackle=0;
+    for(const [at,width,level] of stems)crackle+=level*exp(-width*abs(t-at));
+    return body+rustle*(.34*brush*(air-soil)+(.13*brush+.53*crackle)*(straw-air));
   });
 }
 export const elephantStep=ctx=>padStep(ctx,false);

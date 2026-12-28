@@ -1,5 +1,5 @@
 import {locationAudio} from './location-audio.js';
-import {fieldMix,filmStep} from './field-listener.js';
+import {fieldMix,filmStep,familyCall} from './field-listener.js';
 import {closestWarning} from './warnings.js';
 import {bytes} from './inline-bytes.js';
 import {elephantCall,calfCall,elephantStep,elephantStamp,breath,heavyStep,hoofRoll} from './field-audio.js';
@@ -50,7 +50,9 @@ function breeze(ctx, out) {
   source.connect(air);
   const volume = ctx.createGain();
   volume.gain.value = 0;
-  volume.connect(out);
+  const stereo=ctx.createStereoPanner?.();
+  volume.connect(stereo||out);
+  stereo?.connect(out);
   const layer = (type, hz, resonance, level, speed, sweep) => {
     const filter = ctx.createBiquadFilter();
     filter.type = type;
@@ -70,7 +72,7 @@ function breeze(ctx, out) {
   layer('bandpass', 1640, 1.28, .021, .137, 730);
   layer('bandpass', 4960, 6, .007, .231, 760);
   source.start();
-  return volume.gain;
+  return {level:volume.gain,pan:stereo?.pan};
 }
 
 // Original short phrases. Each note bends between three pitches, with a
@@ -504,7 +506,7 @@ export function makeSound() {
   let visiting=false, previousWalk=null, light='day';
   let shelter=0, fieldActive=false, heardField=false, fieldGain=1;
   let enabled = false, driving = false, nextCall = Infinity, pan = -.5;
-  let nextClick = 0, windLevel = -1, mix;
+  let nextClick = 0, windLevel = -1, windPan = 0, mix;
   let speech,guideId=0;
 
   function unlock() {
@@ -576,14 +578,14 @@ export function makeSound() {
   // The ears turn with the camera even in the middle of a call. Retain
   // only the panners for audible one-shots, and only until each one ends.
   const local=[],wild=[];
-  function locate(buffer,points,out,x,z,level,at,speed=1){
+  function locate(buffer,points,out,x,z,level,at,speed=1,speaker){
     const gain=ctx.createGain();
     gain.gain.value=level;
     const node=ctx.createStereoPanner?.();
     if(node)gain.connect(node).connect(out);
     else gain.connect(out);
     const source=play(buffer,at,speed,gain);
-    points.push({x,z,pan:node?.pan,source,gain:gain.gain,until:at+buffer.duration/speed});
+    points.push({x,z,speaker,pan:node?.pan,source,gain:gain.gain,until:at+buffer.duration/speed});
   }
   function orient(points,x,z,angle,now){
     if(!points.length)return;
@@ -592,8 +594,10 @@ export function makeSound() {
       const s=points[i];
       if(now>=s.until){points.splice(i,1);continue}
       if(!s.pan)continue;
-      const dx=s.x-x,dz=s.z-z;
-      const side=.84*(dx*rightX+dz*rightZ)/Math.max(1,Math.hypot(dx,dz));
+      // Keep the voice on the moving animal through the entire call.
+      const point=s.speaker&&mix?.[s.speaker]||s;
+      const dx=point.x-x,dz=point.z-z,right=dx*rightX+dz*rightZ;
+      const side=.84*right/Math.max(1,Math.hypot(dx,dz));
       if(s.side===undefined)s.pan.value=side;
       else if(Math.abs(side-s.side)>.005)s.pan.setTargetAtTime(side,now,.03);
       else continue;
@@ -647,11 +651,16 @@ export function makeSound() {
     }
     const air=moving?.34:sky==='night'?.59:sky==='dusk'?.81:1;
     const breeze=mix?(mix.playing?.38+1.09*mix.gusts:0)*mix.quiet:1;
-    const swell=mix?.family?.53+.55*mix.surge:1+.09*(mix?.surge||0);
+    const swell=mix?.family?.41:1+.09*(mix?.surge||0);
     const level=air*(1-.61*shelter)*breeze*swell;
     if(Math.abs(level-windLevel)>.01||level===0&&windLevel){
       windLevel=level;
-      wind.setTargetAtTime(level,now,!level?.038:mix?.14:moving?.17:.43);
+      wind.level.setTargetAtTime(level,now,!level?.038:mix?.14:moving?.17:.43);
+    }
+    const balance=mix?.family?mix.windPan:0;
+    if(Math.abs(balance-windPan)>.02||!balance&&windPan){
+      windPan=balance;
+      wind.pan?.setTargetAtTime(balance,now,.19);
     }
     if (entering || driving !== moving || light !== sky) {
       driving = moving;
@@ -908,15 +917,18 @@ export function makeSound() {
   const strikes=[];
   function impact(hit,driver,now,level){
     if(hit.elephant){
-      const {size,young,rush}=hit.elephant;
+      const {size,young,rush=0}=hit.elephant;
       const range=Math.min(1,(mix.family?62:39)/(hit.range+23))*Math.min(1,(72-hit.range)/14);
       const front=hit.fore&&!young&&hit.range<mix.elephantD+10;
       // The far pad is sheltered by the body. Ground texture varies
       // from one landing to the next, even at a steady cadence.
       const near=hit.side*(hit.dx*Math.sin(hit.elephant.angle)+hit.dz*Math.cos(hit.elephant.angle))<0;
       const grain=Math.sin(2.17*(driver.x+hit.dx)+1.81*(driver.z+hit.dz));
-      const balance=front?(hit.elephant===mix.elephant?1.08:.81)*(near?1:.62):.96;
-      const weight=range*size*(.21+.63*(rush||0))*balance*(1+.19*grain);
+      const balance=(hit.elephant===mix.elephant||young?1:.68)*(near?1:.67);
+      // Bring the small, quicker contacts forward as the mother rests.
+      let pressure=.34+.26*rush;
+      if(mix.family)pressure=hit.elephant===mix.calf?1.32+1.21*rush:hit.elephant===mix.elephant?1.19:.53;
+      const weight=range*size*pressure*balance*(1+.39*grain);
       locate(fieldSound(front?elephantStamp:elephantStep,8),wild,field,driver.x+hit.dx,driver.z+hit.dz,
         weight*level,now+hit.range/343,young?random(1.2,1.39):random(.8,1.07)-.052*grain);
       return;
@@ -958,7 +970,9 @@ export function makeSound() {
     }
     if(!playing){engine.traffic();return}
     if(mix?.scene!==view||mix.time!==animalTime)mix=fieldMix(view,yaw,camera,playing);
-    const driver=mix.ear,angle=driver.angle;
+    // Ground marks are relative to the parked jeep. Pan their absolute
+    // positions and the voices from the wildlife camera when present.
+    const driver=mix.ear,angle=driver.angle,ear=log?.eye||driver;
     const distance=a=>Math.hypot(a.x-driver.x,a.z-driver.z,driver.height);
     engine.traffic(flight||climate?.moonAmount.value>.52?[]:view.traffic,flight?.ground||view.driver,angle);
     drivingClimate=climate;
@@ -968,7 +982,7 @@ export function makeSound() {
       callAt=now+.73;breathAt=now+3.69;
     }
     lastTime=animalTime;
-    if(!continuous||!dt){orient(wild,driver.x,driver.z,angle,now);return}
+    if(!continuous||!dt){orient(wild,ear.x,ear.z,angle,now);return}
     const stroke=climate?.wipeBeat.value;
     if(stroke!==lastStroke&&stroke&&!flight&&climate.rainAmount.value>.15){
       play(fieldSound(swish,3),now,stroke%2?1.03:.96,field);
@@ -1109,28 +1123,33 @@ export function makeSound() {
       nextRustle=now+(grazing?random(1.6,4.2):.37);
     }
     const {elephant,elephantD,cat,catD,hoofRush:rush,hoofSide:side}=mix;
-    const crossing=t=>log.sec>=t&&log.sec-dt<t;
-    if(elephant){
-      if(family?crossing(2.65):now>=callAt&&elephantD<(elephant.speed>.7?66:43)){
-        locate(fieldSound(elephantCall,2),wild,field,elephant.x,elephant.z,
-          Math.min(1,(family?63:28)/(25+elephantD)),now+elephantD/343,random(.9,1.03));
-        callAt=now+random(15,24);
-        if(!family){callingGroup=elephant.group;replyAt=now+random(2.73,3.87)}
+    if(family){
+      const speaker=familyCall(log.sec,dt),animal=mix[speaker];
+      if(animal){
+        const d=distance(animal),voice=animal.young?calfCall:elephantCall;
+        locate(fieldSound(voice,2),wild,field,animal.x,animal.z,
+          Math.min(1,62/(21+d)),now+d/343,random(.985,1.015),speaker);
       }
-      if(family?crossing(6.81):now>=breathAt&&elephantD<26){
+    }else if(elephant){
+      if(now>=callAt&&elephantD<(elephant.speed>.7?66:43)){
+        locate(fieldSound(elephantCall,2),wild,field,elephant.x,elephant.z,
+          Math.min(1,28/(25+elephantD)),now+elephantD/343,random(.9,1.03));
+        callAt=now+random(15,24);
+        callingGroup=elephant.group;replyAt=now+random(2.73,3.87);
+      }
+      if(now>=breathAt&&elephantD<26){
         locate(fieldSound(breath),wild,field,elephant.x,elephant.z,
-          Math.min(1.2,(family?58:17)/(15+elephantD)),now+elephantD/343,random(.67,.87));
+          Math.min(1.2,17/(15+elephantD)),now+elephantD/343,random(.67,.87));
         breathAt=now+random(4.1,9.1);
       }
     }
-    if(family?crossing(10.45):now>=replyAt){
+    if(!family&&now>=replyAt){
       replyAt=Infinity;
-      const group=family?elephant?.group:callingGroup;
-      const calf=creatures.find(a=>a.kind==='Elephant'&&a.young&&a.group===group&&a.active!==false);
+      const calf=creatures.find(a=>a.kind==='Elephant'&&a.young&&a.group===callingGroup&&a.active!==false);
       if(calf&&distance(calf)<66){
         const d=distance(calf);
         locate(fieldSound(calfCall,2),wild,field,calf.x,calf.z,
-          Math.min(1.13,(family?62:28)/(21+d)),now+d/343,random(.95,1.07));
+          Math.min(1.13,28/(21+d)),now+d/343,random(.95,1.07));
       }
     }
     if(cat&&now>=pantAt&&(cat.pant>.12||cat.run>.73&&catD<14)){
@@ -1144,7 +1163,7 @@ export function makeSound() {
         1.52*rush*mix.quiet,now,random(.83,1.09));
       nextBeat=now+random(.21,.285);
     }
-    orient(wild,driver.x,driver.z,angle,now);
+    orient(wild,ear.x,ear.z,angle,now);
   }
   function radio(){
     if(!ctx||!enabled)return;

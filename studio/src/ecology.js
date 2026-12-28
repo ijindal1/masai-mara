@@ -276,12 +276,12 @@ function move(a,b,f,curve=0){
 function herbivore(l,m,t,time){
   const alarm=l.cat?.stalk,flight=l.cat?.chase;
   const escape=flight?flightPace(l,m):null;
-  const start=escape?.start??(l.depart+m.delay*(alarm?.19:1));
+  const start=escape?.start??(l.depart+m.delay*(alarm?.19:1)+(l.hurry?.lag.has(m)?6:0));
   const age=t-start;
   const duration=escape?.duration??min(l.duration/m.pace,l.period-start-6);
   const bolt=escape?.portion??0;
   const rush=flight?progress(age,escape.sprint):0;
-  const pace=l.hurry&&familyPace(l,m,start,duration,progress);
+  const pace=l.hurry&&familyPace(l,m,start,duration);
   const f=pace?pace.position(t):besideFlank(l,m,bolt*rush+(1-bolt)*progress(age,duration));
   const bend=l.curve+sin(m.withAdult?.phase??m.phase)*min(1.15,l.len*.04);
   const p=move(l.from,l.to,f,bend);
@@ -477,6 +477,7 @@ function sample(h,m,l,age,time,space){
     const track=fieldSteps(l,motion,m,t,traits.Elephant[4]);
     return {x:at.x,z:at.z,size:m.size,angle:track.angle,track,speed,rush:track.rush||0};
   }:undefined;
+  const reunion=p.motion?.pace?.cue?.(age);
   const turning=track?.turn?track.weight:0;
   let angle=track?.angle??angleMix(face,heading(a,b),walking);
   if(p.spar)angle=angleMix(angle,p.contest,p.spar);
@@ -520,6 +521,7 @@ function sample(h,m,l,age,time,space){
     graze*=1-vigilance;
   }
   if(turning)graze*=1-.89*turning;
+  if(reunion)graze=0;
   if(p.spar)graze=mix(graze,.28+.47*p.press,p.spar);
   if(p.stand)graze=hunter?.24*p.lock:.05+.49*p.lock;
   // A pod calls in sequence. The first voice is an adult. The others
@@ -538,7 +540,7 @@ function sample(h,m,l,age,time,space){
     }
   }
   return {id:m.id,kind,browse,phase:m.phase,waterborne,call,submerge,young:m.young,group:h.id,size:m.size,variant:m.variant,x:p.x,z:p.z,angle,vx:(p.spar||p.facing||patrol)?(b.x-a.x)/.18:speed*ahead,vz:(p.spar||p.facing||patrol)?(b.z-a.z)/.18:speed*side,
-    ...(kind==='Elephant'?{rush:track?.rush||0,trailAt}:{}),
+    ...(kind==='Elephant'?{rush:track?.rush||0,reunion,trailAt}:{}),
     ...(kind==='Elephant'&&m.i===0&&p.motion?.trail?{escortPath:p.motion,elapsed:age,restAngle:m.angle}:{}),
     speed,stride:walking,track,pivot:p.pivot,backstep:p.backstep,step:track?tau*(restingPhase(track.long)+track.progress):((p.phase-(p.runMeters||0))*traits[kind][4]+(p.runMeters||0)*(kind==='Lion'?boundRate:1.84))/m.size+m.phase,
     run,stalk:p.stalk||0,graze,look:(track?.lead??p.headLead??0)+alert*.76+attention*(hunter&&l.cat.stalk?.081:.52)*(1-(p.attention||0))*sin(.59*time+m.angle)*(1-(p.spar||0))*(1-(p.greeting||p.nuzzle||0)),turnToCub,

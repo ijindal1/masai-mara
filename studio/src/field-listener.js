@@ -15,6 +15,7 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   const angle=e?Math.atan2(-e[2],e[0]):driver.angle-yaw;
   const ear={x,z,height,angle,speed:driver.speed};
   const co=cos(angle),si=sin(angle);
+  const pair=field.log?.entry?.id==='family'?field.log.entry.actors:null;
   const t=field.animalTime,alarm=t-field.hunt?.alarm,entry=field.passage?.age;
   const gusts=gust(t);
   // Let the plain go quiet before the first zebra calls. The bank dips
@@ -25,7 +26,7 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   const quiet=(1-.82*hold)*(1-.52*lip)*(1-.36*release);
   let herd=0,group=0,water=0,stream=0,mass=0,side=0;
   let surge=0,hooves=0,hoofSide=0;
-  let elephant,elephantD=68,cat,catD=36,hit,hitD=102;
+  let elephant,elephantD=68,calf,cat,catD=36,hit,hitD=102;
   for(const a of field.creatures){
     if(a.active===false)continue;
     const dx=a.x-x,dz=a.z-z,dist2=dx*dx+dz*dz+height*height;
@@ -33,7 +34,9 @@ export function fieldMix(field,yaw=0,camera,playing=true){
     const d=sqrt(dist2),pan=(dx*co+dz*si)/(d+1);
     const heavy=a.kind==='Elephant';
     if(heavy){
-      if(!a.young&&d<elephantD){elephant=a;elephantD=d}
+      // A different adult can be several metres closer to the road.
+      if(!a.young&&d<elephantD&&(!pair||a.id===pair[0])){elephant=a;elephantD=d}
+      if(pair&&a.young&&a.id===pair[1]&&d<66)calf=a;
       surge=max(surge,(a.rush||0)*near(d,35,80));
     }
     if(a.kind==='Lion'&&d<catD){cat=a;catD=d}
@@ -57,12 +60,21 @@ export function fieldMix(field,yaw=0,camera,playing=true){
     if(!heavy){hooves+=w;hoofSide+=w*pan}
   }
   return {scene:field,time:t,ear,playing,quiet,gusts,elephant,elephantD,cat,catD,hit,
-    family:field.log?.entry?.id==='family',surge,
+    family:!!pair,calf,surge,
     hoofRush:hooves/(hooves+4.5)*(1-.73*release),hoofSide:.71*hoofSide/(1+hooves),
-    windPan:(co+.34*si)*.22*gusts,
+    // Listen upwind along the same (1, .34) vector that bends the grass.
+    windPan:pair?(-co+.34*si)*(.19+.16*gusts):(co+.34*si)*.22*gusts,
     herd:herd/(herd+6),group:.65*group/(1+herd),
     water:water/(water+1.92),stream:.69*stream/(.4+water),
     rush:mass/(mass+4.5)*(1-.73*release),side:.71*side/(1+mass)};
+}
+
+// Test the interval crossed on this frame. Allow for roundoff when the
+// replay clock lands exactly on a cue, especially on a 48 fps export.
+export function familyCall(sec,dt){
+  const crossed=t=>sec+1e-7>=t&&sec+1e-7-dt<t;
+  if(crossed(4.65))return 'elephant';
+  if(crossed(10.5))return 'calf';
 }
 
 // Film mode skips ground prints. Follow the same gait phases as the leg

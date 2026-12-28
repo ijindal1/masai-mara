@@ -13,7 +13,7 @@ const foreX=.953,hindX=-1.285;
 export function elephantLeg(front,side){
   return {front,side,padded:true,restX:front?foreX:hindX,restZ:side*(front?.41:.403)};
 }
-export const elephantRelease=fore=>fore?.137:.147;
+export const elephantRelease=fore=>fore?.073:.085;
 
 export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
   const {hip,fore,shin,foot,ankle,s,restX,restZ}=leg;
@@ -24,7 +24,7 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
   const release=elephant?elephantRelease(fore):0;
   const pin=track?foothold(track,leg,duty,hoofLead('Elephant'),release):null;
   const drive=pin&&!track.turn?1:stride;
-  const rush=elephant&&track?.rush||0;
+  const gait=elephant?(track?.gait??track?.rush??0):0;
   const f=pin?pin.u:unit((cycle-duty)/(1-duty)),arc=sin(PI*f),lift=arc*arc*drive;
   const swing=unit((f-release)/(1-release));
   const reach=pin?pin.reach:(duty*.5-cycle+ease(swing))*tau/(elephant?2.68:4.1)*stride;
@@ -32,34 +32,41 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
   let toeX=restX+reach+stance,toeY=ankle+(elephant?.137:.096)*lift;
   let across=pin?.lateral||0,rock=lift*(.13+.29*cos(f*PI));
   if(elephant){
-    // Roll about the outer edge of the front pad. The foot unrolls as
-    // it comes through underneath the body and lands nearly level.
-    const angle=drive*(fore?.832:.763)*ease(f/.247)*(1-ease((f-.254)/.439));
-    const heel=.092*drive*ease((f-.595)/.197)*(1-ease((f-.792)/.208));
+    // The wrist folds under the forearm in early swing. The ankle
+    // rolls less, and the hind foot clears the ground by swinging out.
+    // See Ren et al. (2008), doi:10.1242/jeb.018820, figs 2–4.
+    const peak=fore?.353:.301;
+    const angle=drive*(fore?.61+.238*gait:.403+.102*gait)*
+      ease(f/peak)*(1-ease((f-peak)/(fore?.408:.32)));
+    const heel=(fore?.117:.059)*drive*ease((f-.612)/.164)*(1-ease((f-.776)/.224));
     const pad=.19,tip=.296;
     const foreShift=tip*(1-cos(angle))+pad*sin(angle);
-    const push=foreShift*(1-ease((f-.189)/.458));
+    const push=foreShift*(1-ease((f-.173)/.587));
     rock=angle-heel;
     across-=push*sin(pin?.yaw||0);
     toeX+=push*cos(pin?.yaw||0);
-    toeY=ankle+tip*sin(angle)-pad*(1-cos(angle))+.147*sin(heel)+(.115+.098*rush)*drive*sin(PI*swing)**2;
+    const clearance=fore?.074+.056*gait:.089+.038*gait;
+    toeY=ankle+tip*sin(angle)-pad*(1-cos(angle))+.147*sin(heel)+clearance*drive*sin(PI*swing)**2;
   }
   if(ground){
     pin.lateral=across;
     ({x:toeX,y:toeY}=contactHeight(leg,ground,pin,toeX,toeY,.351));
   }
   if(elephant&&fore){leg.frontX=toeX;leg.frontZ=restZ+across}
-  // Work backwards from a planted, broad foot. Let the scapula slide
-  // more than the hip and the knee flex more than the carpus on recovery.
-  const shoulder=restX+(fore?.152+.073*rush:.092+.043*rush)*reach;
-  const dx=toeX-shoulder,dz=across/body.scale.z;
+  // The scapula slides over the ribs. The hip stays closer to the rump
+  // and opens slightly to the outside as the knee comes forward.
+  const slide=elephant?(fore?.257+.117*gait:.172+.096*gait):(fore?.152:.092);
+  const shoulder=restX+slide*reach;
+  const outward=elephant&&!fore&&pin?s*.058*lift:0;
+  const dx=toeX-shoulder,dz=(across-outward)/body.scale.z;
   // The forearm swings forward under a tucked wrist. The hind shank
   // trails the thigh in early swing, then the foot comes almost level
   // under the hip. The two legs have opposite folds at their joints.
-  const span=min(1,max(-1,reach/.828));
+  const span=Math.tanh(reach*1.29);
+  const fold=arc**1.6*drive;
   const bend=elephant?
-    fore?.101-.12*span+(.253+.235*rush)*arc*drive*(1+.19*cos(f*PI)):
-      -.053-.107*span-(.38+.18*rush)*arc*drive*(1+.61*cos(f*PI)):
+    fore?.099-.061*span+(.503+.263*gait)*fold*(1+.167*cos(f*PI)):
+      -.151+.097*span-(.388+.197*gait)*fold*(1+.435*cos(f*PI)):
     (fore?-.56:.72)*1.17*arc*drive*(1+.12*cos(f*PI));
   const x=-sin(bend)*foot.position.y;
   const y=shin.position.y+cos(bend)*foot.position.y;
@@ -69,7 +76,7 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
   const a=shoulder-body.position.x;
   const h=toeY+height-body.position.y;
   const c=cos(body.rotation.z),u=sin(body.rotation.z);
-  hip.position.set(c*a+u*h,c*h-u*a,(restZ-body.position.z)/body.scale.z);
+  hip.position.set(c*a+u*h,c*h-u*a,(restZ+outward-body.position.z)/body.scale.z);
   // A broad foot stays square with the place it landed. On a curve
   // the inside legs take shorter steps while the outside ones reach.
   if(pin){
@@ -151,34 +158,30 @@ export function proboscis(m,head,hide){
 // rolling the tip inside the tusks and releasing it at the lower lip.
 const rollWeights=[.06,.155,.24,.25,.2,.095];
 const gather=[0,0,.066,.374,.261,-.110,-.597,-.599,-.617,-.602,-.541,-.561,-.661,-.882,-.568,-.691,-.11];
-export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0){
+export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0,gait=rush,reunion){
   const {body,head}=b,{joints,pinch,mouth}=f;
   const u=t*.89+seed;
-  // A calf takes about twice as many strides. Keep the quicker weight
-  // transfers shallow so its head and trunk stay steady through the run.
-  const response=1-(young?.68:.27)*rush;
-  const strideSway=sin(step-.28)*stride;
-  body.position.set(0,.018*(response*cos(2*step+.73)-1)*stride+.003*sin(1.69*u),.061*strideSway);
-  body.rotation.z=.016*stride*response*sin(2*step-.51);
+  // Shift weight over the supporting side. The shoulders rise over
+  // a planted foreleg. At faster speeds the rump yields more deeply
+  // and rebounds later. Keep the quicker calf's head relatively steady.
+  const fore=step-tau*landingDelay(true,gait);
+  const hind=step+hoofLead('Elephant')-tau*landingDelay(false,gait);
+  const response=1-(young?.58:.23)*gait;
+  const strideSway=stride*(.61*sin(fore-.45)+.39*sin(hind-.39));
+  const chest=-(.036+.018*gait)*cos(2*fore-1.05);
+  const rump=-(.033+.038*gait)*cos(2*hind-1.12-.95*gait);
+  const pitch=stride*(response*(chest-rump)/(foreX-hindX)-.009*gait);
+  const rise=stride*(response*(.57*chest+.43*rump)-.017-.028*gait);
+  body.rotation.z=pitch;
+  body.position.set(1.94*sin(pitch),rise+.003*sin(1.69*u),(.091-.041*gait)*strideSway);
   head.position.y=2.382-(young?.047:.102)+.012*sin(.71*u)+.014*stride*response*cos(step*2.0-.36);
   head.rotation.y+=.041*strideSway;
   head.rotation.z+=.022*stride*response*cos(2*step+.18)-body.rotation.z*.77;
   if(rush){
-    // The rear pad takes weight first, then the shoulder yields under
-    // the following front pad. Keep the back suspended between them.
-    // Both rotations are solved before the four feet lock to the soil.
-    const fore=2*(step-tau*landingDelay(true,rush));
-    const hind=2*(step+hoofLead('Elephant')-tau*landingDelay(false,rush));
-    const chest=response*.059*cos(fore-1.21),rump=response*.046*cos(hind-1.39);
-    const rock=(rump-chest)/(foreX-hindX);
-    body.position.y+=rush*(-.024-.57*chest-.43*rump);
-    body.rotation.z+=rush*(rock-.009);
-    // Centre the pitch around the rib cage.
-    body.position.x=rush*(1.94*sin(body.rotation.z)+response*.021*sin(fore-.54));
     // The neck takes up part of the vertical impulse before the head
     // follows. Limit looking from side to side when moving at speed.
-    head.position.y+=rush*(.032+response*.016*cos(fore-1.11));
-    head.rotation.z+=rush*(.043-.78*rock-response*.031*cos(fore-1.97));
+    head.position.y+=rush*(.032+response*.016*cos(2*fore-1.11));
+    head.rotation.z+=rush*(.043-response*.031*cos(2*fore-1.97));
     head.rotation.y*=1-.56*rush;
   }
   const clock=.146*t+seed*.426,n=floor(clock),p=clock-n;
@@ -186,7 +189,8 @@ export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0){
   // clock and phase govern the gesture, including when no one is near.
   const sample=young&&sin(n*2.41+seed*6.118)>.81;
   const curious=sample?ease((p-.056)/.116)*(1-ease((p-.87)/.13)):0;
-  const sniff=sample?ease((p-.173)/.29)*(1-ease((p-.585)/.309)):0;
+  // Lift to greet the adult as the calf plants its final step.
+  const sniff=reunion?.small?ease((reunion.age-13.18)/1.43)*(1-ease((reunion.age-15.5)/1.37)):sample?ease((p-.173)/.29)*(1-ease((p-.585)/.309)):0;
   const reach=unit(graze*1.5)*(1-stride)*(1-curious);
   const lift=ease((p-.23)/.26)*(1-ease((p-.636)/.27))*reach;
   const grasp=ease((p-.12)/.095)*(1-ease((p-.527)/.08))*reach;

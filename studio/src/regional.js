@@ -130,7 +130,8 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     jeep.position.set(p.x,p.y+motion.lift,p.z);
     jeep.rotation.set(p.grade+motion.nod,angle,motion.roll,'YXZ');
     const photo=ctx.riverPhoto;
-    const outside=lookout||!!ctx.visit||above||!!photo;
+    const hide=ctx.log?.eye;
+    const outside=lookout||!!ctx.visit||above||!!photo||!!hide;
     jeep.visible=!outside;
     if(outside&&!photo&&!exterior)exterior=buildParked(scene,kit(),workshop,{wheels:[],paint:0xf3e0c0});
     if(exterior)exterior.visible=outside&&!photo;
@@ -195,6 +196,10 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     if(photo){
       if(camera.parent!==scene)scene.add(camera);
       photo.frame(camera,aspect);
+    }else if(hide){
+      if(camera.parent!==scene)scene.add(camera);
+      camera.position.copy(hide);
+      camera.rotation.set(pitch,p.angle-yaw,0,'YXZ');
     }else if(above){
       if(camera.parent!==balloon.basket)balloon.basket.add(camera);
       const state=ctx.flight;

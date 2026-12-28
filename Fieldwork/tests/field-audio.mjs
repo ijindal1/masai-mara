@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {PerspectiveCamera} from 'three';
-import {fieldMix,filmStep} from '../../studio/src/field-listener.js';
+import {fieldMix,filmStep,familyCall} from '../../studio/src/field-listener.js';
 import {elephantCall,calfCall,elephantStep,elephantStamp,breath,heavyStep,hoofRoll} from '../../studio/src/field-audio.js';
 import {gust} from '../../studio/src/gust.js';
 import {passage} from '../../studio/src/passage.js';
@@ -35,6 +35,34 @@ assert.equal(fieldMix(field,0,camera).rush,0);
 field.animalTime=8;
 assert.equal(fieldMix(field).quiet,1);
 
+// The replay follows the named pair even with another family between
+// them and the road. Free play still uses the closest adult.
+const adult={kind:'Elephant',x:4,z:-40,id:'mother'};
+const calf={...adult,x:-4,young:true,id:'young'};
+const others=[{...adult,id:'near',z:-9},{...calf,id:'another',z:-10}];
+const family={...field,driver:{x:0,z:0,angle:0},creatures:[...others,adult,calf],
+  log:{entry:{id:'family',actors:[adult.id,calf.id]}}};
+const pair=fieldMix(family);
+assert.equal(pair.elephant,adult);
+assert.equal(pair.calf,calf);
+assert.equal(fieldMix({...family,log:null}).elephant,others[0]);
+assert.equal(fieldMix({...family,creatures:others}).elephant,undefined);
+assert.equal(fieldMix({...family,creatures:others}).calf,undefined);
+assert(pair.windPan<0&&fieldMix(family,Math.PI).windPan>0);
+for(const fps of [24,30,48,60]){
+  const calls=[];
+  let sec=0;
+  for(let frame=0;frame<16*fps;frame++){
+    sec+=1/fps;
+    const speaker=familyCall(sec,1/fps);
+    if(speaker)calls.push(pair[speaker]);
+  }
+  assert.deepEqual(calls,[adult,calf]);
+}
+assert.equal(familyCall(4.65,0),undefined);
+assert.equal(familyCall(4.65,.02),'elephant');
+assert.equal(familyCall(10.5,.02),'calf');
+
 // Bracket the first splash with the same herd clock used in the film.
 const run=passage(seed);
 function river(t){
@@ -58,15 +86,28 @@ const ctx={createBuffer(channels,length,rate){
   const data=new Float32Array(length);
   return {getChannelData:()=>data};
 }};
+const energy=sound=>sound.reduce((s,v)=>s+v*v,0);
+const levels=new Map();
 for(const make of [elephantCall,calfCall,elephantStep,elephantStamp,breath,heavyStep,hoofRoll]){
   const sound=make(ctx).getChannelData(0);
   const peak=sound.reduce((p,v)=>Math.max(p,Math.abs(v)),0);
   assert(peak>.01&&peak<1);
-  if(make===elephantStamp){
-    // Leave a short audible attack above the sustained pad noise.
-    const energy=(start,end)=>sound.slice(start,end).reduce((s,v)=>s+v*v,0);
-    assert(energy(0,1920)>5*energy(4800,6720));
+  const power=energy(sound);
+  levels.set(make,Math.sqrt(power/sound.length));
+  if(make===elephantCall||make===calfCall){
+    // A low rumble with midrange harmonics. Check the RMS frequency
+    // via the first difference, well below the old piercing reed.
+    const change=sound.reduce((s,v,i)=>i?s+(v-sound[i-1])**2:0,0);
+    const hz=24000/(2*Math.PI)*Math.sqrt(change/power);
+    assert(hz>80&&hz<360);
+    assert(sound.length>24000&&sound.length<2*24000);
+  }
+  if(make===elephantStamp||make===elephantStep){
+    // A cushioned foot has very little energy in the first ten ms.
+    assert(energy(sound.subarray(0,240))<.05*power);
+    assert(levels.get(make)<.06);
   }
   assert(Math.abs(sound[0])<.001&&Math.abs(sound.at(-1))<.001);
 }
+assert(levels.get(calfCall)<levels.get(elephantCall));
 console.log('Field sound passed camera, herd, alarm, landing, river entry and sample checks.');

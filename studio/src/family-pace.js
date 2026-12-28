@@ -1,86 +1,114 @@
-import {besideFlank} from './calves.js';
-
-// Long crossings of open ground can include a short coordinated hurry.
-// Redistribute distance within the existing walk, so the family still
-// arrives on its own trail at the same time as before.
-const {min,max,cos,round,PI}=Math;
-const rise=2.82,coast=2.67,fall=2.88;
-const length=rise+coast+fall,area=coast+.5*(rise+fall),samples=36;
+// A calf already trailing its guardian may stop to investigate the grass.
+// Only use open, dry stretches with enough space for the pair to walk
+// abreast. They keep their trail, destination and original arrival time.
+const {min,max,abs,round,sin,cos,sign,sqrt}=Math;
 const ramp=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-// Integral of the smooth ramp, continued at unit speed after the rise.
-const integral=t=>t<=0?0:t>=1?t-.5:t*t*t*(1-.5*t);
-
 export function familyPass(leg,members){
-  if(leg.len<61||leg.day.afterDark||leg.day.wet||leg.duration<32||
-     !members.some(m=>m.young))return;
-  const first=leg.depart+members[0].delay+7.1;
-  // A single distance gain for the group keeps the adults together.
-  const pace=leg.len/(leg.duration*.85);
-  const boost=min(2.36,max(0,3.96-pace),leg.len*.19/area);
-  if(boost<.75)return;
-  return {first,boost,paths:new Map()};
+  if(leg.len<72||leg.day.afterDark||leg.day.wet||leg.duration<48)return;
+  const c=cos(leg.axis),s=sin(leg.axis);
+  for(const calf of members){
+    if(!calf.withAdult)continue;
+    const {dx,dz,size,phase}=calf.withAdult;
+    const behind=dz*s-dx*c,side=dx*s+dz*c;
+    if(behind<2||behind>4.1||abs(side)<1.86||abs(side)>3.38)continue;
+    const adult=members.find(m=>m.phase===phase);
+    if(!adult)continue;
+    // Leave room for the adult's shoulder to pivot towards the calf.
+    const width=1.64*(size+calf.size)+.24;
+    // The rear of the herd leaves the last feeding patch later.
+    const lag=new Set(members.filter(m=>!m.young&&!members.some(q=>q.withAdult?.phase===m.phase)&&
+      (adult.x-m.x)*c-(adult.z-m.z)*s>7));
+    return {adult,calf,side:sign(side),behind,inset:side-sign(side)*width,paths:new Map(),lag};
+  }
 }
 
-export function familyPace(leg,m,start,duration,progress){
-  const {first,boost,paths}=leg.hurry;
+// Integrate a trapezoidal velocity profile. Every stop falls on a whole
+// stride boundary so the last foot settles before a pause. Inverting the
+// same profile lets a foraging egret leave before the next step.
+function walk(from,to,begin,end,up,down,stride){
+  const duration=end-begin,v=(to-from)/(duration-(up+down)*.5);
+  function metres(t){
+    const u=t-begin,r=end-t;
+    if(u<=0)return from;
+    if(r<=0)return to;
+    if(u<up)return from+v*u*u/(2*up);
+    if(r<down)return to-v*r*r/(2*down);
+    return from+v*(u-up*.5);
+  }
+  function time(d){
+    const a=(d-from)/v,b=(to-d)/v;
+    if(a<up*.5)return begin+sqrt(max(0,2*up*a));
+    if(b<down*.5)return end-sqrt(max(0,2*down*b));
+    return begin+a+up*.5;
+  }
+  return {from,to,begin,end,metres,time,stride,
+    speed:t=>v*max(0,min(1,(t-begin)/up,(end-t)/down))};
+}
+
+// Shorten the calf's first push and final braking step, leaving its
+// longest strides for mid-crossing. The inverse drives the body clock
+// from the same curve as the four stationary footprints.
+const distanceAt=u=>u-.45*u*(1-u)*(1-2*u);
+function phaseAt(f){
+  let u=f;
+  for(let i=0;i<4;i++)u-=(distanceAt(u)-f)/(.55+2.7*u*(1-u));
+  return u;
+}
+
+export function familyPace(leg,m,start,duration){
+  const {adult,calf,behind,inset,side,paths}=leg.hurry;
   if(paths.has(m))return paths.get(m);
-  // The front animals draw the rest after them. A calf starts just
-  // behind its own adult and makes up ground as the adult slows down.
-  const phase=m.withAdult?.phase??m.phase;
-  const begin=first+.39*(1-cos(phase))+(m.young?.19:0);
-  const end=start+duration;
-  function position(t){
-    const age=t-begin;
-    const gain=rise*integral(age/rise)-fall*integral((age-rise-coast)/fall);
-    const walk=progress(t-start,duration);
-    const f=t<=start?0:t>=end?1:walk+(gain-area*walk)*boost/leg.len;
-    return besideFlank(leg,m,f);
+  const small=m===calf,mother=m===adult;
+  const len=leg.len,stop=10.68,wait=5.84,join=stop+behind-1.24;
+  const stride=m.young?1.39*m.size/.5:2.47*m.size;
+  const last=small?join:stop;
+  const segments=[];
+  if(mother||small){
+    if(small){
+      segments.push(walk(0,wait,0,6.34,2.17,1.54,stride));
+      segments.push(walk(wait,join,9.98,13.58,1.13,1.4,1.89*m.size/.5));
+    }else segments.push(walk(0,stop,0,8.28,2.12,2.4,stride));
+    // Walk on together. The calf gradually returns to its original
+    // place alongside the adult as the family spreads out again.
+    segments.push(walk(last,len,small?16.74:17.32,duration,2.64,4.17,stride));
+  }else segments.push(walk(0,len,0,duration,2.94+.75*cos(m.phase),4.17,stride));
+  const current=t=>segments.find(part=>t<part.end)??segments.at(-1);
+  const catchup=small?segments[1]:null;
+  for(const part of segments){
+    part.fraction=u=>(part.from+(part===catchup?distanceAt(u):u)*(part.to-part.from))/len;
+    part.f0=part.from/len;part.span=(part.to-part.from)/len;
   }
-  // Invert the very same distance function for the egrets, so they
-  // leave before the elephant reaches them even during acceleration.
-  function when(f){
-    if(f<=0)return 0;
-    if(f>=1)return 1;
-    let lo=0,hi=1;
-    for(let n=0;n<19;n++){
-      const u=(lo+hi)*.5;
-      if(position(start+duration*u)<f)lo=u;else hi=u;
+  // A trailing adult passing the waiting pair needs room for both
+  // shoulders. Move its route out before placing any of its feet.
+  const lateral=(m.x-adult.x)*sin(leg.axis)+(m.z-adult.z)*cos(leg.axis);
+  const clear=!small&&!mother&&lateral*side<0&&abs(lateral)<4.5;
+  const path={
+    position:t=>current(t-start).metres(t-start)/len,
+    when:f=>(segments.find(part=>part.to>=f*len)??segments.at(-1)).time(f*len)/duration,
+    inward:small?f=>-inset*ramp((f*len-wait)/(join-wait))*(1-ramp((f*len-join-8)/(len-join-8))):
+      clear?f=>-side*(4.5-abs(lateral))*ramp(f*len/12)*(1-ramp((f*len-30)/30)):null,
+    cue:small||mother?t=>{
+      const age=t-start;
+      if(age>=2.7&&age<=19.6)return {age,side,small};
+    }:null,
+    turn:mother?t=>{
+      const age=t-start;
+      if(age<8.28||age>=17.32)return;
+      const back=age>=15;
+      const u=ramp(back?(age-15)/2.31:(age-8.28)/2.51);
+      const swing=-side*1.01;
+      return {base:back?swing:0,change:back?-swing:swing,u};
+    }:null,
+    steps(t,f,length){
+      const age=t-start,part=current(age),speed=part.speed(age);
+      // Two short end strides together replace one full stride.
+      const steps=max(2,round(length*part.span/part.stride)+(part===catchup?1:0));
+      const fraction=max(0,min(1,(f-part.f0)/part.span));
+      const gait=max(0,min(1,(speed/sqrt(9.81*1.94*m.size)-.2)/.83));
+      return {steps,progress:steps*(part===catchup?phaseAt(fraction):fraction),
+        fraction:part.fraction,gait,rush:small?ramp((speed-1.4)/1.52):.28*ramp((speed-.65)/1.12)};
     }
-    return (lo+hi)*.5;
-  }
-  // Integrate strides per metre along the route. A longer fast step
-  // must shift the next foothold, never an already planted foot.
-  const distance=[0],cycles=[0];
-  let rate=1;
-  function mark(f,next){
-    const df=f-distance.at(-1);
-    if(df>0){
-      distance.push(f);
-      cycles.push(cycles.at(-1)+df*(rate+next)*.5);
-    }
-    rate=next;
-  }
-  const stretch=m.young?.30:.21;
-  for(let i=0;i<=samples;i++){
-    const t=length*i/samples;
-    const rush=ramp(t/rise)*ramp((length-t)/fall);
-    mark(position(begin+t),1-stretch*rush);
-  }
-  mark(1,1);
-  const total=cycles.at(-1);
-  function sample(x,inTable,outTable){
-    let lo=0,hi=inTable.length-1;
-    while(hi-lo>1){
-      const i=(lo+hi)>>1;
-      if(inTable[i]<x)lo=i;else hi=i;
-    }
-    return outTable[lo]+(outTable[hi]-outTable[lo])*(x-inTable[lo])/(inTable[hi]-inTable[lo]);
-  }
-  const path={position,when,
-    steps:(len,frequency)=>max(2,round(len*frequency*total/(2*PI*m.size))),
-    progress:f=>sample(f,distance,cycles)/total,
-    fraction:u=>sample(u*total,cycles,distance),
-    rush:t=>ramp((t-begin)/rise)*ramp((begin+length-t)/fall)};
+  };
   paths.set(m,path);
   return path;
 }

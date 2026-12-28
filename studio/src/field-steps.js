@@ -49,9 +49,13 @@ export function fieldSteps(trip,motion,member,t,rate){
   if(walking){
     const length=trail?len:len+8*bend*bend/(3*len);
     if(padded&&motion.pace){
-      const pace=motion.pace,steps=pace.steps(length,rate*1.048);
-      return {arc,progress:pace.progress(f)*steps,steps,at,angle:tangent,size,long,weight:1,
-        fraction:pace.fraction,rush:pace.rush(t)};
+      const pivot=motion.pace.turn?.(t);
+      if(pivot){
+        const {base,change,u}=pivot,turn=u*change;
+        return {turn:change,angle:tangent+base+turn,steps:2,progress:2*u,
+          at:{x:0,z:0,c:cos(turn),s:sin(turn)},size,long,weight:4*u*(1-u)};
+      }
+      return {arc,at,angle:tangent,size,long,weight:1,...motion.pace.steps(t,f,length)};
     }
     const steps=max(2,round(length*rate/(2*PI*size)*(padded?1.048:1)));
     return {arc,progress:f*steps,steps,at,angle:tangent,size,long,weight:1};

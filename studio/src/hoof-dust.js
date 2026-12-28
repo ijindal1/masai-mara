@@ -71,7 +71,7 @@ export function hoofDust(root){
         if(size>0.){
           // Coarse grains fan out at the ankle. Finer dust catches
           // the wind, rolls over and settles.
-          float energy=size*(.62+.38*hurry);
+          float energy=mix(size,sqrt(size),.55*hurry)*(.62+.38*hurry);
           spread=1.-exp(-8.6*t);
           travel*=.37+.83*fine;
           float roll=sin(3.14159*pow(f,.72));
@@ -137,10 +137,10 @@ export function hoofDust(root){
     // Seed by the planted pad so replay order cannot change the shape.
     let seed=Math.imul(Math.round(x*100),73856093)^Math.imul(Math.round(z*100),19349663);
     const sample=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
-    const push=(.23+.27*T.MathUtils.smoothstep(speed,.65,2.7)+.82*rush)*size;
+    const push=(.23+.27*T.MathUtils.smoothstep(speed,.65,2.7)+.82*rush)*Math.sqrt(size);
     const back=(.14+.39*sample())*size,fan=(.14+.32*sample())*size*side;
     deposit(x,y,z,t,angle,back,fan,sample(),push*(.81+.41*sample()),size,rush);
-    if(rush>.01)deposit(x,y,z,t,angle,back*1.42,fan*.62,sample(),(.55+.49*sample())*rush*size,size,rush,1);
+    if(rush>.01)deposit(x,y,z,t,angle,back*1.42,fan*.62,sample(),(.55+.49*sample())*rush*(.5+.5*size),size,rush,1);
   }
   // A photograph can be opened at a different frame rate or run in
   // reverse. Sample the last few seconds on a fixed grid in herd time,

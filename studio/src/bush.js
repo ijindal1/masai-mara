@@ -51,6 +51,7 @@ function stream(size,radius,plant,onChange,focus=false){
   return update;
 }
 
+const grazing=(ctx,x,z)=>max(ctx.forage?.(x,z)??0,ctx.log?.grazingLane?.(x,z)??0);
 function meadow(root,ctx,clock,obstructed){
   const photo=!!ctx.riverPhoto,map=veldMap(rng,photo),shade=ctx.canopy;
   const mat=new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.09,alphaToCoverage:true,side:T.DoubleSide});
@@ -95,7 +96,7 @@ function meadow(root,ctx,clock,obstructed){
       const w=ctx.water(x,z,false),mask=min(ctx.trackMargin?.(x,z,q)??q.d-3.24,w?w.d-w.width:100,obstructed(x,z)?-.85:100);
       const bed=ctx.bank?.(x,z);
       const worn=bed?max(bed.worn,bed.verge,.82*(1-min(1,abs(bed.v+20)*.04))*+(bed.u>0)):0;
-      const grazed=ctx.forage?.(x,z)??0;
+      const grazed=grazing(ctx,x,z);
       // Keep open grazing lawns between taller stands of sedge.
       // These banks are seen edge-on from the seated visitor, 30–45 m away.
       const clumps=T.MathUtils.smoothstep(.43*sin(.14*x+.092*z)+.35*cos(.31*z-.118*x)+.24*sin(.053*z+.047*x),-.02,.87);
@@ -176,7 +177,7 @@ function meadow(root,ctx,clock,obstructed){
       const y=ctx.height(x,z,q)-.026;
       const edge=min(1,.18+max(0,d)*.85);
       const bank=ctx.bank?.(x,z);
-      const grazed=ctx.forage?.(x,z)??0;
+      const grazed=grazing(ctx,x,z);
       const h=(.47+r()*.56)*edge*(short?.46:1)*(bank?1-.84*max(bank.worn,bank.verge):1)*(.64-.35*grazed);
       const tint=1-r()**2,scale=.74+.48*r();
       const red=scale*(lush?.13:.26+.31*tint),greenish=scale*(lush?.31:.26+.145*tint),blue=scale*(lush?.054:.083+.11*tint);
@@ -325,7 +326,7 @@ export function buildBush(parent,ctx,sun,sky){
     const bank=ctx.bank?.(x,z);
     if(bank&&(bank.worn>wearLimit||bank.verge>.7))return;
     const lush=green(habitat(ctx,x,z));
-    const h=(lush?1.243:1.108)*(1-.72*(ctx.forage?.(x,z)??0))*
+    const h=(lush?1.243:1.108)*(1-.72*(grazing(ctx,x,z)))*
       (.646+.592*T.MathUtils.smoothstep(space,.09,.786)-.167*T.MathUtils.smoothstep(space,4,11));
     const crop=photo ? .86*(1-.76*(bank?.worn??0)) : 1;
     return {h:h*crop,y:ctx.height(x,z,q),green:lush};

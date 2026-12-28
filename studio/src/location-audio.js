@@ -52,8 +52,9 @@ export function locationAudio(ctx,master){
     const pace=ride?smooth(speed/4.9):0;
     set('gravel',pace*(.315+.17*smooth(speed/10)),0,.086,.915+.22*smooth(speed/10));
     const airLevel=mix?(mix.playing?.56+.69*mix.gusts:0)*mix.quiet:1;
-    // Open space for the contact calls as the family lifts its pace.
-    const canopy=mix?.family?.36-.20*mix.surge:1-.64*(mix?.surge||0);
+    // Keep the canopy quiet through the call and the calf's approach.
+    const sec=field?.log?.sec;
+    const canopy=mix?.family?.3-.17*smooth((sec-3.42)/1.04)*near(sec,11.81,13.45):1-.64*(mix?.surge||0);
     set('acacia',night?0:outside*(ride?.244-.091*pace:.218)*high*garden*far*airLevel*canopy,mix?.windPan,.21);
     let water=0,stream=0,herd=0,group=0;
     if(mix?.playing){

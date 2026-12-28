@@ -162,7 +162,7 @@ function route(cell,m,leg,motion){
   const c=(b.x-a.x)/len,s=(a.z-b.z)/len;
   const obs=[];
   let adjust=false;
-  const bow=f=>4*f*(1-f)*motion.bend+.34*sin(PI*f)*sin(leg.axis-m.angle);
+  const bow=f=>(motion.pace?.inward?.(f)??0)+4*f*(1-f)*motion.bend+.34*sin(PI*f)*sin(leg.axis-m.angle);
   for(const piece of pieces){
     const dx=piece.x-a.x,dz=piece.z-a.z;
     const x=dx*c-dz*s,z=dx*s+dz*c,r=piece.r+1.155*m.size+.279;

@@ -993,7 +993,7 @@ function logAim(snap=false){
   const record=log();
   if(!record)return;
   const frame=reportFrame(drive.ctx,innerWidth/innerHeight,camera);
-  record.lens=frame.zoom;record.lift=frame.lift;
+  record.lens=frame.zoom;record.lift=frame.lift;record.eye=frame.eye;
   if(!record.follow||camera&&observation.active())return;
   desiredYaw=yaw+Math.atan2(Math.sin(frame.yaw-yaw),Math.cos(frame.yaw-yaw));
   desiredPitch=frame.pitch;

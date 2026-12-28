@@ -217,7 +217,8 @@ function familyDust(ctx,dust,ticks){
   if(!herd.length)return;
   const lead=hoofLead('Elephant');
   const calf=herd.find(a=>a.id===ctx.log.entry.actors[1]);
-  dust.rewind(t,calf?hypot(calf.x-ctx.driver.x,calf.z-ctx.driver.z):0);
+  const eye=ctx.log.eye??ctx.driver;
+  dust.rewind(t,calf?hypot(calf.x-eye.x,calf.z-eye.z):0);
   for(const tick of ticks.keys())if(tick<from||tick>now)ticks.delete(tick);
   for(let tick=from;tick<=now;tick++){
     const at=tick/rate;

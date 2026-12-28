@@ -2,6 +2,7 @@
 // bind-space coat coordinates so wrinkles and hair stay on the moving skin.
 import * as T from 'three';
 import {spottedHyena,roughCoat} from './hyena.js';
+import {familyGesture} from './family-gesture.js';
 import {elephantPose,elephantLeg,heavyLeg,trunkRoom} from './heavy.js';
 import {throughCrown} from './forest-light.js';
 import {washColour,washLight} from './river-hide.js';
@@ -206,7 +207,7 @@ export function newMammal(species,seed,mat,variant,cub=false){
   const {mesh,mark,body,head,headRest,f,spine,joints,chain,tail}=
     animalShape(species+(cub?'-cub':variant?'-youngOrMale':'')+profile,
       ()=>familyShape(species,1.1+profile*3.22,mat,variant,cub),mat,seed);
-  return {mesh,head,mark,fur:L?furLayer(mesh,spotted,variant):null,individual(value){seed=value},pose(t,graze,stride,step,look,run=0,stalk=0,state={},height){
+  return {mesh,head,mark,trunk:E?f.joints:null,fur:L?furLayer(mesh,spotted,variant):null,individual(value){seed=value},pose(t,graze,stride,step,look,run=0,stalk=0,state={},height){
     const a=t*.93+seed;
     const rest=L?(state.rest||0):0;
     const yawn=f.jaw&&!L&&!E?Math.pow(max(0,cos(.174*a+.61*sin(.14*a))),44)*(1-stride)*(1-max(0,state.inWater||0)):0;
@@ -320,7 +321,8 @@ export function newMammal(species,seed,mat,variant,cub=false){
       sp:sin(mesh.rotation.z),at:mesh.position,size:mesh.scale.x,height}:null;
     if(E){
       const rush=state.rush||0;
-      elephantPose({body,head},f,step,effort,graze,t,seed,variant,rush);
+      elephantPose({body,head},f,step,effort,graze,t,seed,variant,rush,track?.gait,state.reunion);
+      if(state.reunion)familyGesture(state.reunion,head,f);
       swat(chain,t,seed,step,effort,variant,rush);
     }
     if(!E&&!L){

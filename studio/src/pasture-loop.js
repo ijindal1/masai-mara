@@ -56,8 +56,22 @@ export function pastureLoop(x,z,w,h,yaw,direction,phase,grade=0){
 }
 
 export const restingPhase=giraffe=>giraffe?.526:.41;
-export const landingDelay=(front,rush)=>rush*(front?.08:.078);
+// At a brisk pace the rear foot comes down earlier relative to the
+// front on the same side. Only the swing window moves, never the
+// stations either side of it. Delay is in fractions of a full stride.
+const extraSwing=(front,gait)=>(front?.105:.092)*gait*(1.32-.32*gait);
+const shiftSwing=(front,gait)=>(front?.015:-.015)*gait;
+export const landingDelay=(front,gait)=>extraSwing(front,gait)+shiftSwing(front,gait);
 const ease=x=>x*x*(3-2*x);
+// Integrate a smooth acceleration, a travelling interval and a smooth
+// brake. The forefoot clears the way before the hindfoot passes through.
+function padTravel(u,front){
+  const start=front?.24:.36,end=.6-start;
+  const ramp=x=>x*x*x*(1-.5*x);
+  if(u<start)return start*ramp(u/start)/.7;
+  if(u>1-end)return 1-end*ramp((1-u)/end)/.7;
+  return (u-.5*start)/.7;
+}
 // Clip the first and last swing to the walking bout. Feet that have not
 // lifted yet stay at their old standing position. The last four landings
 // create the stance held while cropping grass, even if the clock jumps.
@@ -66,11 +80,16 @@ export function support(path,front,side,contact,lead){
   const shift=restingPhase(long)+(front?0:lead/tau)+(side>0?0:.5);
   const first=wrap((1+contact)*.5-shift);
   const k=max(0,min(steps-1,floor(progress+.5-first)));
-  const centre=k+first+(k===0?.263*(.424-first):k===steps-1?.263*(.576-first):0);
   // As an elephant quickens, let the swing take more of the stride,
   // keeping the landing stations fixed so a planted pad cannot slide.
   // Even at full pace each foot stays down for over half the cycle.
-  const reach=(1-contact)/2+landingDelay(front,path.rush||0);
+  const gait=path.gait??path.rush??0;
+  const reach=(1-contact)/2+extraSwing(front,gait);
+  // Closing into a standing pose brings successive steps closer in
+  // time. Leave room for the opposite pad to land before lifting.
+  const gather=gait?min(.263,max(0,.99-4*reach)):.263;
+  const settle=k===0?.424-first:k===steps-1?.576-first:0;
+  const centre=k+first+gather*settle+shiftSwing(front,gait);
   const start=max(.006,centre-reach);
   const end=min(steps-.006,centre+reach);
   const u=max(0,min(1,(progress-start)/(end-start)));
@@ -82,7 +101,8 @@ export function foothold(path,leg,contact,lead,roll=0){
   const {first,k,u}=support(path,leg.front,leg.side,contact,lead);
   // The heavy rig's pad sits directly below the shoulder or hip at rest.
   const footX=leg.padded?leg.restX:leg.restX+leg.shin.position.x+leg.foot.position.x;
-  const f=roll?ease(max(0,(u-roll)/(1-roll))):ease(u);
+  const swing=roll?max(0,(u-roll)/(1-roll)):u;
+  const f=roll?padTravel(swing,leg.front):ease(swing);
   const begin=k===0?k:k+first-.5,end=k+1===steps?k+1:k+first+.5;
   const distance=begin+(end-begin)*f;
   const rest=path.turn?1:(k===0?1-f:0)+(k+1===steps?f:0);
@@ -90,8 +110,9 @@ export function foothold(path,leg,contact,lead,roll=0){
   const p=locate?locate(from+distance*length):plantAt(path,distance);
   // An airborne foot follows the bend rather than cutting the chord.
   // The rear hoof arcs outside the front one as the long legs pass.
-  const splay=sin(PI*(roll?max(0,(u-roll)/(1-roll)):u))**2;
-  const lane=leg.restZ+leg.side*(leg.padded?.052*splay+.058*rest:long?(leg.front?-.035-.045*splay:.054+.169*splay):.027*splay);
+  const splay=sin(PI*swing)**2;
+  const outward=leg.front?.032:.115+.065*(path.gait??path.rush??0);
+  const lane=leg.restZ+leg.side*(leg.padded?outward*splay+.058*rest:long?(leg.front?-.035-.045*splay:.054+.169*splay):.027*splay);
   const x=(p.x-at.x)/size+p.c*(footX+stance)+p.s*lane;
   const z=(p.z-at.z)/size-p.s*(footX+stance)+p.c*lane;
   return {reach:x*at.c-z*at.s-footX,lateral:x*at.s+z*at.c-leg.restZ,

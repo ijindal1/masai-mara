@@ -25,7 +25,7 @@ const stories={
     [[.54,'Leah','They’re lowering their heads. Listen.'],[9.84,'Naserian','Look at the others. They haven’t stopped eating.']]],
   gazelle:['Mara Triangle','Four feet in the air','A flick of the tail. A pause. Watch the legs.',
     [[.42,'Naserian','Watch the gazelle with the long horns.'],[5.98,'Naserian','There! All four feet off the ground.'],[9.19,'Daniel','That leap is called stotting.']]],
-  family:['Keekorok plains','Keeping up','A calf hurries to keep pace in the late light.',
+  family:['Keekorok plains','Keeping up','A mother turns back for her calf in the late light.',
     [[.65,'Naserian','Look at the little one.']]],
   pod:['Mara North','Across the water','A hippo surfaces in a quiet bend. Listen for the reply.',
     [[.35,'Daniel','There, on the right. Just the tips of the ears.'],[7.81,'Daniel','That’s the one on the left answering.']]],
@@ -49,6 +49,20 @@ export function startReport(ctx,entry,previous){
   if(entry.personal){beginMemory(ctx);return}
   if(guided)ctx.meetJeep?.(234);
   ctx.advance(0,0,0,false,entry.start);
+  if(entry.id==='family'){
+    // A worn strip along the herd's route. The grass stays short in
+    // world space even as the camera follows the calf or seeks back.
+    const calf=ctx.creatures.find(a=>a.id===entry.actors[1]);
+    if(calf){
+      const {x,z,angle}=calf,c=Math.cos(angle),s=Math.sin(angle);
+      ctx.log.grazingLane=(X,Z)=>{
+        const dx=X-x,dz=Z-z;
+        const along=(dx*c-dz*s-6.8)/13,across=(dx*s+dz*c-1.1)/4.84;
+        const u=clamp((1-along*along-across*across)/.75,0,1);
+        return .88*u*u*(3-2*u);
+      };
+    }
+  }
 }
 // The replay contains only a road position, population seed and starting
 // time. Wildlife, viewfinder, driver brakes and sound run in the game.
@@ -158,22 +172,24 @@ export function reportFrame(ctx,aspect,camera=false){
     return {yaw:wrap(left.yaw+spread*centre),pitch:left.pitch+centre*(right.pitch-left.pitch)-.343/range,
       zoom:clamp(power,1,9.45),lift:1};
   }
-  if(entry.id==='family'&&!camera){
-    // Give the adults room to accelerate, then follow the calf in
-    // under their shoulders. Come back up as the family settles.
-    const push=ramp(3.46,9.19),release=ramp(11.15,15.98);
-    const close=push*(1-release);
-    const weight=.46+.39*close;
-    const lead=.61*close+.74*ramp(3.21,5.53)*(1-push);
-    const target={...a,x:a.x+(b.x-a.x)*weight+lead*Math.cos(b.angle),
-      z:a.z+(b.z-a.z)*weight-lead*Math.sin(b.angle),size:1};
-    const distance=dist(ctx.driver,target),p=aimAt(ctx,target);
-    // Split the difference between linear framing and a constant
-    // zoom ratio so that the last metre eases in gently.
-    const gate=16.7-12.45*close-3.15*release-3.32*close*(1-close);
-    const portrait=min(1,Math.pow(aspect/1.52,.62));
-    return {yaw:p.yaw,pitch:p.pitch-(1.14+.99*close)/distance,
-      zoom:clamp(distance*1.46/gate*portrait,1,14.3),lift:1};
+  if(entry.id==='family'){
+    // A stationary wildlife camera. The herd moves past the lens.
+    // The visitor can still pan, use binoculars, and return to the jeep.
+    const x=entry.x-12.4,z=entry.z-29.3;
+    const eye={x,z,y:ctx.height(x,z)+1.28};
+    const near=ramp(6.55,10.34)*(1-ramp(11.97,15.98));
+    const spread=ramp(.98,4.3)*(1-ramp(5.9,9.35));
+    const adult=.27+.24*spread;
+    const tx=b.x+(a.x-b.x)*adult+.52-.08*spread;
+    const tz=b.z+(a.z-b.z)*adult;
+    const d=hypot(tx-x,tz-z);
+    const target=ctx.height(tx,tz)+1.56-.09*near;
+    const base=(56+max(0,1.55-aspect)*25)*Math.PI/360;
+    const height=4.85+2.88*spread-1.12*near;
+    const width=7.05+7.04*spread-1.88*near;
+    const zoom=2*d*Math.tan(base)/max(height,width/aspect);
+    return {eye,yaw:wrap(ctx.driver.angle+Math.atan2(tx-x,z-tz)),pitch:Math.atan2(target-eye.y,d),
+      zoom:clamp(zoom,.57,8),lift:1};
   }
   const weight=fight?.701-.185*ramp(2.23,6.32):.53;
   const target={...a,x:a.x+weight*(b.x-a.x),z:a.z+weight*(b.z-a.z),size:1};

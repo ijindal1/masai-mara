@@ -88,16 +88,21 @@ function family(t){
   return {plant:read('plant'),pad:read('pad'),kick:read('kick'),wind:mesh.material.uniforms.windRun.value.slice()};
 }
 const peak=family(8);
-function loftedSince({pad,plant},t){
-  let count=0;
-  for(let i=0;i<plant.length/4;i++)if(pad[3*i+2]&&plant[4*i+3]>=t)count++;
-  return count;
+// Light soil still lifts at a walk. Only the hurrying calf should leave
+// a dense sequence of full-strength puffs, each at a different landing.
+function burstSince({pad,plant},t){
+  const times=new Set();
+  for(let i=0;i<plant.length/4;i++){
+    if(!pad[3*i+2]||pad[3*i+1]<=.5||plant[4*i+3]<t)continue;
+    assert(pad[3*i]>0&&pad[3*i]<.65,'An adult kicked up a running plume');
+    times.add(plant[4*i+3]);
+  }
+  return times.size;
 }
-assert(loftedSince(peak,5)>50,'The surge left no airborne trail');
-assert(peak.pad.some((v,i)=>i%3===0&&v>0&&v<.65),'The calf left no pad prints');
+assert(burstSince(peak,5)>=9,'The calf left no airborne trail');
 assert(peak.plant.every((v,i)=>i%4!==3||v<=8),'Dust appeared before a landing');
-assert.equal(loftedSince(family(16),12),0,'Walk still lifting fine clouds after the surge');
-assert.equal(loftedSince(family(2),0),0);
+assert.equal(burstSince(family(16),12),0,'Running plumes lingered after the reunion');
+assert.equal(burstSince(family(2),0),0);
 family(6.33);
 assert.deepEqual(family(8),peak);
 dust.update(8,{...ctx.conditions,dust:0});

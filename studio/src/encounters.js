@@ -1,6 +1,7 @@
 // Rendering only. Wildlife exists in the world model before any rig is made.
 import * as T from 'three';
 import {surfacing} from './surfacing.js';
+import {greetCalf} from './family-gesture.js';
 import {interlock} from './interlock.js';
 import {feedingParty} from './egrets.js';
 import {thermals} from './thermals.js';
@@ -49,7 +50,7 @@ function shade(parent){
 
 export function encounters(root,ctx,obtain,targets){
   const dust=hoofDust(root),shadow=shade(root),river=riverLife(root,ctx);
-  const contacts=new Map(),bulls=new Map();
+  const contacts=new Map(),bulls=new Map(),pairs=new Map();
   const party=feedingParty(root,ctx);
   const lift=thermals(root,ctx),walker=wading(ctx),marks=stepMarks(root,ctx,dust),leaps=leapEvents(root,ctx,dust);
   let bearings=new Map();
@@ -61,7 +62,7 @@ export function encounters(root,ctx,obtain,targets){
     const call=ctx.heard=closestWarning(ctx,driver);
     ctx.cue=call&&call.age<.89?(call.zebra?'Zebra whinny':'Alarm snort'):'';
     ctx.hooves=0;ctx.impacts=[];
-    const next=new Map();bulls.clear();
+    const next=new Map();bulls.clear();pairs.clear();
     marks.begin();river.begin();leaps.begin();ctx.pod=null;ctx.rings?.begin();walker.begin(animalTime);
     for(const a of ctx.creatures){
       // A first-person replay uses this animal's position for the eye.
@@ -170,6 +171,12 @@ export function encounters(root,ctx,obtain,targets){
         const other=bulls.get(a.group);
         if(other)interlock(rig,other,a.press);
         else bulls.set(a.group,rig);
+      }
+      if(a.reunion&&a.reunion.age>12&&a.reunion.age<16.5){
+        const companion=pairs.get(a.group);
+        if(!companion)pairs.set(a.group,rig);
+        else if(a.reunion.small)greetCalf(companion,rig,a.reunion);
+        else greetCalf(rig,companion,a.reunion);
       }
       if(elephant&&range<113)walker.feet(rig,a,river);
       if(kind==='Leopard'){
