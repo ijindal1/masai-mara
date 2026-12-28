@@ -1,3 +1,4 @@
+import {youngEncounter} from './young-encounters.js';
 import {familyPass,familyPace} from './family-pace.js';
 import {followTrail} from './herd-trail.js';
 import {besideAdults,besideFlank} from './calves.js';
@@ -526,7 +527,7 @@ function sample(h,m,l,age,time,space){
   if(p.stand)graze=hunter?.24*p.lock:.05+.49*p.lock;
   // A pod calls in sequence. The first voice is an adult. The others
   // answer after a variable delay, wherever the listener happens to be.
-  let waterborne=false,call=-1,submerge=0;
+  let waterborne=false,call=-1,submerge=0,blow;
   if(kind==='Hippo'){
     const period=61+(h.k%47);
     const phase=time+.01*(h.k%19328)-m.i*2.58-.12*m.phase;
@@ -535,11 +536,19 @@ function sample(h,m,l,age,time,space){
     if(u<2.34&&m.i<4)call=u;
     if(waterborne){
       const pulse=cos(time*(.131+.004*m.phase)+.004*h.k+m.phase);
-      submerge=smooth(.7,.92,pulse)*(u<2.34?0:smooth(2.34,5.4,u))*(1-smooth(period-3,period,u));
+      submerge=smooth(.7,.92,pulse)*smooth(2.34,5.4,u)*(1-smooth(period-3,period,u));
+      // The calling adults come up to breathe in sequence. Pressure
+      // from the rising muzzle reaches the surface just ahead of it.
+      if(m.i<4){
+        const age=u>period*.5?u-period:u;
+        const duck=smooth(-16,-12.5,age)*(1-smooth(-1.25,-.16,age));
+        submerge=max(submerge,duck);
+        if(age>=-3.9&&age<3)blow=age;
+      }
       graze=0;
     }
   }
-  return {id:m.id,kind,browse,phase:m.phase,waterborne,call,submerge,young:m.young,group:h.id,size:m.size,variant:m.variant,x:p.x,z:p.z,angle,vx:(p.spar||p.facing||patrol)?(b.x-a.x)/.18:speed*ahead,vz:(p.spar||p.facing||patrol)?(b.z-a.z)/.18:speed*side,
+  return {id:m.id,kind,browse,phase:m.phase,waterborne,call,submerge,...(blow!=null?{blow}:{}),young:m.young,group:h.id,size:m.size,variant:m.variant,x:p.x,z:p.z,angle,vx:(p.spar||p.facing||patrol)?(b.x-a.x)/.18:speed*ahead,vz:(p.spar||p.facing||patrol)?(b.z-a.z)/.18:speed*side,
     ...(kind==='Elephant'?{rush:track?.rush||0,reunion,trailAt}:{}),
     ...(kind==='Elephant'&&m.i===0&&p.motion?.trail?{escortPath:p.motion,elapsed:age,restAngle:m.angle}:{}),
     speed,stride:walking,track,pivot:p.pivot,backstep:p.backstep,step:track?tau*(restingPhase(track.long)+track.progress):((p.phase-(p.runMeters||0))*traits[kind][4]+(p.runMeters||0)*(kind==='Lion'?boundRate:1.84))/m.size+m.phase,
@@ -650,6 +659,7 @@ export function ecology(ctx,seed){
     ctx.whoop=hyenas(x,z,time,day,active,ctx.sunClock);
     if(warnings.length)reactions(warnings,active);
     watchForCats(active);
+    if(ctx.log?.entry?.id==='cubs'||ctx.log?.entry?.id==='stripes')youngEncounter(ctx.log,active,time);
     ctx.warnings=warnings;
     ctx.passage=column(x,z,time,day,active,ctx.sunClock);
     return active;

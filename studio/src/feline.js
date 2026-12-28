@@ -131,14 +131,32 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
     plantZ+=clamp(((cos(d)-1)*z-sin(d)*px)*hold,-.198,.198);
   }
   const idle=(1-stride)*(side*(fore?.042:.053)+.011*sin(seed*3.41));
+  const invitation=state.invitation;
+  if(invitation&&state.young&&state.track){
+    // Finish the approach on a stable stance before raising a paw.
+    const track=state.track;
+    const {first,k,u}=placements(track,fore,side,support,-.234*tau);
+    const from=k===0?0:k+first-.5,to=k+1===track.steps?track.steps:k+first+.5;
+    reach=(lerp(from,to,ease(u))-track.progress)*track.arc.len/(track.steps*track.size);
+    raise=sin(PI*u)**2;
+  }
   const jump=state.jump||0;
-  const extension=(fore?.086:-.045)*braced+jump*(fore?.366:-.313);
-  const lift=arc*arc*stride+.65*raise;
+  // A descending leopard reaches with one forepaw first. Open the
+  // folded wrists in the last third as the hind legs swing under.
+  const dive=state.descent||0,open=dive?ease(clamp((dive-.42)/.46)):0;
+  const launch=jump*(fore?.366:-.313);
+  const extension=(fore?.086:-.045)*braced+launch+(dive?
+    jump*(fore?.061-.103*side+.113*open:.246*open-.068*side):0);
+  const tuck=dive?jump*(fore?.051+.035*side+.038*(1-open):.049-.074*open):0;
+  const lift=invitation&&state.young?raise:arc*arc*stride+.65*raise;
+  const bat=invitation&&state.young&&fore&&side>0;
+  const tap=bat?invitation.tap:0,ask=bat?invitation.ask:0;
   const lounge=spine.blades?1:0;
-  const targetX=lerp(px+reach+idle+extension+(fore?.294:-.175)*leap,fore?.827+.047*side+.041*lounge:spine.blades?-.424+.028*side:-.402+.054*side,rest);
-  const targetY=footY+(lift*((fore?.112:.125)+run*(fore?.184:.141)-stalk*.048)
+  const targetX=lerp(px+reach+(invitation?0:idle*(dive?1-jump:1))+.623*tap+.621*ask+extension+(fore?.294:-.175)*leap,fore?.827+.047*side+.041*lounge:spine.blades?-.424+.028*side:-.402+.054*side,rest);
+  const targetY=footY+tuck+.157*tap+.296*ask+(lift*((fore?.112:.125)+run*(fore?.184:.141)-stalk*.048)
     +leap*(fore?.38:.184)+jump*(fore?.085:.213))*(1-rest);
-  const angle=lerp(baseC+reach*(fore?.71:.94)
+  const flex=dive?jump*(fore?-.61+.71*open:.41-.43*open):0;
+  const angle=lerp(baseC+flex+.976*tap+1.124*ask+reach*(fore?.71:.94)
     -lift*(fore?1.52+.52*run:.26)+stalk*(fore?-.39:.58)
     +braced*(fore?.065:.47),fore?1.443:1.366,rest);
   const endX=targetX-pastern*sin(angle),endY=targetY+pastern*cos(angle);

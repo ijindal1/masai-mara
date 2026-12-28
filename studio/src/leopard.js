@@ -78,8 +78,8 @@ function patrol(tree,seed,ctx){
         stride=unit(11*age*(1-age));
         gait=ledge*u*walkRate/size;
         stalk=.81*smooth((d+1.46)/1.05);
-        if(d< -5.4)look+=.41*alert;
-        else look=mix(.43,.04,smooth((d+5.4)/1.4));
+        // Shift the line of sight to the limb before standing.
+        look=mix(look+.41*alert,.04,smooth((d+5.96)/1.96));
         activity=rest>.12?'roost':'balance';
       }else if(left<0){
         p=leap(exit,A,fork,h1,d,down);
@@ -114,7 +114,7 @@ function patrol(tree,seed,ctx){
     const q=pos(p.x,p.z);
     const gather=perch||p.feet!=null?(perch?1:activity==='spring'?1-smooth(d/.17):smooth((home-up+.23)/.22)):0;
     return {...q,angle:p.angle+tree.a,stride,rest,stalk,step:phase+gait,perch,gather,
-      feet:p.feet,tilt:p.tilt??0,jump:p.jump||0,activity,alert,land,tension,look,
+      feet:p.feet,tilt:p.tilt??0,jump:p.jump||0,descent:activity==='spring'?p.u:0,activity,alert,land,tension,look,
       cycle:i,trip:excursion,launch:begin+launch,returnTime:begin+launch+down+trail};
   };
   return (t,day,clock)=>{

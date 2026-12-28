@@ -23,7 +23,20 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   const hold=field.hunt?.alarm!=null?smooth((alarm+1.63)/1.36)*near(alarm,.16,1.41):0;
   const release=field.hunt?.finish!=null&&field.huntMode!=='zebra'?smooth((t-field.hunt.finish)/2.35):0;
   const lip=entry!=null?smooth((entry+1.12)/.86)*near(entry,0,.84):0;
-  const quiet=(1-.82*hold)*(1-.52*lip)*(1-.36*release);
+  // Leave room in the canopy for the near sounds. Let it carry on
+  // through the cut, then return as the animals settle.
+  const log=field.log,sec=log?.sec;
+  const hush=(from,to)=>smooth((sec-from)/1.15)*near(sec,to,to+1.85);
+  let focus=0;
+  switch(log?.entry?.id){
+    case 'spotted':focus=.76*hush(1.26,7.55);break;
+    case 'pod':focus=.63*hush(.65,10.22);break;
+    case 'cubs':focus=.58*hush(3.74,11.41);break;
+    case 'browse':focus=.58*hush(5.28,11.74);break;
+    case 'stripes':focus=.43*hush(2.67,10.2);break;
+    case 'gazelle':focus=.66*hush(3.2,5.33)+.51*hush(8.48,10.83);break;
+  }
+  const quiet=(1-.82*hold)*(1-.52*lip)*(1-.36*release)*(1-focus);
   let herd=0,group=0,water=0,stream=0,mass=0,side=0;
   let surge=0,hooves=0,hoofSide=0;
   let elephant,elephantD=68,calf,cat,catD=36,hit,hitD=102;

@@ -8,7 +8,7 @@
     "build:web": "vite build && node tools/website.mjs",
     "build:offline": "node tools/standalone.mjs",
     "preview": "vite preview --base /masai-mara/",
-    "test": "node Fieldwork/tests/river-view.mjs && node Fieldwork/tests/river-photo.mjs && node Fieldwork/tests/river-entry.mjs && node Fieldwork/tests/hunt.mjs && node Fieldwork/tests/field-audio.mjs && node Fieldwork/tests/wind-field.mjs && node Fieldwork/tests/elephant-steps.mjs && node Fieldwork/tests/elephant-gait.mjs && node Fieldwork/tests/startle.mjs",
+    "test": "node Fieldwork/tests/river-view.mjs && node Fieldwork/tests/river-photo.mjs && node Fieldwork/tests/river-entry.mjs && node Fieldwork/tests/hunt.mjs && node Fieldwork/tests/field-audio.mjs && node Fieldwork/tests/wind-field.mjs && node Fieldwork/tests/elephant-steps.mjs && node Fieldwork/tests/elephant-gait.mjs && node Fieldwork/tests/young-encounters.mjs && node Fieldwork/tests/treeline.mjs && node Fieldwork/tests/grass-and-river.mjs && node Fieldwork/tests/startle.mjs",
     "test:hunt": "node tools/local-check.mjs tools/check-hunt.mjs",
     "test:photo": "node tools/local-check.mjs tools/check-river-photo.mjs",
     "test:desktop": "node tools/local-check.mjs Fieldwork/tests/reaction.mjs desktop",

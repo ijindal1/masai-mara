@@ -284,3 +284,38 @@ export function hoofRoll(ctx){
   }
   return sound;
 }
+
+// Two soft paw contacts, a sleepy answer and the little rising sound
+// of the cub. Separate sources keep the exchange in the animals' places.
+export function cubMew(ctx){
+  const chest=formant(640+noise()*48,223),mouth=formant(1480+noise()*90,293);
+  let angle=0,air=0;
+  return sample(ctx,.53,(t,u)=>{
+    air+=.43*(noise()-air);
+    const swell=Math.sin(PI*u)**.76;
+    angle+=tau*(305+87*swell-98*u+5*sin(53*t)+13*air)/rate;
+    const voice=(.48*sin(angle)+.23*sin(angle*2)+.12*sin(angle*3)+.29*air);
+    return min(1,t*19)*swell*(.063*voice+.23*chest(voice)+.14*mouth(voice)+.028*air);
+  });
+}
+export function leaves(ctx){
+  let air=0,low=0;
+  const phase=noise()*4;
+  return sample(ctx,.67,(t,u)=>{
+    const r=noise();
+    air+=.5*(r-air);low+=.19*(air-low);
+    const scrape=exp(-9*abs(t-.14))+.61*exp(-13*abs(t-.38));
+    const tip=.17+.83*max(0,cos(83*t+sin(46*t)+phase))**3;
+    return sin(PI*u)**.4*scrape*(.109*low+.061*(air-low)+.046*(r-air)*tip);
+  });
+}
+export function riverBlow(ctx){
+  const chest=formant(176,103),nose=formant(849,457);
+  let low=0,hiss=0;
+  return sample(ctx,.98,(t,u)=>{
+    const r=noise();hiss+=.42*(r-hiss);low+=.123*(hiss-low);
+    const burst=min(1,t*41)*exp(-5.4*u)*(.77+.23*sin(63*t+sin(91*t)));
+    const fall=sin(PI*u)*exp(-1.72*u);
+    return (.39*low+.18*chest(hiss)+.28*nose(r)+.073*(r-hiss))*burst+.136*fall*hiss;
+  });
+}

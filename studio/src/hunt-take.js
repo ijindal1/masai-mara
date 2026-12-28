@@ -107,9 +107,9 @@ export function composeHunt(ctx,camera,aspect,state,hunt,sample){
   if(t<hunt.alarm-2.45){
     // Grass-level approach, holding the eyes while the camera slides
     // from a three-quarter portrait to a view of the shoulder.
-    const u=t/(hunt.alarm-2.45);
-    frame(cat.x+.46,y+.54,cat.z,1.06-.62*u,.055+.032*u,8.1-u,
-      max(1.88-.15*u,(2.36+.64*u)/aspect));
+    const u=ease(0,hunt.alarm-2.45,t);
+    frame(cat.x+.39,y+.56-.128*u,cat.z,1.13-.71*u,.052,8.1-u,
+      max(1.73-.26*u,(2.36+.46*u)/aspect));
   }else if(t<hunt.alarm-1.2){
     // Reveal the herd along the lioness's line of sight.
     const u=ease(hunt.alarm-2.45,hunt.alarm-1.2,t);
@@ -117,9 +117,16 @@ export function composeHunt(ctx,camera,aspect,state,hunt,sample){
       max(3.74,3.28/aspect),.063);
   }else if(onFirstZebra(hunt,t)){
     const u=ease(hunt.alarm-.08,firstCut(hunt),t);
-    const head=ctx.height(first.x,first.z)+1.03;
-    frame(first.x-.24+.76*u,head,first.z,-.63+.37*u,.081+.06*u,10.5+u*3,
-      max(3.69+u*2.14,(2.8+u*1.9)/aspect));
+    const alert=ease(hunt.alarm-.02,hunt.alarm+.33,t);
+    const head=ctx.height(first.x,first.z)+.814+.206*alert;
+    frame(first.x-.24+.76*u,head,first.z,-.58+.32*u,.064+.06*u,9.2+u*4,
+      max(2.72+.49*alert+2.62*u,(2.34+2.36*u)/aspect));
+  }else if(t<hunt.launch+1.91){
+    // Match the direction of the fleeing zebra. Stay low through the
+    // first bound, then cut on the shoulder as the chase opens out.
+    const u=ease(firstCut(hunt),hunt.launch+1.91,t);
+    frame(cat.x+.42+.34*u,y+.49+.14*u,cat.z,.37-.58*u,.04+u*.037,7.6+2.2*u,
+      max(2.08+u*1.26,(3.27+1.33*u)/aspect));
   }else if(t<hunt.finish+2.04){
     // Follow behind the lioness as the herd splits, then swing into a
     // broadside run. On a phone, look down the line of pursuit longer.

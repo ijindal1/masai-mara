@@ -1,4 +1,6 @@
 import {locationAudio} from './location-audio.js';
+import {wildlifeCues} from './wildlife-cues.js';
+import {riverBlow} from './field-audio.js';
 import {fieldMix,filmStep,familyCall} from './field-listener.js';
 import {closestWarning} from './warnings.js';
 import {bytes} from './inline-bytes.js';
@@ -1004,6 +1006,11 @@ export function makeSound() {
       locate(fieldSound(hit.sound==='bark'?woodSpring:grassLanding),wild,field,
         hit.x,hit.z,gain,now+d/343,hit.sound==='brush'?1.29:random(.91,1.08));
     }
+    wildlifeCues(view,dt,(animal,make,volume,rate)=>{
+      if(!animal)return;
+      const d=Math.hypot(ear.x-animal.x,ear.z-animal.z);
+      locate(fieldSound(make),wild,field,animal.x,animal.z,volume*Math.min(1.12,26/(13+d)),now+d/343,rate);
+    });
     const {family}=mix;
     let impacts=flight?null:view.impacts;
     // Only the river film bypasses ground contacts. The family uses the
@@ -1086,10 +1093,15 @@ export function makeSound() {
         gruntAt=now+(n>23?random(.29,1.43):n>0?random(3.44,9.45):.92);
       }
     }
-    const voice=creatures.find(a=>a.kind==='Hippo'&&a.call>=0&&a.call<.36&&distance(a)<115);
+    const voice=creatures.find(a=>a.kind==='Hippo'&&a.call>=0&&a.call<dt&&distance(a)<115);
     if(voice&&voice.id!==podVoice){
-      const d=distance(voice);
-      locate(fieldSound(hippoVoice),wild,field,voice.x,voice.z,27/(19+d),now+d/343,voice.young?1.14:random(.955,1.04));
+      const d=Math.hypot(voice.x-ear.x,voice.z-ear.z),at=now+d/343;
+      if(voice.blow!=null){
+        const x=voice.x+1.83*voice.size*Math.cos(voice.angle),z=voice.z-1.83*voice.size*Math.sin(voice.angle);
+        locate(fieldSound(riverBlow),wild,field,x,z,32/(18+d),at,random(.9,1.03));
+        locate(fieldSound(waterHit),wild,field,x,z,15/(16+d),at+.24,random(.99,1.28));
+      }
+      locate(fieldSound(hippoVoice),wild,field,voice.x,voice.z,24/(19+d),at+.026,voice.young?1.14:random(.955,1.04));
     }
     podVoice=voice?.id;
     const source=camera?closestWarning(view,driver):cue&&heard;

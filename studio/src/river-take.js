@@ -100,13 +100,22 @@ export function compose(ctx,camera,aspect,state){
     // Inside the column, rise above nearby backs. The camera descends
     // again over open water as this particular animal begins to swim.
     const herd=!subjects.includes(animal.id);
-    const leadRoom=herd?.35:(.31+1.6*approach+3.8*runIn+1.1*(1-ease((time+1.48)/1.94)))*clamp(aspect/1.69,.56,1);
+    // Close the space around the leader's look back. The water stays
+    // visible beyond the nose before the last stride and take-off.
+    const leader=animal.id===subjects[0];
+    const check=leader?ease((time+5.8)/1.85)*(1-ease((time+3.79)/2.58)):0;
+    const followers=leader?ease((time-.32)/1.7)*(1-ease((time-4.15)/5.95)):0;
+    // Come down alongside the first runner at the bank, then round
+    // its shoulder to see the line that followed it into the water.
+    const climb=leader?ease((time-10.7)/4.65):0;
+    const reveal=leader?ease((time-15.1)/7.37):0;
+    const leadRoom=herd?.35:(.31+1.6*approach+3.8*runIn-2.04*check-1.48*followers+1.1*(1-ease((time+1.48)/1.94)))*clamp(aspect/1.69,.56,1);
     return {
-      x:x+ford.nx*leadRoom,y:shoulder,z:z+ford.nz*leadRoom,
-      width:herd?5.55:(4.22+.42*portrait+3.7*approach+7.54*runIn+exit*3.7),
-      orbit:herd?.32+.28*turn:-.11+approach*(.33-.95*portrait)+turn*1.12-nearBank*1.45,
-      altitude:herd?.47-.22*ease((-inland-3)/6):.066+approach*(.079+.24*portrait)+.067*exit+nearBank*.2,
-      distance:herd?10.2:12.6+approach*16+exit*6.5
+      x:x+ford.nx*leadRoom,y:shoulder+.58*followers+.24*climb+.23*reveal,z:z+ford.nz*leadRoom,
+      width:herd?5.55:(4.22+.42*portrait+3.7*approach+7.54*runIn+exit*3.7-7.2*check+3.05*followers-3.05*climb+2.14*reveal),
+      orbit:herd?.32+.28*turn:-.11+approach*(.33-.95*portrait)+turn*1.12+(leader?-.56*climb+.92*reveal:-nearBank*1.45),
+      altitude:herd?.47-.22*ease((-inland-3)/6):.066+approach*(.079+.24*portrait)+.067*exit-.065*check+.086*followers+(leader?-.087*climb+.059*reveal:nearBank*.2),
+      distance:herd?10.2:12.6+approach*16+exit*6.5-5.35*climb+3*reveal
     };
   }
   const aim=shot(a);

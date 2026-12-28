@@ -8,7 +8,11 @@ Use a browser with WebGL 2 and hardware acceleration. Drag or swipe to look arou
 
 With sound on, you can hear individual footfalls, alarm calls and the splash of the first wildebeest. Wind moves through the grass and carries dust from the herd. Naserian occasionally speaks during drives and wildlife replays. Her short recorded reactions use a fictional voice generated with OpenAI Sound. Dialogue remains captioned. The two films on the opening screen have no narration.
 
-For the elephant family, open **Menu → Wildlife replays → Elephants and calf**. Listen for the mother’s low rumble when the calf lingers in the grass. Drag the timeline to follow the footsteps again.
+Open **Menu → Wildlife replays** to watch an encounter. Drag the timeline to follow a gesture again. In **Elephants and calf**, listen for the mother’s low rumble when the calf lingers in the grass.
+
+- In **Lion and cub**, watch the mother’s ear after the first tap. In **Zebra and foal**, watch where the mare steps when she sees the vehicle.
+- In **Leopard in the branches**, follow the cat’s eyes before she drops. Try **A browsing giraffe** for a close view of the branch and **Giraffes at dusk** for a glance between companions.
+- In **A leaping gazelle**, look behind the gazelle as it comes to a stop. In **Hippos at the bend**, listen for the second animal to answer across the water.
 
 Progress and journal photographs stay in the current browser. A visit saved in the offline file and a visit on the website use separate browser storage.
 

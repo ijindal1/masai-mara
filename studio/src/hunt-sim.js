@@ -27,7 +27,12 @@ function stalk(origin,t,alarm=Infinity){
   // Shorten the last step as the lead grazer looks up.
   const brake=clamp((t-alarm)/.82,0,1);
   const d=min(t,alarm)+.82*brake*(1-.5*brake);
-  return {x:origin.x-58+d+.082*sin(d*2*PI/5.2),z:origin.z};
+  // Hesitate mid-approach, then take the last two steps. Both the
+  // distance detector and the paws sample this same clock. Resume
+  // the original path before the zebra can see the moving shoulder.
+  const u=PI*min(1,d/4.1);
+  const creep=d+.316*sin(2*u)*sin(u)**2;
+  return {x:origin.x-58+creep+.082*sin(creep*2*PI/5.2),z:origin.z};
 }
 
 function detect(origin,herd){
@@ -175,9 +180,13 @@ function pose(origin,m,t,launch,finish){
     vx:mix(a.vx,b.vx,u),vz:mix(a.vz,b.vz,u),speed,run,step:mix(a.step,b.step,u),
     stride:smooth(.07,.63,speed),stalk:0,graze:0,look:0,group:lion?lionId:'hunt/herd'};
   if(lion){
-    // Settle onto the hocks before the first bound.
-    animal.gather=smooth(launch-.56,launch-.06,t)*(1-smooth(launch,launch+.27,t));
-    animal.stalk=(.78+.22*animal.gather)*(1-smooth(launch,launch+.59,t));
+    // Sink on the elbows while crossing a gap in the grass. Stop
+    // creeping on the alarm, load the hocks and drive off them.
+    const low=smooth(.36,2.18,t)*(1-smooth(launch-1.03,launch-.58,t));
+    const load=smooth(launch-.63,launch-.08,t);
+    animal.gather=load*(1-smooth(launch,launch+.31,t));
+    animal.stalk=(.34+.62*low+.66*load)*(1-smooth(launch+.19,launch+.68,t));
+    animal.crouch=.84*low+load*(1-smooth(launch+.24,launch+.62,t));
     animal.pant=smooth(finish+.5,finish+2.1,t);
     animal.activity=t<launch?'stalk':speed>.1?'pursuit':'watch';
   }else{
@@ -188,10 +197,15 @@ function pose(origin,m,t,launch,finish){
     if(turn>0&&turn<1)animal.track={turn:m.turn,weight:4*turn*(1-turn),progress:turn*steps,steps,
       plant:smooth(0,.11,turn)*(1-smooth(fleeAt-.02,fleeAt+.21,t)),
       at:{x:0,z:0,c:cos(turn*m.turn),s:sin(turn*m.turn)},size,long:false};
+    // The near ear catches a sound in the grass. The head comes up
+    // only on detection. The other grazers still respond to a neighbour.
+    const hears=sourceId===lionId?smooth(noticedAt-.69,noticedAt-.52,t)*
+        (1-smooth(noticedAt-.34,noticedAt+.13,t)):0;
+    animal.earTurn=hears;
     animal.listen=attention*(1-smooth(fleeAt,fleeAt+.37,t));
     animal.brace=smooth(fleeAt-.31,fleeAt-.035,t)*(1-smooth(fleeAt,fleeAt+.25,t));
     animal.graze=(.78+.08*sin(t*1.2+phase))*(1-attention);
-    animal.look=attention*(1-turn)*clamp(wrap(bearing(m,stalk(origin,t))-m.restAngle),-1,1);
+    animal.look=(attention+.21*hears)*(1-turn)*clamp(wrap(bearing(m,stalk(origin,t))-m.restAngle),-1,1);
     animal.alarm=sourceId===lionId&&t>=noticedAt&&t<noticedAt+.89;
     animal.activity=t<fleeAt?t<noticedAt?'feed':'alert':'flee';
     Object.assign(animal,{sourceId,noticedAt,fleeAt,routeGrade,routeCost,threat:t>=noticedAt});
@@ -226,7 +240,11 @@ export function createHunt(ctx){
     if(switchTime!=null){
       const prior=animals.find(a=>a.id===originalId),next=animals.find(a=>a.id===finalId);
       const gaze=a=>clamp(wrap(bearing(cat,a)-cat.angle),-.51,.51);
-      cat.look=mix(gaze(prior),gaze(next),smooth(switchTime-.38,switchTime+.04,t));
+      // Follow the quarry past the point of giving up. The gaze
+      // breaks only once she has her feet under her again.
+      const away=smooth(finish+3.1,finish+4.75,t)*(1-smooth(finish+5.42,finish+6.88,t));
+      cat.look=mix(gaze(prior),gaze(next),smooth(switchTime-.38,switchTime+.04,t))-.47*away;
+      cat.graze=.43*away;
     }
     const warnings=t>=alarm?[warningAt(call,t-alarm,day)]:[];
     return {animals,targetId,alertCount:herd.filter(m=>m.noticedAt<=t).length,distance:distance(animals[0],target),warnings};

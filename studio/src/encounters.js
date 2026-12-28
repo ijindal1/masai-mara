@@ -1,10 +1,12 @@
 // Rendering only. Wildlife exists in the world model before any rig is made.
 import * as T from 'three';
+import {riverBreath} from './river-breath.js';
 import {surfacing} from './surfacing.js';
 import {greetCalf} from './family-gesture.js';
 import {interlock} from './interlock.js';
 import {feedingParty} from './egrets.js';
 import {thermals} from './thermals.js';
+import {treelineAttention} from './treeline-attention.js';
 import {leafContact} from './browse.js';
 import {closestWarning} from './warnings.js';
 import {watching} from './gate-family.js';
@@ -51,7 +53,7 @@ function shade(parent){
 export function encounters(root,ctx,obtain,targets){
   const dust=hoofDust(root),shadow=shade(root),river=riverLife(root,ctx);
   const contacts=new Map(),bulls=new Map(),pairs=new Map();
-  const party=feedingParty(root,ctx);
+  const party=feedingParty(root,ctx),breaths=riverBreath(root);
   const lift=thermals(root,ctx),walker=wading(ctx),marks=stepMarks(root,ctx,dust),leaps=leapEvents(root,ctx,dust);
   let bearings=new Map();
   let lastTime=ctx.animalTime;
@@ -63,7 +65,7 @@ export function encounters(root,ctx,obtain,targets){
     ctx.cue=call&&call.age<.89?(call.zebra?'Zebra whinny':'Alarm snort'):'';
     ctx.hooves=0;ctx.impacts=[];
     const next=new Map();bulls.clear();pairs.clear();
-    marks.begin();river.begin();leaps.begin();ctx.pod=null;ctx.rings?.begin();walker.begin(animalTime);
+    marks.begin();river.begin();breaths.begin();leaps.begin();ctx.pod=null;ctx.rings?.begin();walker.begin(animalTime);
     for(const a of ctx.creatures){
       // A first-person replay uses this animal's position for the eye.
       // Omit its own rig from the shot without changing the simulation.
@@ -165,6 +167,20 @@ export function encounters(root,ctx,obtain,targets){
       if(hippo)a.inWater=wetBody;
       if(kind==='Lion')a.nearMotor=motor;
       const settling=rig.pose(animalTime,graze,a.stride,a.step,look,a.run,a.stalk,a,range<137?ctx.height:null);
+      if(giraffe||kind==='Leopard')treelineAttention(rig,a,ctx);
+      if(hippo&&submerged&&a.blow!=null&&range<80){
+        const age=a.blow,d=1.68*size;
+        for(let i=0;i<3;i++){
+          const wave=age+2.97-.57*i;
+          if(wave>0&&wave<1.65){
+            const offset=(i%2?-.21:.18)*size;
+            ctx.rings?.impulse(x+d*fx-fz*offset,z+d*fz+fx*offset,wave,(.24+.12*i)*smoothstep(wave,0,.19));
+          }
+        }
+        if(age>-.94&&age<.86)ctx.rings?.impulse(x+d*fx,z+d*fz,age+.94,.72*smoothstep(age,-.94,-.53));
+        if(age>0&&age<1.65)ctx.rings?.impulse(x+d*fx,z+d*fz,age,1.37*smoothstep(age,0,.09));
+        if(age>=-.07&&age<1.06)breaths.exhale(rig,a,w.y);
+      }
       rig.fur?.(range,!!ctx.flight);
       if(kind==='Lion')a.chinDown=settling;
       if(a.press>.844&&kind==='Wildebeest'){

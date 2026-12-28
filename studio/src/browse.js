@@ -36,7 +36,7 @@ export function browseCycle(tree,time,day){
   // pause separates bites. The season and home range set the rhythm.
   const period=(day.green?8.3:10.6)+(tree.key%701)*.003;
   const clock=time+tree.key%500;
-  const t=clock-floor(clock/period)*period;
+  const cycle=floor(clock/period),t=clock-cycle*period;
   const slack=day.heat*.44;
   const reach=windowed(t,.32+slack,2.74,5.63,7.54);
   const pick=windowed(t,2.22,3.12,4.66,5.19);
@@ -44,7 +44,7 @@ export function browseCycle(tree,time,day){
   const chew=windowed(t,5.14,5.62,period-.9,period-.17);
   const release=Math.max(0,t-4.68);
   const bend=release>0?cos(17*release)*Math.exp(-5.92*release):pull;
-  return {tree,reach,pick,pull,chew,bend,t};
+  return {tree,reach,pick,pull,chew,bend,t,period,cycle};
 }
 
 export function browsing(m,l,age,time){

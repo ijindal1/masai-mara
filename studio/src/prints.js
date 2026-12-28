@@ -291,8 +291,11 @@ export function stepMarks(root,ctx,dust){
           if(kind==='Elephant'&&!soft&&range<72&&a.speed>.65&&!(a.trailAt&&ctx.log?.entry.id==='family')){
             dust.landing(x,ctx.height(x,z),z,t,angle,side,a.size,a.speed,a.rush);
           }
+          if(land&&jumping&&!soft&&fore&&a.variant){
+            dust.emit(x,ctx.height(x,z),z,t,false,.41*a.size,angle);
+          }
           if(range<38||kind==='Elephant'&&range<72){
-            const level=(a.landings!=null?.223:kind==='Elephant'?1.48:kind==='Hippo'?1.24:kind==='Giraffe'?1.12:feline?.27:.81)*a.size*(.7+.46*a.run);
+            const level=(a.landings!=null?(jumping&&a.variant?.58:.223):kind==='Elephant'?1.48:kind==='Hippo'?1.24:kind==='Giraffe'?1.12:feline?.27:.81)*a.size*(.7+.46*a.run);
             ctx.impacts.push({pad:feline||heavy,cat:feline,fore,side,elephant:kind==='Elephant'?a:null,dx:x-driver.x,dz:z-driver.z,range,
               volume:level*min(1,8/max(1,range))*(1-T.MathUtils.smoothstep(range,19,38)),grass:road>3});
           }

@@ -76,7 +76,11 @@ function wave(r,seed,index){
   const troop=[];
   for(let j=0;j<lanes;j++){
     const v=(j-(lanes-1)*.5)*1.96+(rand()-.5)*.19;
-    const start=j===floor(lanes*.46)?0:1.02+3.87*rand()+.138*Math.abs(v);
+    const file=j-floor(lanes*.46);
+    const wait=file?1.02+3.87*rand()+.138*Math.abs(v):0;
+    // The two neighbouring files follow the first to go in, then the
+    // next two. Outer files keep their own timing and the RNG stream.
+    const start=file&&abs(file)<=2?1.04+.35*(abs(file)-1)+.246*wait+(file>0?.28:0):wait;
     const drift=4.19+rand()*.15;
     const tempo=.94+rand()*.176;
     let entry=start;
@@ -108,6 +112,25 @@ function span(t,a,b){
   if(t<a)return 0;
   if(t>b)return t-(a+b)*.5;
   return (t-a)**2/(2*(b-a));
+}
+// One animal walks out ahead of the line, checks the water, then
+// commits. Integrating the braking and release ramps leaves its final
+// approach, take-off point and first contact time exactly as before.
+const checkAt=-2.96;
+function scout(age,pause){
+  if(age>=-2.57)return age;
+  return hold(age+1.62,pause)-span(age,-4.91,-4.25)+span(age,-3.35,-2.57);
+}
+function checkingSteps(m,dt){
+  // Settle all four hooves before the head swings back. Keep the same
+  // stance when the first step forward starts on the other side.
+  const d=(dt-checkAt)*1.55*m.pace;
+  const plant=smooth(-1.95,-.98,d)*(1-smooth(.68,1.54,d));
+  if(!plant)return;
+  const length=1.31*m.size,steps=2;
+  const x=d<0?steps*length+d:d;
+  return {steps,progress:x/length,size:m.size,long:false,plant,
+    at:{x,z:0,c:1,s:0},arc:{len:length*steps,bend:0,forward:0,side:0}};
 }
 // The last stride ends at the lip. The column clock marks the first
 // contact of the forefeet with the water, never the apex of the jump.
@@ -163,16 +186,21 @@ function stridePhase(m,t){
 }
 function sample(wave,m,dt,age,time,x,z){
   const {r}=wave;
+  const leader=m.entry===0&&age< -1.68;
+  if(leader)dt=scout(age,wave.pause);
   const t=(dt-m.entry)*m.pace;
   if(t< -226||t>216)return;
   const p=path(r,m,t);
   const range=hypot(p.x-x,p.z-z);
   if(range>268)return;
-  const advance=(hold(age+.06,wave.pause)-dt)*m.pace;
+  const advance=((leader?scout:hold)(age+.06,wave.pause)-dt)*m.pace;
   const b=path(r,m,t+advance);
   const vx=(b.x-p.x)/.06,vz=(b.z-p.z)/.06,speed=hypot(vx,vz);
   const theta=atan2(-r.nz,r.nx);
-  const angle=speed>.12?atan2(-vz,vx):theta+.12*sin(m.phase+.4*age);
+  // Keep the body on the trail tangent while stationary. The head
+  // carries the glance back towards the other animals.
+  const facing=leader&&speed<.3?tangent(r,m,t):null;
+  const angle=facing?atan2(-facing.s,facing.c):speed>.12?atan2(-vz,vx):theta+.12*sin(m.phase+.4*age);
   const {size,phase,id,variant,coat}=m;
   const swim=smooth(0,.72,t)*(1-smooth(p.end-1.02,p.end+.25,t));
   const leap=clamp(1+t/flightTime,0,1);
@@ -199,8 +227,13 @@ function sample(wave,m,dt,age,time,x,z){
     const correction=-1.36-stridePhase(m,-flightTime);
     step+=atan2(sin(correction),cos(correction))*smooth(-3.2,-.94,t)*(1-smooth(.18,1.2,t));
   }
+  const check=leader?smooth(-4.64,-4.06,age)*(1-smooth(-3.78,-3.13,age)):0;
+  const graze=leader?.464*smooth(-5.76,-4.69,age)*(1-smooth(-4.55,-3.98,age)):0;
+  const brace=leader?.82*smooth(-3.84,-3.35,age)*(1-smooth(-3.28,-2.62,age)):0;
+  const look=.13*cos(.85*time+phase)-.91*check*(r.nz*r.dx-r.nx*r.dz);
+  const track=leader?checkingSteps(m,dt):undefined;
   return {id,group:wave.id,x:p.x,z:p.z,angle,speed,vx,vz,size,phase,variant,kind:'Wildebeest',young:size<.8,
-    run,stride:smooth(.04,.68,speed),step,look:.13*cos(.85*time+phase),graze:0,stalk:0,coat,range,passage:true,
+    run,stride:smooth(.04,.68,speed),step,look,graze,listen:check,brace,track,stalk:0,coat,range,passage:true,
     launch,splash,crossing:t>=-1.72&&t<p.end+3.8,swim,lift,leap,impact,head,shore,submerged:swim>.35,inRiver:swim>.04,
     activity:swim>.65?'swim':speed>.12?'travel':'watch'};
 }

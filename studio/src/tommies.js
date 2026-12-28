@@ -40,16 +40,45 @@ export function addGazelles(ctx,h,r){
   }
   h.gazelles=herd;
 }
+// The first bound is the display. The next one loses a little height.
+// Contact occupies both ends of a cycle. Load once across that join.
+export function stotClock(n,m){
+  const contact=m.contact,first=m.air+contact;
+  const cycle=.897*m.air+contact;
+  const end=first+cycle*(m.cycles-1);
+  const count=t=>t<0?0:min(m.cycles,t<first?1:2+Math.floor((t-first)/cycle));
+  return {end,landings:clamp(1+Math.floor((n+contact*.5-first)/cycle),0,m.cycles),
+    launches:count(n-contact*.5)};
+}
+
+// Rather than stretching a leap to fill the length of the pasture,
+// brake after the last landing. Resume the walk on the same trail.
+function afterDisplay(n,stop,duration){
+  const coast=1.21,rest=3.62;
+  if(n<=stop||duration<stop+rest+8)return n;
+  const t=n-stop;
+  if(t<coast)return stop+t-t*t/(2*coast);
+  const at=stop+coast*.5;
+  if(t<=coast+rest)return at;
+  const u=t-coast-rest,ramp=1.83;
+  const rate=(duration-at)/(duration-stop-coast-rest-ramp*.5);
+  return at+rate*(u<ramp?.5*u*u/ramp:u-.5*ramp);
+}
+
 // Each stot has a compression and a single ballistic phase. A gazelle
 // starts with its legs below its body and lands on all four hooves.
 export function bound(n,m){
-  const cycle=m.air+m.contact;
-  if(n<0||n>=cycle*m.cycles)return {lift:0,stiff:0,sink:0};
-  const u=n%cycle,t=u-m.contact*.5;
-  const air=clamp(t/m.air,0,1);
-  const spring=sin(PI*min(1,u/(m.contact*.5),(cycle-u)/(m.contact*.5)));
-  return {lift:4.905*air*(1-air)*m.air*m.air,stiff:smooth(0,m.contact*.5,n)*(1-smooth(m.cycles*cycle-m.contact*.5,m.cycles*cycle,n)),
-    sink:.064*spring,flight:air};
+  const first=m.air+m.contact,span=n<first?m.air:.897*m.air;
+  const {end}=stotClock(n,m);
+  if(n<0||n>=end)return {lift:0,stiff:0,sink:0};
+  const half=m.contact*.5,u=n<first?n:(n-first)%(span+m.contact);
+  const air=clamp((u-half)/span,0,1);
+  const plant=u<half?u:u>span+half?u-span-m.contact:0;
+  const spring=air>0&&air<1?0:Math.cos(PI*.5*plant/half)**2;
+  const stiff=smooth(0,half,n)*(1-smooth(end-half,end,n));
+  return {lift:4.905*air*(1-air)*span*span,stiff,
+    sink:.068*spring*min(1,n/half,(end-n)/half),flight:air,
+    sweep:air>0&&air<1?half*(2*smooth(0,1,air)-1): -plant};
 }
 function path(f,u){
   // Horizontal distance travelled when entering and leaving a movement
@@ -80,10 +109,13 @@ export function gazelles(h,age,time,active,x,z,ctx){
     const duration=min(l.period-start-4.4,max(6.7,len/rate+1.23));
     const ease=min(duration*.25,stot?m.contact*.5:1.41);
     const f={start,duration,ease,len};
-    const d=path(f,age),speed=(path(f,age+.035)-path(f,age-.035))/.07;
+    const n=age-start;
+    const {end,landings,launches}=stotClock(n,m);
+    const distance=u=>path(f,stot?start+afterDisplay(u,end+.26+.055*m.phase,duration):start+u);
+    const d=distance(n),speed=(distance(n+.024)-distance(n-.024))/.048;
     const u=from.x+m.x+d*fx,v=from.z+m.z+d*fz;
     if(hypot(u-x,v-z)>202)continue;
-    const n=age-start,b=stot?bound(n,m):{lift:0,sink:0,stiff:0};
+    const b=stot?bound(n,m):{lift:0,sink:0,stiff:0};
     const moving=smooth(.035,.54,speed);
     const attention=close?smooth(warned,warned+.32,age)*(1-smooth(start,start+1.31,age)):0;
     const scan=smooth(.59,.93,sin(.486*time+m.phase*5.6)+.19*sin(.89*time+m.phase));
@@ -101,16 +133,16 @@ export function gazelles(h,age,time,active,x,z,ctx){
     const run=smooth(1.58,3.74,speed);
     // Count the contacts, including both edges of a jump shorter than a
     // render frame. A long leg at a brisk pace needs a longer stride.
-    const cycle=m.air+m.contact;
-    const landings=stot?clamp(Math.floor((n+m.contact*.5)/cycle),0,m.cycles):0;
-    const launches=stot?clamp(Math.floor((n-m.contact*.5)/cycle)+1,0,m.cycles):0;
+    const listen=stot?smooth(-2.97,-2.46,n)*(1-smooth(-1.61,-.93,n)):0;
+    const still=stot?smooth(end+1.36,end+2.08,n)*(1-smooth(end+4.46,end+5.1,n)):0;
     const cruise=len/(duration-ease);
     const metres=1.014+.806*smooth(1.58,3.74,cruise);
     active.push({
       id:m.id,kind:tommy,variant:m.buck,group:'t'+h.id,phase:m.phase,young:m.young,size:m.size,
-      x:u,z:v,speed,vx:speed*fx,vz:speed*fz,angle,graze:(1-gaze)*(1-moving)*(1-stepping)*(1-shuffle)*(.958+.042*cos(.7*time+m.phase)),
-      stride:moving,shuffle,look:head*attention*(1-moving)+.34*scan*sin(.47*time+m.phase),run,stalk:0,
-      metres,landings,launches,step:m.phase+pivotSteps+d*tau/(metres*m.size),stot:!!b.stiff,stiff:b.stiff,spring:b.sink,lift:b.lift,
+      x:u,z:v,speed,vx:speed*fx,vz:speed*fz,angle,graze:(1-gaze)*(1-still)*(1-moving)*(1-stepping)*(1-shuffle)*(.958+.042*cos(.7*time+m.phase)),
+      stride:moving,shuffle,look:head*attention*(1-moving)+.34*scan*sin(.47*time+m.phase)-.71*still,run,stalk:0,
+      listen,still,flight:b.flight,brace:(b.sweep||0)*speed/m.size,
+      metres,landings:stot?landings:0,launches:stot?launches:0,step:m.phase+pivotSteps+d*tau/(metres*m.size),stot:!!b.stiff,stiff:b.stiff,spring:b.sink,lift:b.lift,
       threat:attention>.17||b.stiff>.02,alarm:false,rest:0,
       activity:b.stiff>.03?'stot':attention>.21?'alert':moving>.2?'travel':scan>.7?'watch':'feed'
     });
@@ -191,15 +223,13 @@ function breakAway(l,from,to,plan,m,age,time,active,x,z){
   // farther from the chase can signal with stiff-legged leaps instead.
   const leap=gap>18&&m.phase<3.57;
   const b=leap?bound(away,m):{lift:0,sink:0,stiff:0};
-  const cycle=m.air+m.contact;
-  const landings=leap?clamp(Math.floor((away+m.contact*.5)/cycle),0,m.cycles):0;
-  const launches=leap?clamp(Math.floor((away-m.contact*.5)/cycle)+1,0,m.cycles):0;
+  const {landings,launches}=leap?stotClock(away,m):{landings:0,launches:0};
   active.push({id:m.id,kind:tommy,variant:m.buck,group:'t'+l.lawnID,phase:m.phase,young:m.young,size:m.size,
     x:u,z:v,speed,vx:speed*cos(angleOfRun),vz:-speed*sin(angleOfRun),angle,
     graze:(1-max(attention,scan))*(1-strides)*(1-shuffle)*.974,
     stride:strides,shuffle,look:(head*attention+.22*scan*sin(.47*time+m.phase))*(1-strides),run,stalk:0,
     metres,step:m.phase+(steps+(d/metres+(later?len/1.948:0))/m.size)*tau,
-    stot:!!b.stiff,stiff:b.stiff,spring:b.sink,lift:b.lift,landings,launches,
+    stot:!!b.stiff,stiff:b.stiff,spring:b.sink,lift:b.lift,landings,launches,flight:b.flight,brace:(b.sweep||0)*speed/m.size,
     threat:attention>.14||run>.1,alarm:false,rest:0,
     activity:b.stiff>.03?'stot':run>.14?'flee':attention>.2?'alert':strides>.15?'travel':scan>.7?'watch':'feed'});
 }

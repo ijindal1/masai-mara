@@ -19,10 +19,13 @@ export function surfacing(a,t){
     sound*(.24+.98*bark)*ramp(0,.118,release)*Math.exp(-.83*release);
   const exhale=max(0,cos(inhale))**10;
   const flinch=max(0,sin(inhale+.132))**8;
+  const age=a.blow;
+  const push=age==null?0:ramp(-.76,-.09,age)*(1-ramp(.05,.88,age));
+  const settle=age==null?0:ramp(.13,.54,age)*(1-ramp(.54,1.13,age));
   return {
-    immersion:1.141+.024*sin(phase*.477)+swell*.734+.56*dive+low-.094*sound,
-    tilt:.74*low+.023*sin(.623*t+.17*phase),
-    gesture:callOpen,ear:Math.max(flinch,.91*sound),
-    breath:max(exhale,callOpen)
+    immersion:1.141+.024*sin(phase*.477)+swell*.734+.79*dive+low-.094*sound-.132*push+.053*settle,
+    tilt:.74*low+.069*push-.015*settle+.023*sin(.623*t+.17*phase),
+    gesture:callOpen,ear:Math.max(flinch,.91*sound,push),
+    breath:max(exhale,callOpen,push)
   };
 }

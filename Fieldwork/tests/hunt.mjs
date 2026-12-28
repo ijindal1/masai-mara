@@ -1,7 +1,9 @@
 // Run against the production location, including the real hill and rocks.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PerspectiveCamera} from 'three';
+import {MeshBasicMaterial,PerspectiveCamera,Vector3} from 'three';
+import {newMammal} from '../../studio/src/herds-animals.js';
+import {mammal} from '../../studio/src/wildlife.js';
 import {loadRelief} from '../../studio/src/reserve.js';
 import {planting} from '../../studio/src/standing-cover.js';
 import {composeHunt,huntLocation,onFirstZebra} from '../../studio/src/hunt-take.js';
@@ -27,6 +29,25 @@ assert.equal(byId(0,lionId).variant,false);
 assert.equal(byId(0,lionId).kind,'Lion');
 assert.equal(first.noticedAt,alarm);
 assert.equal(first.sourceId,lionId);
+// Measure the rendered stalk and the ear swivel before the first
+// warning. A moving ear must not count as an early herd alarm.
+const catRig=newMammal('Lion',cast[0].phase,new MeshBasicMaterial(),false);
+const preyRig=mammal('Zebra',first.phase,new MeshBasicMaterial());
+const ear=preyRig.mesh.skeleton.bones.filter(b=>b.name==='ear')[1];
+function response(rig,t,id){
+  const a=byId(t,id);
+  rig.pose(t,a.graze,a.stride,a.step,a.look,a.run,a.stalk,a);
+  return rig.head.getWorldPosition(new Vector3()).y;
+}
+const high=response(catRig,0,lionId),low=response(catRig,2.2,lionId);
+assert(high-low>.14&&low>.33,'Lioness should settle at the shoulder and keep her head clear');
+assert(response(catRig,finish+2.25,lionId)>low+.2);
+response(preyRig,alarm-.84,firstId);
+const restingEar=ear.quaternion.clone();
+const grazing=response(preyRig,alarm-.45,firstId);
+assert(ear.quaternion.angleTo(restingEar)>.65,'An ear should turn before the head lifts');
+assert.equal(sample(alarm-.45).warnings.length,0);
+assert(response(preyRig,alarm+.28,firstId)>grazing+.64);
 assert.equal(sample(alarm-.01).alertCount,0);
 assert.equal(sample(alarm+.39).alertCount,1);
 // The nearest animals bolt before the warning reaches the back.

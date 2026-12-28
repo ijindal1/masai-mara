@@ -967,7 +967,19 @@ export function mammal(species,seed,mat){
       ears[i].rotation.y=(i?1:-1)*(.12*sin(1.13*u+i)+.57*flick*cos(21*u))+.19*look;
       ears[i].rotation.z=.11*sin(1.27*u+2.8*i)+.23*flick+attention*(i?-.15:.15);
       ears[i].rotation.y+=attention*look*.52;
+      if(state.earTurn&&i===1){
+        ears[i].rotation.y+=1.26*state.earTurn;
+        ears[i].rotation.z-=.52*state.earTurn;
+      }
       if(!g&&!w)ears[i].rotation.y-=(i?1:-1)*(.448+.277*sin(1.15*u+i*5.29))*(1-attention);
+    }
+    if(state.shelter){
+      const {hear,check}=state.shelter;
+      ears[0].rotation.y+=.83*hear-.45*check;
+      ears[1].rotation.y+=.17*hear+.64*check;
+      ears[0].rotation.z+=.24*hear;
+      head.rotation.x+=.084*check;
+      tail.rotation.x+=.39*hear*sin(7*u);
     }
     // Keep these radians per metre in step with the population clock.
     const metres=tau/((g?2.72:w?4.5:4.63)*(1-run)+1.84*run);

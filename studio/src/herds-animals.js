@@ -225,7 +225,16 @@ export function newMammal(species,seed,mat,variant,cub=false){
       // A stalking cat sinks at the elbows and hocks. In pursuit the
       // long back gathers the hind feet underneath, then extends again.
       mat.userData.time=t;
-      const asleep=animateFace(f,a,state,run,stalk,rest);
+      let asleep=animateFace(f,a,state,run,stalk,rest);
+      if(state.invitation){
+        const {tap,ask,listen,sleep,greet}=state.invitation;
+        asleep=sleep;
+        f.blink.scale.y=Math.max(.071,(1-.91*sleep)*(1-.47*greet));
+        f.blink.position.y=.199-.00255*(1-f.blink.scale.y);
+        f.ears[0].rotation.y+=cub?.39*ask:.82*listen;
+        f.ears[1].rotation.y-=cub?.32*tap:.35*listen;
+        f.mandible.rotation.z=cub?-.015-.179*ask:-.009-.063*greet;
+      }
       settling=asleep;
       flexSpine(spine,step,stride,run,rest,stalk,cub);
       if(!spotted){
@@ -244,6 +253,13 @@ export function newMammal(species,seed,mat,variant,cub=false){
         const stretch=(.062*stride+.033*run+.039*stalk)*(1-rest);
         head.position.y=.101-stretch-.012*stride*sin(2*step);
         head.rotation.z+=.313*stretch-.027*stride;
+      }
+      if(state.crouch){
+        // Let the chest settle between the forelegs. Keep the eyes
+        // on the herd. The paw solver below compensates at the elbow.
+        body.position.y-=.092*state.crouch;
+        body.rotation.z-=.059*state.crouch;
+        head.rotation.z+=.083*state.crouch;
       }
       head.rotation.z-=.65*body.rotation.z;
       // A cat beds down with its paws extended and the hocks underneath.
@@ -298,6 +314,24 @@ export function newMammal(species,seed,mat,variant,cub=false){
         head.position.x-=.046*high;
         head.position.y+=.031*high;
         head.rotation.z-=.04*high;
+      }
+      if(state.invitation){
+        const {tap,ask,greet,wake}=state.invitation;
+        if(cub){
+          // Lower the head beside the first paw. On the second attempt
+          // reach higher, then tip one cheek into the mother's muzzle.
+          body.rotation.z+=.017*ask-.065*tap;
+          head.rotation.y=-.24*(1-wake)+.083*ask-.108*greet+.056*sin(1.8*a);
+          head.rotation.z=-.093-.072*(1-greet)-.158*tap-.123*ask-.039*greet+.042*sin(2.21*a);
+          head.rotation.x+=.126*tap-.187*greet;
+          head.position.x+=.036*tap+.061*ask-.014*greet;
+        }else{
+          head.rotation.y=.241-.224*greet+.035*sin(1.5*a);
+          head.rotation.z=.023+.108*wake+.043*sin(2.8*a)*greet;
+          head.rotation.x+=.137*greet;
+          head.position.x+=.066*greet;
+          head.position.y-=.023*wake;
+        }
       }
       if(!spotted&&asleep>0){
         // The chin settles over one foreleg. An alert, a nudge from a

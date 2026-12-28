@@ -85,7 +85,7 @@ function leg(m,body,front,side){
 }
 // Solve both links for a fixed toe point during support. On a stot all
 // four complete recovery together. Knees flex once as weight returns.
-function support(leg,body,step,stride,run,metres,stiff,sink,air,shuffle){
+function support(leg,body,step,stride,run,metres,stiff,sink,air,shuffle,brace){
   const {thigh,shin,foot,front,side,x,z,heel,ankle}=leg;
   const p=hoofPhase(step,PI/2,run,front,side)/tau;
   const u=p-floor(p),duty=.57-.315*run;
@@ -94,9 +94,9 @@ function support(leg,body,step,stride,run,metres,stiff,sink,air,shuffle){
   const reach=(duty*.5-u+ease(back))*metres*stride;
   const lift=swing*swing*(stride+.56*shuffle);
   const dx=reach+(1-stride)*side*(front?.021:.037)*(1-stiff);
-  const toe=heel+dx;
+  const toe=heel+dx+stiff*max(-.285,min(.285,brace));
   const base=x+reach*.19;
-  const knee=(front?-1.02:.762)*(swing*(stride+.48*shuffle)*(1+.24*run)+.51*sink/.064);
+  const knee=(front?-1.02:.762)*(swing*(stride+.48*shuffle)*(1+.24*run)+.82*sink/.064);
   const a=shin.position.x+foot.position.x*cos(knee)-foot.position.y*sin(knee);
   const b=shin.position.y+foot.position.x*sin(knee)+foot.position.y*cos(knee);
   const h=sqrt(max(.013,a*a+b*b-(toe-base)**2));
@@ -173,23 +173,26 @@ export function makeGazelle(seed,material,buck=false){
     const stiff=a.stiff||0,air=(a.lift||0)/(a.size||1),sink=(a.spring||0)/(a.size||1);
     const forward=stride*(1-stiff),meal=graze*(1-stride)*(1-stiff);
     const f=t+(a.phase??seed);
+    const listen=a.listen||0,still=a.still||0;
     const watch=min(1,max(-1,look));
+    const arc=sin(2*PI*(a.flight||0))*stiff;
+    const twitch=listen*max(0,sin(12.4*f))**4;
     const rise=.009*sin(2*step)+.021*run*cos(step);
     body.position.y=.562+air-sink+forward*rise-.024*meal;
-    body.rotation.z=-.03*meal+.013*cos(step*2)*forward-.054*sin(step)*run*forward;
+    body.rotation.z=.062*arc-.03*meal+.013*cos(step*2)*forward-.054*sin(step)*run*forward;
     body.scale.z=1+.012*cos(2.61*f);
-    for(const l of legs)support(l,body,step,forward,run,a.metres??(1.014+.806*run),stiff,sink,air,a.shuffle||0);
-    neck.rotation.set(0,.44*watch*(1-meal*.81),-.24*run*forward+.126*stiff-1.626*meal+
+    for(const l of legs)support(l,body,step,forward,run,a.metres??(1.014+.806*run),stiff,sink,air,a.shuffle||0,a.brace||0);
+    neck.rotation.set(0,.44*watch*(1-meal*.81),-.24*run*forward+.126*stiff+.111*still-.054*arc-1.626*meal+
       .016*sin(2.4*f)+.012*cos(4.51*f)+.039*forward*cos(2*step),'YZX');
-    head.rotation.set(.029*sin(1.4*f),.72*watch+.107*meal*cos(1.67*f),.785*meal+.064*run+
+    head.rotation.set(.029*sin(1.4*f),.72*watch+.107*meal*cos(1.67*f)-.19*listen,.785*meal+.064*run+
       .037*cos(2.24*f)-.038*stiff,'YZX');
     jaw.rotation.z=-.042*meal*(.5+.5*sin(9.01*f));
     jaw.position.z=.0036*meal*sin(f*8.1);
     const flick=max(0,sin(3.81*f)+.21*sin(4.98*f))**3;
-    tail.rotation.set(.16*sin(2.48*f)+.72*flick*cos(11.07*f),0,-.23-.54*stiff-.72*flick-.28*run);
+    tail.rotation.set(.16*sin(2.48*f)+.72*flick*cos(11.07*f),0,-.23-.77*listen-.49*twitch-.54*stiff-.72*flick-.28*run);
     for(let i=0;i<ears.length;i++){
       const pulse=max(0,cos(2.6*f+i*2.47))**34;
-      ears[i].rotation.y=(i*2-1)*(.21*watch+.34*pulse-.15*meal);
+      ears[i].rotation.y=(i*2-1)*(.21*watch+.34*pulse-.15*meal+.48*listen+.29*twitch+.27*still);
       ears[i].rotation.z=.055*sin(4.51*f+i*1.7)+.25*pulse+.44*run;
     }
   }
