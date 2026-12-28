@@ -23,7 +23,7 @@ function sheets(root,burst,light){
     const w=fog?.104+.086*rnd():foam?.028+.038*rnd():.0023+.0118*thick**2;
     const h=r.y*(.4+.67*rnd())*(foam?.71:1);
     const vx=r.x+.9*scatter*dx,vy=h,vz=r.z+scatter*dz;
-    const offset=-.126+.251*r.delay+.033*rnd();
+    const offset=.251*r.delay+.033*rnd();
     const side=r.side*(.12+.084*rnd());
     const tint=rnd(),rand=rnd(),delay=rnd();
     const k=i*4;

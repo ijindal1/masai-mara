@@ -37,30 +37,51 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
     await advance(.2);
   };
   assert.equal(await $('rfLight').getAttribute('data-light'),'day');
+  const opening=Number(await $('rfSeek').inputValue());
+  assert.ok(Math.abs(opening+5800)<=10);
   await snap('opening');
   await advance(3.4);
   await snap('approach');
-  await advance(3.5);
-  await snap('leap');
+  // The opening follows the animal straight through the splash in real time.
+  // Sample both sides of the old automatic hold and the new photo preset.
+  await advance(1.4);
+  for(let i=1;i<=12;i++){
+    await advance(.125);
+    await checkFrame('day',opening+4800+i*125);
+    if(i===5)await snap('leap');
+    if(i===10)await snap('entry');
+  }
   await click('rfLeap');
   await advance(.2);
+  await checkFrame('day',-320);
   await click('rfTake');
   await $('rfCopy').waitFor();
-  assert.equal(await $('rfSeek').inputValue(),'-410');
+  await advance(3);
+  await checkFrame('day',-320);
+  assert.equal((await $('rfPlay').innerText()).trim(),'Resume');
+  assert.equal((await $('rfWide').innerText()).trim(),'Pull back');
+  await snap('paused');
   const result=await $('rfSave').evaluate(a=>a.href.substring(0,22));
   assert.equal(result,'data:image/jpeg;base64');
   const link=await copy();
-  assert.equal(link,'https://ishita.space/masai-mara/#river=2.day.-410.0.0.0.0.1000');
+  assert.equal(link,'https://ishita.space/masai-mara/#river=2.day.-320.0.0.0.0.1000');
   await click('rfCopy');
   assert.equal(await page.locator('.rf-manual input').inputValue(),link);
   await click('rfDone');
-  await advance(1.62);await snap('rise');
+  await click('rfWide');
+  await advance(1.5);await snap('rise');
   await advance(1.5);await snap('wide');
-  assert.equal(await $('rfSeek').inputValue(),'-410');
-  await switchLight('sunset',-410);
+  assert.equal((await $('rfWide').innerText()).trim(),'Move closer');
+  await checkFrame('day',-320);
+  await switchLight('sunset',-320);
   assert.equal(await copy(),link);
   await click('rfRestore');await advance(.2);await snap('restored');
-  await checkFrame('day',-410);
+  await checkFrame('day',-320);
+  await click('rfPlay');await advance(.6);
+  await checkFrame('day',280);
+  await click('rfPlay');await advance(.6);
+  await checkFrame('day',280);
+  assert.equal((await $('rfPlay').innerText()).trim(),'Resume');
   await click('rfCinema');assert.equal(await $('rfTake').isVisible(),false);
   await page.locator('.rf-stage').click();
   assert(await $('rfTake').isVisible());
@@ -69,7 +90,7 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
   await seek(350);await snap('splash');
   await seek(5500);await snap('swim');
   await click('rfNext');await advance(.1);await snap('second');
-  await click('rfWide');await advance(2.2);
+  await click('rfWide');await advance(3);
   await seek(14800);await snap('migration');
   // A non-default subject, viewpoint and zoom must survive the light change.
   await click('rfIn');await advance(.12);
@@ -85,7 +106,7 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
   await click('rfTake');await advance(.2);
   assert.equal(await copy(),sunset);
   await switchLight('day',14800);
-  await click('rfWide');await advance(2.2);
+  await click('rfWide');await advance(3);
   await click('rfLeap');
   await seek(19100);await snap('landing');
   await press('Escape');
@@ -94,9 +115,8 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
   await open((base?base+'&':'?')+'reopen=1'+new URL(link).hash);
   await $('rfCopy').waitFor({timeout:30000});
   await advance(.5);await snap('linked');
-  assert.equal(await $('rfSeek').inputValue(),'-410');
   await mockClipboard();
-  await checkFrame('day',-410);
+  await checkFrame('day',-320);
   assert.equal(await copy(),link);
   // Open a different share in place, then a legacy sunset link.
   const follow=async(hash,time)=>{
@@ -107,7 +127,7 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
   await follow(new URL(sunset).hash,14800);
   assert.equal(await copy(),sunset);
   await follow('#river=1.-410.0.0.0.0.1000',-410);
-  assert.equal(await copy(),link.replace('2.day.','2.sunset.'));
+  assert.equal(await copy(),'https://ishita.space/masai-mara/#river=2.sunset.-410.0.0.0.0.1000');
   await snap('legacy-sunset');
   await click('rfExit');await advance(.25);
   assert.equal(await preference(),prior);

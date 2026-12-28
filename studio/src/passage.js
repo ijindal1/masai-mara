@@ -109,14 +109,21 @@ function span(t,a,b){
   if(t>b)return t-(a+b)*.5;
   return (t-a)**2/(2*(b-a));
 }
+// The last stride ends at the lip. The column clock marks the first
+// contact of the forefeet with the water, never the apex of the jump.
+const flightTime=.68;
 function path(r,m,t){
   const w=bankWidth(r,m.lane),p=m.phase;
   // u goes from the far bank to the observer's bank. The current adds a
   // second component while swimming. A fan of tracks opens on leaving.
   const end=(2*w-2.72)/2.07;
+  // Maintain running speed through flight. Brake in the water, losing
+  // the longer stride over the first few strokes to rejoin the old track.
+  const settle=smooth(.44,4.2,t);
   const track=-w+1.14+1.55*t
     +3.91*(span(t,-2.6,-1.1)-1.85)
-    -3.39*(span(t,-.35,.35)-.0875)
+    +.91*(smooth(-2.9,-.86,t)-settle)
+    -3.39*(span(t,0,.44)-.0875+.22*settle)
     +3.32*span(t,end-1.7,end+.07)-3.64*span(t,end+2,end+5);
   // Stagger the followers. Use one increasing delay per file so neighbours
   // can't overtake each other. Leave the final run to the bank unchanged.
@@ -146,6 +153,14 @@ function path(r,m,t){
   }
   return {...riverPoint(r,u,v),u,v,end,gap};
 }
+function tangent(r,m,t){
+  const a=path(r,m,t),b=path(r,m,t+.06);
+  const length=hypot(b.x-a.x,b.z-a.z);
+  return {x:a.x,z:a.z,c:(b.x-a.x)/length,s:(b.z-a.z)/length};
+}
+function stridePhase(m,t){
+  return m.phase+((1.55*4.5)*t+(9.6-1.55*4.5)*span(t,-2.2,-1.1))/m.size;
+}
 function sample(wave,m,dt,age,time,x,z){
   const {r}=wave;
   const t=(dt-m.entry)*m.pace;
@@ -159,36 +174,34 @@ function sample(wave,m,dt,age,time,x,z){
   const theta=atan2(-r.nz,r.nx);
   const angle=speed>.12?atan2(-vz,vx):theta+.12*sin(m.phase+.4*age);
   const {size,phase,id,variant,coat}=m;
-  const swim=smooth(-.35,.93,t)*(1-smooth(p.end-1.02,p.end+.25,t));
-  const leap=clamp((t+1.13)/1.18,0,1);
-  const lift=sin(leap*Math.PI);
+  const swim=smooth(0,.72,t)*(1-smooth(p.end-1.02,p.end+.25,t));
+  const leap=clamp(1+t/flightTime,0,1);
+  const lift=4*leap*(1-leap);
   const run=smooth(2.4,5.1,speed);
   const shore=clamp((t-p.end+2)/3,0,1);
-  const impact=exp(-((t-.16)**2)/.088);
-  // Record the position and direction of the front hooves at touchdown.
-  // Spray stays in the world as the swimmer is carried downstream.
-  let splash;
-  if(t>-.53&&t<2){
-    if(!m.hit){
-      let lo=-.43,hi=.46;
-      for(let i=0;i<8;i++){
-        const m0=(lo+hi)*.5,q=path(r,m,m0);
-        if(q.u+bankWidth(r,q.v)<1.04)lo=m0;
-        else hi=m0;
-      }
-      const q=path(r,m,hi),b=path(r,m,hi+.06);
-      const l=1/hypot(b.x-q.x,b.z-q.z);
-      m.hit={x:q.x,z:q.z,c:(b.x-q.x)*l,s:(b.z-q.z)*l,time:hi};
-    }
-    splash={...m.hit,age:(t-m.hit.time)/m.pace};
+  const impact=smooth(0,.13,t)*exp(-((t-.16)**2)/.088);
+  let launch,splash;
+  if(t>-flightTime-.19&&t<.65){
+    m.lip??=tangent(r,m,-flightTime);
+    launch={...m.lip,duration:flightTime/m.pace,age:t/m.pace};
+  }
+  if(t>=0&&t<2){
+    m.hit??=tangent(r,m,0);
+    splash={...m.hit,age:t/m.pace};
   }
   const head=smooth(-3,-1.16,t)*(1-smooth(.32,1.4,t));
-  const step=phase+((1.55*4.5)*t-4.5*p.gap+(9.6-1.55*4.5)*span(t,-2.2,-1.1)
+  let step=stridePhase(m,t)+(-4.5*p.gap
       +(5.68-9.6)*span(t,-.18,.18)+(9.7-5.68)*span(t,p.end-1.4,p.end+.4)
       +(6.44-9.7)*span(t,p.end+2,p.end+5))/size;
+  // Lengthen or shorten the final strides to leave the rear hoof planted
+  // at push-off. Keep this independent of frame history for replays.
+  if(t>-3.2&&t<1.2){
+    const correction=-1.36-stridePhase(m,-flightTime);
+    step+=atan2(sin(correction),cos(correction))*smooth(-3.2,-.94,t)*(1-smooth(.18,1.2,t));
+  }
   return {id,group:wave.id,x:p.x,z:p.z,angle,speed,vx,vz,size,phase,variant,kind:'Wildebeest',young:size<.8,
     run,stride:smooth(.04,.68,speed),step,look:.13*cos(.85*time+phase),graze:0,stalk:0,coat,range,passage:true,
-    splash,crossing:t>=-1.72&&t<p.end+3.8,swim,lift,leap,impact,head,shore,submerged:swim>.35,inRiver:swim>.04,
+    launch,splash,crossing:t>=-1.72&&t<p.end+3.8,swim,lift,leap,impact,head,shore,submerged:swim>.35,inRiver:swim>.04,
     activity:swim>.65?'swim':speed>.12?'travel':'watch'};
 }
 // A resident crocodile shares the reach with the migrants, even in the

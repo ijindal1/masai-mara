@@ -4,12 +4,13 @@ import {passage} from '../../studio/src/passage.js';
 import {compose,serialize,deserialize,first,subjects,seed,ford,start,end,leap,lens} from '../../studio/src/river-take.js';
 
 const original={time:leap,actor:0,...lens(),light:'day'};
-const example='#river=2.day.-410.0.0.0.0.1000';
+const example='#river=2.day.-320.0.0.0.0.1000';
 assert.equal(serialize(original),example);
 assert.deepEqual(deserialize(example),original);
 const old='#river=1.-410.0.0.0.0.1000';
-assert.deepEqual(deserialize(old),{...original,light:'sunset'});
+assert.deepEqual(deserialize(old),{...original,time:-.41,light:'sunset'});
 assert.equal(serialize(deserialize(old)),'#river=2.sunset.-410.0.0.0.0.1000');
+assert.deepEqual(deserialize('#river=2.day.-410.0.0.0.0.1000'),{...original,time:-.41});
 for(const key of ['','#river=1','#river=2.-410.0.0.0.0.1000',example+'x',example+'.0',
    old+'x',old+'.0','#river=1.day.-410.0.0.0.0.1000','#river=2.night.-410.0.0.0.0.1000',
    '#river=3.day.-410.0.0.0.0.1000','#river=2.sunset.-410.1200.0.0.0.1000',
@@ -28,7 +29,7 @@ const make=()=>{
   };
 };
 const run=make(),reopen=make(),samples=new Map();
-for(const time of [start,-2,leap,0,.35,5.5,14.8,19.1,end]){
+for(const time of [start,-2,-.41,leap,0,.35,5.5,14.8,19.1,end]){
   const animals=run(time);
   assert.equal(animals.length,210);
   samples.set(time,animals);

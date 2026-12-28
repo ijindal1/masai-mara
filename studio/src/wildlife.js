@@ -494,7 +494,12 @@ function hoofCycle(leg,body,phase,stride,run,metres,giraffe,seed,track,lead,grou
   // The shoulder slides under the coat, carrying the chest past the foot.
   const shoulderX=restX+reach*(front?.156:.123);
   let toeX=restX+shin.position.x+foot.position.x+reach+rest;
-  if(ground)({x:toeX,y:toeY}=contactHeight(leg,ground,pin,toeX,toeY));
+  if(ground&&pin)({x:toeX,y:toeY}=contactHeight(leg,ground,pin,toeX,toeY));
+  else if(ground&&!front){
+    // The chest is lifting away from the bank. Keep each hind foot
+    // above its own patch of earth until the last hoof leaves it.
+    toeY=max(toeY,contactHeight(leg,ground,{lateral:0},toeX,ankle).y);
+  }
   const bend=(front?(giraffe?-.781:-.99)-.43*run:(giraffe?.485:.625)+.42*run)
     *arc*active*(1+.14*cos(PI*recovery));
   const x=shin.position.x+cos(bend)*foot.position.x-sin(bend)*foot.position.y;
@@ -520,9 +525,12 @@ function hoofCycle(leg,body,phase,stride,run,metres,giraffe,seed,track,lead,grou
 // A push off the bank breaks the ordinary gallop. The foreknees fold,
 // the hocks extend, then the forefeet reach down before the hind pair.
 // These are rotations about the live leg bones, in the tilted trunk frame.
-function gather(leg,lift,u){
+function gather(leg,launch){
   const {front,side,thigh,shin,foot}=leg;
-  const weight=ease(lift*1.45);
+  const u=1+launch.age/launch.duration;
+  // Front knees fold as the rear pair still pushes. Extend the front
+  // feet into the water before blending back to the paddling cycle.
+  const weight=(front?ease((u+.14)/.34):ease(u/.32))*(1-ease(launch.age/.23));
   const fall=ease((u-.56+.067*side)/.37);
   const stretch=front?fall:ease((u-.14-.05*side)/.4);
   const pitch=front?.719-.436*stretch+.12*side:-.59-.449*stretch+.079*side+.661*fall;
@@ -952,12 +960,13 @@ export function mammal(species,seed,mat){
     }
     // Keep these radians per metre in step with the population clock.
     const metres=tau/((g?2.72:w?4.5:4.63)*(1-run)+1.84*run);
-    const ground=height&&state.track?{c:cos(mesh.rotation.y),s:sin(mesh.rotation.y),
+    const push=state.launch&&state.launch.age+state.launch.duration<.06;
+    const ground=height&&(state.track||push)?{c:cos(mesh.rotation.y),s:sin(mesh.rotation.y),
       cp:cos(mesh.rotation.z),sp:sin(mesh.rotation.z),size:mesh.scale.x,at:mesh.position,height}:null;
     for(const leg of legs) {
       const phase=hoofPhase(step,lead,run,leg.front,leg.side);
       hoofCycle(leg,trunk,phase,stride,run,metres,g,seed,state.track,lead,ground);
-      if(w&&state.passage&&state.lift>.001)gather(leg,state.lift,state.leap);
+      if(w&&state.passage&&state.launch)gather(leg,state.launch);
     }
   }};
 }

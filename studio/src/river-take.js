@@ -5,7 +5,7 @@ export const riverMinute=955;
 export const lightHour=light=>light==='sunset'?18.23:riverMinute/60;
 export const ford=reaches.find(r=>r.id==='wild0'),seed=2654435761;
 export const first=passage(seed)(ford.stop.x,ford.stop.z,0,{},[]).next;
-export const start=-5.8,end=25,leap=-.41;
+export const start=-5.8,end=25,leap=-.32;
 export const subjects=['4-0','1-0','0-0','9-0'].map(id=>ford.id+'@0/'+id);
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const mix=(a,b,f)=>a+(b-a)*f;
@@ -34,30 +34,44 @@ export function compose(ctx,camera,aspect,state){
   const {time,wide,spin,tilt,zoom}=state,a=ctx.riverPhoto.subject;
   const {feet,soak}=a.foot;
   const water=ctx.bank(ford.x,ford.z).level;
-  const approach=1-ease((time-start)/5.35),exit=ease((time-.1)/6.3);
+  // Establish the river first. Keep the edge ahead of the runner in
+  // frame as the lens comes down to hoof height for the final stride.
+  const approach=1-ease((time-start)/-start);
+  const runIn=1-ease((time+3.8)/3.62);
+  const exit=ease((time-.42)/6.4);
   const nearBank=ease((time-11)/7);
   const portrait=1-ease((aspect-.56)/.77);
-  const rise=ease(wide);
-  // Pass the near shoulder as the leader leaves the bank. The slower
-  // pace here gives the eye time to pick out the silhouette over water.
-  const turn=ease((time+.38)/1.54);
-  const orbit=spin+mix(-.106+approach*1.4+turn*.78+exit*.2-nearBank*1.49,.62+portrait*.83,rise);
-  const altitude=clamp(tilt+mix(.026+approach*.04+.11*exit+nearBank*.2,.48+portrait*.24,rise),.025,1.52);
-  const distance=mix(12.6+approach*13+exit*4.8,104,wide*wide);
+  const close=(4.22+.42*portrait+3.7*approach+7.54*runIn+exit*3.7)/Math.min(1,aspect*.94);
+  const open=Math.max(82,142/Math.max(1,aspect));
+  // Equal steps in magnification, including the start of a manual pullback.
+  const gate=close*Math.pow(open/close,wide);
+  const rise=(gate-close)/(open-close);
+  const turn=ease((time-.28)/4.9);
+  const orbit=spin+mix(-.11+approach*(.33-.95*portrait)+turn*1.12-nearBank*1.45,.62+portrait*.83,wide);
+  const altitude=clamp(tilt+mix(.066+approach*(.079+.24*portrait)+.067*exit+nearBank*.2,.48+portrait*.24,wide),.025,1.52);
+  const distance=mix(12.6+approach*16+exit*6.5,104,rise);
   const centre=riverPoint(ford,-35+time*1.32,2.3);
-  const leadRoom=.47-.12*portrait;
+  const leadRoom=(.31+1.6*approach+3.8*runIn+1.1*(1-ease((time+1.48)/1.94)))*clamp(aspect/1.69,.56,1);
   const aimX=mix(a.x+ford.nx*leadRoom,centre.x,rise);
   const aimZ=mix(a.z+ford.nz*leadRoom,centre.z,rise);
-  const aimY=mix(feet+a.size*(.83+.32*soak),water+1.3,rise);
+  // Hold the horizon through the jump. Following the hooves vertically
+  // cancels the arc onscreen and makes the bank appear to move instead.
+  const edge=ctx.bank(a.x,a.z);
+  const inland=edge?.r?-edge.u-edge.width:0;
+  const steady=(1-ease((inland-3)/6))*(1-ease((-inland-5)/3));
+  const landing=water+1.44-1.15*ease((-inland-.16)/5.4);
+  const shoulder=mix(feet+a.size*(.83+.32*soak),landing,steady);
+  const aimY=mix(shoulder,water+1.3,rise);
   const ground=distance*Math.cos(altitude);
   const x=aimX+ground*(Math.sin(orbit)*ford.nx-Math.cos(orbit)*ford.dx);
   const z=aimZ+ground*(Math.sin(orbit)*ford.nz-Math.cos(orbit)*ford.dz);
-  const y=Math.max(aimY+distance*Math.sin(altitude),ctx.height(x,z)+1.7,water+.83);
+  const base=Math.max(ctx.height(x,z)+1.12,water+.83);
+  const lift=aimY+distance*Math.sin(altitude)-base;
+  const y=base+.5*(lift+Math.hypot(lift,.52));
   camera.position.set(x,y,z);
   camera.lookAt(aimX,aimY,aimZ);
   // Keep the subject just above the controls and widen the gate on phones.
-  const close=(4+.42*portrait+5.4*approach+exit*2)/Math.min(1,aspect*.94);
-  const span=mix(close,Math.max(82,142/Math.max(1,aspect)),rise)/zoom;
+  const span=gate/zoom;
   camera.fov=2*Math.atan(span/(2*Math.hypot(ground,y-aimY)))*180/Math.PI;
   camera.rotateX(-Math.atan(span*.061/distance));
 }

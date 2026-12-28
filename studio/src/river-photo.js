@@ -69,8 +69,8 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
   const manual=$('.rf-manual'),play=$('#rfPlay'),take=$('#rfTake'),wide=$('#rfWide');
   const light=$('#rfLight');
   const canvas=world.renderer.domElement;
-  let playing=!reduce&&!restore,crane=null,photo,readingLink=!!restore,hold=0;
-  let dirty=true,settle=0,previousTime,tipTimer,active=true,opening=playing,firstFrame=true;
+  let playing=!reduce&&!restore,crane=null,photo,readingLink=!!restore;
+  let dirty=true,settle=0,previousTime,tipTimer,active=true,firstFrame=true;
   const touches=new Map();
   function hint(message,ms=3800){
     clearTimeout(tipTimer);tip.textContent=message;
@@ -90,19 +90,22 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
       light.setAttribute('aria-label',light.title);
       document.body.classList.toggle('river-sunset',sunset);
     }
-    action(play,playing?'pause':state.time>=end?'replay':'play',playing?'Pause crossing':state.time>=end?'Replay crossing':'Play crossing');
+    const label=playing?'Pause':state.time>=end?'Replay':'Resume';
+    action(play,playing?'pause':state.time>=end?'replay':'play',label+' crossing');
+    play.append(label);
+    screen.classList.toggle('rf-paused',!playing);
     action($('#rfSound'),audible?'sound':'mute',audible?'Mute river':'Listen to the river');
     const high=(crane?.to??state.wide)>.5;
     wide.querySelector('span').textContent=high?'Move closer':'Pull back';
     wide.querySelector('use').setAttribute('href',high?'#exit':'#enter');
   }
-  function move(to,delay=0){
+  function move(to){
     if(reduce){state.wide=to;crane=null}
-    else crane={from:state.wide,to,elapsed:-delay,duration:1.96};
+    else crane={from:state.wide,to,elapsed:0,duration:2.6};
     dirty=true;controls();
   }
   function stop(){
-    crane=null;opening=false;hold=0;playing=false;dirty=true;
+    crane=null;playing=false;dirty=true;tip.textContent='';
     controls();
   }
   function jump(frame){
@@ -121,15 +124,12 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     print.querySelector('img').src=url;
     print.hidden=false;
     if(shared){
-      hint('Drag to look around, or pull back to see the herd.',6500);
+      hint('Photo paused. Drag to look around or resume the crossing.',6500);
       return;
     }
     sound.shutter();visit?.photo();
     if(!reduce)screen.animate([{backgroundColor:'#fff8de99'},{backgroundColor:'transparent'}],{duration:240});
-    if(state.wide<.25&&!reduce){
-      hint(ctx.passage.count+' wildebeest, one frozen instant. Drag to orbit.',4800);
-      move(1,.62);
-    }else hint('Photo ready. Copy the link to share this moment.');
+    hint(state.wide<.25?'Photo captured. Pull back to see the herd.':'Photo captured. Drag to look around.',4800);
   }
   function photograph(){
     stop();
@@ -165,12 +165,12 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     if(playing)stop();
     else{
       if(state.time===end)jump({time:start,actor:0,...lens()});
-      playing=true;opening=false;controls();
+      playing=true;tip.textContent='';controls();
     }
   };
   wide.onclick=()=>move((crane?.to??state.wide)>.5?0:1);
   take.onclick=photograph;
-  $('#rfLeap').onclick=()=>{jump({time:leap,actor:0,...lens()});hint('The first leap')};
+  $('#rfLeap').onclick=()=>{jump({time:leap,actor:0,...lens()});hint('Paused at the first leap')};
   $('#rfNext').onclick=()=>{
     const actor=(state.actor+1)%subjects.length;
     jump({actor,...lens()});
@@ -260,16 +260,9 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
   function tick(dt,adaptDisplay){
     if(firstFrame){dt=0;firstFrame=false}
     if(playing){
-      if(hold>0)hold-=dt;
-      else{
-        const rate=state.time>=-1.22&&state.time<.67?.34:1;
-        state.time=Math.min(end,state.time+dt*rate);
-        if(opening&&state.time>=leap){
-          opening=false;state.time=leap;hold=1.4;
-        }
-        if(state.time>=end){playing=false;controls()}
-        dirty=true;
-      }
+      state.time=Math.min(end,state.time+dt);
+      if(state.time>=end){playing=false;controls()}
+      dirty=true;
     }
     if(crane){
       crane.elapsed+=dt;
@@ -292,7 +285,7 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     }
   }
   controls();
-  if(!restore)hint(reduce?'Drag to look around the first leap.':'Watch the leader. Take a photo to freeze time.',8400);
+  if(!restore)hint(reduce?'Paused at the first leap. Drag to look around.':'Follow the leader into the river.',3500);
   visit?.riverPhoto?.(!!restore);
   return {tick,key,resize(){dirty=true},restore(frame){jump(frame);readingLink=true}};
 }

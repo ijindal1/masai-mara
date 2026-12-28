@@ -10,7 +10,9 @@ Progress and journal photographs stay in the current browser. A visit saved in t
 
 ## Step into a photograph
 
-Choose **Step into a photograph** on the opening screen. The camera follows the first wildebeest in the same afternoon light as the river drive. Choose **Sunset** or press **L** to switch the light without changing the camera angle. Choose **Daylight** to return. **Take photo** freezes the crossing and lifts the camera above the herd. Drag to orbit, pinch or scroll to zoom, or scrub the timeline to follow the same animal through the water. **First leap** returns to the jump. **Next animal** cycles through four animals in the front group. With reduced motion enabled, the scene starts paused and **Pull back** changes views immediately.
+Choose **Step into a photograph** on the opening screen. The camera follows the first wildebeest from the bank into the water in real time. Choose **Sunset** or press **L** to switch the light without changing the camera angle. Choose **Daylight** to return to the afternoon light of the river drive.
+
+**Take photo** pauses the crossing and keeps your framing. Choose **Resume** to keep watching or **Pull back** to see the herd from above. Drag to orbit, pinch or scroll to zoom, or scrub the timeline to follow the same animal through the water. **First leap** pauses at the jump. **Next animal** cycles through four animals in the front group. With reduced motion enabled, the scene starts paused and **Pull back** changes views immediately.
 
 **View photo** returns to the captured frame. Download the JPEG or use **Copy link** before taking another photo or closing the scene. The link opens the interactive moment on the website. The address records only the version of the crossing, lighting, time, subject and camera controls. Older links still open at sunset. The camera adjusts its framing for the screen. No photograph or trip data is uploaded. This replay is separate from the journal and leaves your saved drive alone.
 

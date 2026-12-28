@@ -10,7 +10,7 @@ const {smoothstep,clamp}=T.MathUtils;
 // under the river until buoyancy takes the body's weight. A push off the
 // lip is followed by a short pitched descent, then the head comes back up.
 export function footing(a,ctx){
-  const {x,z,angle,size,phase}=a,c=cos(angle),s=-sin(angle);
+  const {x,z,angle,size,launch}=a,c=cos(angle),s=-sin(angle);
   const width=.61*size;
   const f=ctx.height(x+c*width,z+s*width),b=ctx.height(x-c*width,z-s*width);
   const y=(b+f)*.5-.012;
@@ -18,11 +18,28 @@ export function footing(a,ctx){
   const u=r?abs((x-r.x)*r.nx+(z-r.z)*r.nz):Infinity;
   const stage=bed&&u<bed.width+2.5?bed.level+.02:y-4;
   const afloat=stage-size*(.952+.041*sin(a.step*.91)+.077*a.impact);
-  const bob=a.lift*(.54+.19*sin(phase)+.77*smoothstep(a.leap,.15,.85));
-  const feet=max(afloat,y)+bob;
+  let feet=max(afloat,y),tilt=atan((f-b)/(2*width));
+  if(launch){
+    // Pitch about the last hind-foot plant. In flight the trajectory is
+    // measured between two fixed heights, independent of the riverbed.
+    const {duration,age}=launch,elapsed=age+duration;
+    const rear=1.08*size;
+    const push=ctx.height(launch.x-launch.c*rear,launch.z-launch.s*rear)+.06*size;
+    const touch=bed.level+.02+.158*size;
+    const dy=(touch-push)/duration;
+    const release=smoothstep(elapsed,-.15,0);
+    const airborne=push+elapsed*(dy-4.905*age);
+    // Keep downward momentum as the forefeet enter. Water resistance
+    // transfers support to buoyancy over the first swimming stroke.
+    const sink=touch+age*(dy-4.905*duration+3.8*age);
+    const settle=smoothstep(age,.04,.48);
+    if(elapsed<0)feet+=(push-feet)*release;
+    else if(age<=0)feet=airborne;
+    else feet+=(sink-feet)*(1-settle);
+    tilt+=(.045-.26*a.leap-tilt)*release*(1-settle);
+  }
   const soak=clamp((stage-feet)/size,0,1);
-  const tilt=atan((f-b)/(2*width))*(1-smoothstep(soak,.04,.85))*(1-a.lift)
-    +.10*a.lift*cos(a.leap*PI)-.105*a.lift+.046*soak;
+  tilt=tilt*(1-smoothstep(soak,.04,.85))+.046*soak;
   return {feet,tilt,stage,soak};
 }
 
