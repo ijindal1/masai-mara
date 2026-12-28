@@ -117,12 +117,7 @@ function meadow(root,ctx,clock,obstructed){
       for(let i=0;i<4;i++){
         const col=b*meadowLight*(i<2?.698:1.016);
         n.push(.17*cos(angle),.97,.18*sin(angle));
-        if(photo){
-          // A few olive shoots among sun-bleached tips on the dry August bank.
-          const dry=.48+.25*sin(x*.32+z*.17)+.26*seed+(i<2?-.17:.06);
-          c.push(col*(.54+.53*dry),col*(.77+.106*dry),col*(.42+.26*dry));
-        }
-        else if(sedge)c.push(col*(.318+amber*.41),col*(.667+amber*.093),col*(.173+amber*.18));
+        if(sedge)c.push(col*(.318+amber*.41),col*(.667+amber*.093),col*(.173+amber*.18));
         else c.push(col*(lush?.476:seed<.18?.74:.96),col*(lush?.884:.848),col*(lush?.426:.807));
       }
       idx.push(k,k+1,k+2,k,k+2,k+3);
@@ -173,7 +168,7 @@ function meadow(root,ctx,clock,obstructed){
   // angles. Short green leaves grow under the taller dry stems.
   function blades(x0,z0,r){
     const p=[],n=[],c=[],idx=[],rise=[],stem=[];
-    const zone=habitat(ctx,x0+4,z0+4),lush=!photo&&green(zone),short=zone==='camp'||zone==='village';
+    const zone=habitat(ctx,x0+4,z0+4),lush=green(zone),short=zone==='camp'||zone==='village';
     for(let i=0;i<(zone==='marsh'?615:364);i++){
       const x=x0+r()*8,z=z0+r()*8,q=ctx.nearest(x,z,0);
       const d=ctx.trackMargin?.(x,z,q)??q.d-2.91;
@@ -330,7 +325,7 @@ export function buildBush(parent,ctx,sun,sky){
     if(wet&&wet.d<wet.width+1.13)return;
     const bank=ctx.bank?.(x,z);
     if(bank&&(bank.worn>wearLimit||bank.verge>.7))return;
-    const lush=!photo&&green(habitat(ctx,x,z));
+    const lush=green(habitat(ctx,x,z));
     const h=(lush?1.243:1.108)*(1-.72*(ctx.forage?.(x,z)??0))*
       (.646+.592*T.MathUtils.smoothstep(space,.09,.786)-.167*T.MathUtils.smoothstep(space,4,11));
     const crop=photo ? .86*(1-.76*(bank?.worn??0)) : 1;

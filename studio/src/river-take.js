@@ -1,8 +1,9 @@
 import {passage,reaches,riverPoint} from './passage.js';
 
-// A shared take is an address in the simulation. Version 1 fixes the ford,
-// August light, dry weather, wave and cast. Never export the visitor's seed.
-export const ford=reaches.find(r=>r.id==='wild0'),seed=2654435761,hour=18.23;
+// The river drive and its photograph share the same afternoon light.
+export const riverMinute=955;
+export const lightHour=light=>light==='sunset'?18.23:riverMinute/60;
+export const ford=reaches.find(r=>r.id==='wild0'),seed=2654435761;
 export const first=passage(seed)(ford.stop.x,ford.stop.z,0,{},[]).next;
 export const start=-5.8,end=25,leap=-.41;
 export const subjects=['4-0','1-0','0-0','9-0'].map(id=>ford.id+'@0/'+id);
@@ -11,12 +12,14 @@ const mix=(a,b,f)=>a+(b-a)*f;
 export const ease=x=>{const u=clamp(x,0,1);return u*u*(3-2*u)};
 export const lens=()=>({wide:0,spin:0,tilt:0,zoom:1});
 const limits={time:[start,end],actor:[0,subjects.length-1],wide:[0,1],spin:[-3.142,3.142],tilt:[-.85,1.3],zoom:[.55,1.8]};
+// The scene owns the seed and cast. Version 1 always used sunset.
 export function serialize(frame){
-  return '#river=1.'+Object.keys(limits).map(k=>Math.round(frame[k]*1000)).join('.');
+  return '#river=2.'+(frame.light??'day')+'.'+Object.keys(limits).map(k=>Math.round(frame[k]*1000)).join('.');
 }
 export function deserialize(hash){
-  if(hash.length>64||!/^#river=1(?:\.-?\d{1,5}){6}$/.test(hash))return null;
-  const values=hash.split('.').slice(1),frame={};
+  if(hash.length>64||!/^#river=(?:1|2\.(?:day|sunset))(?:\.-?\d{1,5}){6}$/.test(hash))return null;
+  const [version,...values]=hash.split('.');
+  const frame={light:version==='#river=1'?'sunset':values.shift()};
   for(const [key,[min,max]] of Object.entries(limits)){
     const v=Number(values.shift())/1000;
     if(v<min||v>max||key==='actor'&&!Number.isInteger(v))return null;

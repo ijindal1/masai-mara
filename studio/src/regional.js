@@ -241,7 +241,7 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     horizon?.frame(camera);
     let stats;
     if(optics)stats=optics(scene,camera,night,1-night,t,motion.shutter,animals.targets,null,
-      photo?[photo.subject.id]:ctx.log?.follow?ctx.log.entry.actors:null,photo?uniforms.sunDir.value:null);
+      photo?[photo.subject.id]:ctx.log?.follow?ctx.log.entry.actors:null,!!photo,photo?.sunset?uniforms.sunDir.value:null);
     else {renderer.render(scene,camera);stats=renderer.info.render}
     const canvas=renderer.domElement;
     canvas.dataset.triangles=stats.triangles;

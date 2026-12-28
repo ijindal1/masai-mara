@@ -3,11 +3,16 @@ import {PerspectiveCamera} from 'three';
 import {passage} from '../../studio/src/passage.js';
 import {compose,serialize,deserialize,first,subjects,seed,ford,start,end,leap,lens} from '../../studio/src/river-take.js';
 
-const original={time:leap,actor:0,...lens()};
-const example='#river=1.-410.0.0.0.0.1000';
+const original={time:leap,actor:0,...lens(),light:'day'};
+const example='#river=2.day.-410.0.0.0.0.1000';
 assert.equal(serialize(original),example);
 assert.deepEqual(deserialize(example),original);
+const old='#river=1.-410.0.0.0.0.1000';
+assert.deepEqual(deserialize(old),{...original,light:'sunset'});
+assert.equal(serialize(deserialize(old)),'#river=2.sunset.-410.0.0.0.0.1000');
 for(const key of ['','#river=1','#river=2.-410.0.0.0.0.1000',example+'x',example+'.0',
+   old+'x',old+'.0','#river=1.day.-410.0.0.0.0.1000','#river=2.night.-410.0.0.0.0.1000',
+   '#river=3.day.-410.0.0.0.0.1000','#river=2.sunset.-410.1200.0.0.0.1000',
    '#river=1.-410.1200.0.0.0.1000','#river=1.-410.0.0.0.0.0','#river=1.-410.0.0.0.0.NaN']){
   assert.equal(deserialize(key),null,key);
 }
@@ -40,7 +45,7 @@ for(const [time,animals] of [...samples].reverse()){
     // level fixed here to isolate the lens and verify camera round trips.
     const ctx={bank:()=>({level:0}),height:()=>1,riverPhoto:{subject:{...subject,foot:{feet:0,soak:subject.swim}}}};
     for(const wide of [0,.5,1])for(const aspect of [390/844,1,16/9]){
-      const state={time,actor,wide,tilt:.15,spin:-.23,zoom:1.25};
+      const state={time,actor,wide,tilt:.15,spin:-.23,zoom:1.25,light:'day'};
       const pose=frame=>{
         const eye=new PerspectiveCamera();
         compose(ctx,eye,aspect,frame);
@@ -48,8 +53,15 @@ for(const [time,animals] of [...samples].reverse()){
       };
       const view=pose(state);
       assert(view.every(Number.isFinite));
-      assert.deepEqual(pose(deserialize(serialize(state))),view);
-      views++;
+      for(const light of ['day','sunset']){
+        const frame={...state,light};
+        const hash=serialize(frame);
+        assert.ok(hash.startsWith('#river=2.'+light+'.'));
+        assert.deepEqual(deserialize(hash),frame);
+        assert.deepEqual(pose(deserialize(hash)),view);
+        if(light==='sunset')assert.deepEqual(deserialize(hash.replace('#river=2.sunset.','#river=1.')),frame);
+        views++;
+      }
     }
   }
 }

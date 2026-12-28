@@ -1,6 +1,6 @@
 import {firstLight} from './first-light.js';
 import {riverPhoto} from './river-photo.js';
-import {deserialize} from './river-take.js';
+import {deserialize,riverMinute} from './river-take.js';
 import {reachGuest,reachPicnic} from './reach.js';
 import {survey,bestStop} from './scout.js';
 import {stopForView,atLookout,firstInView} from './lookout.js';
@@ -939,7 +939,7 @@ function outing(id,byRoad=false){
   if(river)setWeather({green:false});
   const place=id==='base'?sarova:places.find(p=>p.id===(night?'wild11':river?'wild0':id));
   if(!place)return;
-  el('sunHour').value=night?1080:river?955:id==='figs'?747:480;
+  el('sunHour').value=night?1080:river?riverMinute:id==='figs'?747:480;
   if(!byRoad&&!night&&!river&&place.species){
     // Start nearby keeps the wheel and keyboard in the visitor’s hands.
     // Park at a real sightline on that road, just as a map visit would.

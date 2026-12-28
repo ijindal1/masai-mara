@@ -150,7 +150,6 @@ export function tussocks(parent,time,climate,soil,photo=false){
       float scatter=.34+.236*station.x+.411*wisps;
       diffuseColor.a*=smoothstep(.049,.886,sample1.a)*smoothstep(.0,.41,station.y)*edge*min(1.,fade)*scatter;
       #ifdef MARA_RIVER_GRASS
-        diffuseColor.rgb*=vec3(.88,.78,.51);
         diffuseColor.a*=smoothstep(.24,.95,station.y);
       #endif
     `).replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));

@@ -291,7 +291,7 @@ export function campCamera(renderer,small){
   scene.add(new T.Mesh(plane,film));
   const focalPoint=new T.Vector3();
   const sight=sightProof(renderer,depth,clip);
-  const render=(world,eye,night,veld=0,t=0,shutter=0,subjects,fire,featured,riverSun=null)=>{
+  const render=(world,eye,night,veld=0,t=0,shutter=0,subjects,fire,featured,refocus=false,riverSun=null)=>{
     if(riverSun)uniforms.riverSun.value.copy(riverSun);
     else uniforms.riverSun.value.setScalar(0);
     renderer.getDrawingBufferSize(size);
@@ -384,7 +384,7 @@ export function campCamera(renderer,small){
     if(lastTime===undefined)sight.prepare();
     // The camera can move around a frozen river. A meter on the wildlife
     // clock would hold the previous shot's focus throughout the crane move.
-    meter.delta.value=riverSun||lastTime===undefined||t<lastTime||t-lastTime>.5?-1:t-lastTime;
+    meter.delta.value=refocus||lastTime===undefined||t<lastTime||t-lastTime>.5?-1:t-lastTime;
     lastTime=t;
     meter.history.value=meters[1-next].texture;
     renderer.setRenderTarget(meters[next]);

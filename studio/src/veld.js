@@ -104,9 +104,6 @@ export function cover(shader){
       summer*=1.+(.92-.63*depth)*sunEdge*smoothstep(.015,.38,fine.a);
       summer*=vec3(1.,1.014,1.006)*(.947+.139*sheath);
       float roots=mix(.389,.93,smoothstep(.074,.685,at.y));
-      #ifdef MARA_RIVER_GRASS
-        roots=mix(.62,1.02,smoothstep(.07,.63,at.y));
-      #endif
       diffuseColor.rgb *= summer*(.995+.14*depth+sheen)*roots;
       diffuseColor.a *= (1.-.455*fineBed)*(1.-overhead)*border*(a+b*(1.-a)*.856)*(1.-smoothstep(46.,74.,d)*(1.-studyArea));
     `).replace('#include <alphatest_fragment>',`

@@ -1,7 +1,7 @@
 import './river-photo.css';
 import {newSafari} from './roam.js';
 import {weather} from './conditions.js';
-import {ford,seed,hour,first,start,end,leap,lens,clamp,ease,subjects,compose,serialize,deserialize} from './river-take.js';
+import {ford,seed,lightHour,first,start,end,leap,lens,clamp,ease,subjects,compose,serialize,deserialize} from './river-take.js';
 
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const template=`
@@ -11,6 +11,10 @@ const template=`
     <div><strong>Mara River</strong><small>The Great Migration</small></div>
     <button id="rfSound"></button>
     <button id="rfCinema" aria-label="Hide controls. Tap the scene to show them again." title="Hide controls (H)">${icon('enter')}</button>
+    <button id="rfLight"><svg aria-hidden="true" viewBox="0 0 24 24">
+      <g class="rf-day"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+      <path class="rf-sunset" d="M2 16h20M6 20h12M7 16a5 5 0 0 1 10 0m-5-8V3M4 8l2 2m12 0 2-2"/>
+    </svg><span></span></button>
   </div>
   <div class="rf-print" hidden>
     <button id="rfRestore" aria-label="Return to the photographed instant"><img alt=""><span>View photo</span></button>
@@ -42,16 +46,16 @@ const template=`
 
 export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,audible}){
   const originalWeather={...weather};
-  // The shot has its own fixed light. Do not call the preference setter,
+  // The shot has its own light. Do not call the preference setter,
   // change the visitor’s reserve clock or replace their last road seat.
   Object.assign(weather,{green:false,rain:false,night:false});
   const ctx=newSafari(ford.stop,seed,first+start);
-  ctx.hour=hour;
-  const state=restore?{...restore}:{time:reduce?leap:start,actor:0,...lens()};
+  const state=restore?{...restore}:{time:reduce?leap:start,actor:0,light:'day',...lens()};
+  ctx.hour=lightHour(state.light);
   ctx.riverPhoto={frame:(camera,aspect)=>compose(ctx,camera,aspect,state)};
   ctx.traffic.length=0;
   const live=regional.start(ctx,0);
-  live.hour=hour;
+  live.hour=ctx.hour;
   const screen=document.createElement('section');
   screen.id='riverPhoto';screen.hidden=true;
   screen.setAttribute('aria-label','Interactive river photograph');
@@ -63,6 +67,7 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
   const $=sel=>screen.querySelector(sel);
   const seek=$('#rfSeek'),stage=$('.rf-stage'),tip=$('.rf-tip'),print=$('.rf-print');
   const manual=$('.rf-manual'),play=$('#rfPlay'),take=$('#rfTake'),wide=$('#rfWide');
+  const light=$('#rfLight');
   const canvas=world.renderer.domElement;
   let playing=!reduce&&!restore,crane=null,photo,readingLink=!!restore,hold=0;
   let dirty=true,settle=0,previousTime,tipTimer,active=true,opening=playing,firstFrame=true;
@@ -75,6 +80,16 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     el.innerHTML=icon(symbol);el.setAttribute('aria-label',title);el.title=title;
   }
   function controls(){
+    if(light.dataset.light!==state.light){
+      const sunset=state.light==='sunset',next=sunset?'Daylight':'Sunset';
+      ctx.hour=live.hour=lightHour(state.light);
+      ctx.riverPhoto.sunset=sunset;
+      light.dataset.light=state.light;
+      light.querySelector('span').textContent=next;
+      light.title='Switch to '+next.toLowerCase()+' (L)';
+      light.setAttribute('aria-label',light.title);
+      document.body.classList.toggle('river-sunset',sunset);
+    }
     action(play,playing?'pause':state.time>=end?'replay':'play',playing?'Pause crossing':state.time>=end?'Replay crossing':'Play crossing');
     action($('#rfSound'),audible?'sound':'mute',audible?'Mute river':'Listen to the river');
     const high=(crane?.to??state.wide)>.5;
@@ -137,6 +152,10 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
   $('#rfDone').onclick=()=>{manual.hidden=true;$('#rfCopy').focus()};
   $('#rfRestore').onclick=()=>{jump(photo.frame);hint('Photographed instant · Drag to look around')};
   $('#rfSound').onclick=()=>{audible=!audible;if(audible)sound.unlock();controls()};
+  light.onclick=()=>{
+    state.light=state.light==='day'?'sunset':'day';
+    dirty=true;controls();
+  };
   function cinema(){
     screen.classList.toggle('rf-clean');
     stage.focus({preventScroll:true});
@@ -198,7 +217,7 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
   stage.onlostpointercapture=e=>touches.delete(e.pointerId);
   $('#rfExit').onclick=()=>{
     active=false;clearTimeout(tipTimer);sound.update(0,false,false);
-    screen.remove();game.inert=false;document.body.classList.remove('river-mode');
+    screen.remove();game.inert=false;document.body.classList.remove('river-mode','river-sunset');
     Object.assign(weather,originalWeather);
     regional.dispose();
     onExit();
@@ -214,7 +233,7 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     if(!manual.hidden||e.target===seek)return;
     if((e.code==='Enter'||e.code==='Space')&&e.target.closest?.('button,a'))return;
     const commands={Space:()=>play.click(),KeyH:cinema,KeyP:photograph,KeyM:()=>$('#rfSound').click(),KeyR:()=>$('#rfLeap').click(),
-      ArrowRight:()=>orbit(.11,0),ArrowLeft:()=>orbit(-.11,0),ArrowUp:()=>orbit(0,.07),ArrowDown:()=>orbit(0,-.07),
+      KeyL:()=>light.click(),ArrowRight:()=>orbit(.11,0),ArrowLeft:()=>orbit(-.11,0),ArrowUp:()=>orbit(0,.07),ArrowDown:()=>orbit(0,-.07),
       Equal:()=>zoom(1.1),Minus:()=>zoom(1/1.1)};
     if(commands[e.code]){e.preventDefault();if(!e.repeat||/Arrow|Equal|Minus/.test(e.code)){commands[e.code]();controls()}}
   }
@@ -269,7 +288,7 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     sound.update(live.clock,false,audible,80,0,0);
     if(audible){
       sound.surroundings({field:ctx,speed:0,yaw:0});
-      sound.herd(ctx,hour,0);
+      sound.herd(ctx,live.hour,0);
     }
   }
   controls();

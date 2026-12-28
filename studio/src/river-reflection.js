@@ -11,7 +11,7 @@ export function riverMirror(ctx,water,earth){
   const floor=new T.Plane(),corner=new T.Vector4(),clip=new T.Vector4();
   const ripple={value:0},daylight={value:new T.Vector3()};
   const lastView=new T.Matrix4(),lastLens=new T.Matrix4();
-  let target,last=-10,lastInstant;
+  let target,last=-10,lastInstant,lastHour;
   function draw(renderer,scene,camera,jeep,small,t,sun){
     daylight.value.copy(sun);
     const p=camera.getWorldPosition(view.position);
@@ -30,10 +30,10 @@ export function riverMirror(ctx,water,earth){
     // In an interactive photograph the viewer can move while the river
     // clock stands still. Cache a stationary shot, never the previous lens.
     if(ctx.riverPhoto){
-      if(target&&ctx.animalTime===lastInstant&&lastView.equals(camera.matrixWorld)&&
+      if(target&&ctx.hour===lastHour&&ctx.animalTime===lastInstant&&lastView.equals(camera.matrixWorld)&&
           lastLens.equals(camera.projectionMatrix))return;
       lastView.copy(camera.matrixWorld);lastLens.copy(camera.projectionMatrix);
-      lastInstant=ctx.animalTime;
+      lastInstant=ctx.animalTime;lastHour=ctx.hour;
     }else{
       lastInstant=undefined;
       if(target&&t>=last&&t-last<(small?.115:.067))return;
