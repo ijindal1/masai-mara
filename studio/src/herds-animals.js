@@ -2,7 +2,7 @@
 // bind-space coat coordinates so wrinkles and hair stay on the moving skin.
 import * as T from 'three';
 import {spottedHyena,roughCoat} from './hyena.js';
-import {elephantPose,heavyLeg,trunkRoom} from './heavy.js';
+import {elephantPose,elephantLeg,heavyLeg,trunkRoom} from './heavy.js';
 import {throughCrown} from './forest-light.js';
 import {washColour,washLight} from './river-hide.js';
 import {hippo} from './river-horse.js';
@@ -139,8 +139,7 @@ const profiles={
 function legs(m,b,E,c){
   const legs=[];
   for(const s of [-1,1])for(const fore of [true,false]){
-    const z=s*(E?fore?.41:.403:.325);
-    const x=E?(fore?.953:-1.285):(fore?.662:-.987);
+    const {restX:x,restZ:z}=E?elephantLeg(fore,s):{restX:fore?.662:-.987,restZ:s*.325};
     const knee=E?.846:.323;
     const hip=m.bone(fore?'shoulder':'hip',b.body,[x,E?1.944:.876,z]);
     const shin=m.bone('carpus',hip,[x,knee,z]);
@@ -320,8 +319,9 @@ export function newMammal(species,seed,mat,variant,cub=false){
     const ground=height&&track?{c:cos(mesh.rotation.y),s:sin(mesh.rotation.y),cp:cos(mesh.rotation.z),
       sp:sin(mesh.rotation.z),at:mesh.position,size:mesh.scale.x,height}:null;
     if(E){
-      elephantPose({body,head},f,step,effort,graze,t,seed,variant);
-      swat(chain,t,seed,step,effort,variant);
+      const rush=state.rush||0;
+      elephantPose({body,head},f,step,effort,graze,t,seed,variant,rush);
+      swat(chain,t,seed,step,effort,variant,rush);
     }
     if(!E&&!L){
       mat.userData.soaked=state.inWater||0;

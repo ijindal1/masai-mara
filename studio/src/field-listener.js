@@ -24,13 +24,18 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   const lip=entry!=null?smooth((entry+1.12)/.86)*near(entry,0,.84):0;
   const quiet=(1-.82*hold)*(1-.52*lip)*(1-.36*release);
   let herd=0,group=0,water=0,stream=0,mass=0,side=0;
+  let surge=0,hooves=0,hoofSide=0;
   let elephant,elephantD=68,cat,catD=36,hit,hitD=102;
   for(const a of field.creatures){
     if(a.active===false)continue;
     const dx=a.x-x,dz=a.z-z,dist2=dx*dx+dz*dz+height*height;
     if(dist2>11664)continue;
     const d=sqrt(dist2),pan=(dx*co+dz*si)/(d+1);
-    if(a.kind==='Elephant'&&!a.young&&d<elephantD){elephant=a;elephantD=d}
+    const heavy=a.kind==='Elephant';
+    if(heavy){
+      if(!a.young&&d<elephantD){elephant=a;elephantD=d}
+      surge=max(surge,(a.rush||0)*near(d,35,80));
+    }
     if(a.kind==='Lion'&&d<catD){cat=a;catD=d}
     if(a.kind==='Wildebeest'){
       const weight=near(d,10,94)*(.095+.905*smooth(a.speed/4.8))*(a.inRiver?.17:1);
@@ -44,12 +49,16 @@ export function fieldMix(field,yaw=0,camera,playing=true){
     // Count running bodies on land. The close feet are also sounded
     // individually. No hoof roll follows an animal into the water.
     if(a.inRiver||a.lift>0||!(a.speed>.6))continue;
-    const heavy=a.kind==='Elephant';
     const weight=heavy?1.62:a.kind==='Zebra'||a.kind==='Wildebeest'?1:a.kind==='Lion'?.29:.13;
     const w=weight*near(d,9,76)*smooth((a.speed-.6)/(heavy?2.8:5.5));
     mass+=w;side+=w*pan;
+    // Broad elephant pads already have a sustained tail at every landing.
+    // Keep their weight in the ambient mix, out of the dry hoof cluster.
+    if(!heavy){hooves+=w;hoofSide+=w*pan}
   }
   return {scene:field,time:t,ear,playing,quiet,gusts,elephant,elephantD,cat,catD,hit,
+    family:field.log?.entry?.id==='family',surge,
+    hoofRush:hooves/(hooves+4.5)*(1-.73*release),hoofSide:.71*hoofSide/(1+hooves),
     windPan:(co+.34*si)*.22*gusts,
     herd:herd/(herd+6),group:.65*group/(1+herd),
     water:water/(water+1.92),stream:.69*stream/(.4+water),

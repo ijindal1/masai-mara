@@ -40,7 +40,10 @@ export function besideFlank(l,m,f){
   // behind a larger animal stays clear of its hind feet.
   const approach=min(2.91,max(0,abs(gap)-(1-room)*(2.11*size+2.37*m.size+.28)-.27));
   const travelled=f*l.len;
-  const first=4.3+1.37*sin(m.phase*2.63+phase),length=9.83+2.61*cos(m.phase*3.);
+  // During the hurry, save the final few metres of catching up for
+  // when the adult shortens its stride again.
+  const first=(l.hurry?9.5:4.3)+1.37*sin(m.phase*2.63+phase);
+  const length=(l.hurry?20.6:9.83)+2.61*cos(m.phase*3.);
   const envelope=smooth(first,first+length,travelled)*(1-smooth(l.len-14,l.len-1,travelled));
   const settle=.87+.117*cos(.27*travelled+m.phase);
   const attend=smooth(1.4,4.8,travelled)*(1-smooth(5.14,11,travelled));

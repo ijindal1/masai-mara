@@ -26,7 +26,7 @@ const stories={
   gazelle:['Mara Triangle','Four feet in the air','A flick of the tail. A pause. Watch the legs.',
     [[.42,'Naserian','Watch the gazelle with the long horns.'],[5.98,'Naserian','There! All four feet off the ground.'],[9.19,'Daniel','That leap is called stotting.']]],
   family:['Keekorok plains','Keeping up','A calf hurries to keep pace in the late light.',
-    [[.65,'Naserian','Look at the little one.'],[8.28,'Naserian','Keep an eye on the little one’s trunk.']]],
+    [[.65,'Naserian','Look at the little one.']]],
   pod:['Mara North','Across the water','A hippo surfaces in a quiet bend. Listen for the reply.',
     [[.35,'Daniel','There, on the right. Just the tips of the ears.'],[7.81,'Daniel','That’s the one on the left answering.']]],
   browse:['Sekenani savanna','The last green tip','Watch a giraffe draw a thorny shoot towards its mouth.',
@@ -159,16 +159,21 @@ export function reportFrame(ctx,aspect,camera=false){
       zoom:clamp(power,1,9.45),lift:1};
   }
   if(entry.id==='family'&&!camera){
-    // Start on the space between them. As the calf catches up, come
-    // down to its eye level, with the adult still framing the far side.
-    const close=ramp(1.2,8.1)*(1-ramp(10.52,15.99));
-    const weight=.51+.43*close;
-    const target={...a,x:a.x+(b.x-a.x)*weight,z:a.z+(b.z-a.z)*weight,size:1};
+    // Give the adults room to accelerate, then follow the calf in
+    // under their shoulders. Come back up as the family settles.
+    const push=ramp(3.46,9.19),release=ramp(11.15,15.98);
+    const close=push*(1-release);
+    const weight=.46+.39*close;
+    const lead=.61*close+.74*ramp(3.21,5.53)*(1-push);
+    const target={...a,x:a.x+(b.x-a.x)*weight+lead*Math.cos(b.angle),
+      z:a.z+(b.z-a.z)*weight-lead*Math.sin(b.angle),size:1};
     const distance=dist(ctx.driver,target),p=aimAt(ctx,target);
-    const gate=15.9-10.14*close;
+    // Split the difference between linear framing and a constant
+    // zoom ratio so that the last metre eases in gently.
+    const gate=16.7-12.45*close-3.15*release-3.32*close*(1-close);
     const portrait=min(1,Math.pow(aspect/1.52,.62));
-    return {yaw:p.yaw,pitch:p.pitch-(.81+1.04*close)/distance,
-      zoom:clamp(distance*1.46/gate*portrait,1,13.5),lift:1};
+    return {yaw:p.yaw,pitch:p.pitch-(1.14+.99*close)/distance,
+      zoom:clamp(distance*1.46/gate*portrait,1,14.3),lift:1};
   }
   const weight=fight?.701-.185*ramp(2.23,6.32):.53;
   const target={...a,x:a.x+weight*(b.x-a.x),z:a.z+weight*(b.z-a.z),size:1};

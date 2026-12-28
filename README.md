@@ -8,6 +8,8 @@ Use a browser with WebGL 2 and hardware acceleration. Drag or swipe to look arou
 
 With sound on, you can hear individual footfalls, alarm calls and the splash of the first wildebeest. Wind moves through the grass and carries dust from the herd. Naserian occasionally speaks during drives and wildlife replays. Her short recorded reactions use a fictional voice generated with OpenAI Sound. Dialogue remains captioned. The two films on the opening screen have no narration.
 
+For the elephant family, open **Menu → Wildlife replays → Elephants and calf**. Watch for dust as the adults quicken their pace and listen for the calf’s reply. Drag the timeline to follow the footsteps again.
+
 Progress and journal photographs stay in the current browser. A visit saved in the offline file and a visit on the website use separate browser storage.
 
 ## Step into a photograph

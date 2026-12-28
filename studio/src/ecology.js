@@ -1,3 +1,5 @@
+import {familyPass,familyPace} from './family-pace.js';
+import {followTrail} from './herd-trail.js';
 import {besideAdults,besideFlank} from './calves.js';
 import {feedingGrounds,foragePlan} from './feeding-grounds.js';
 import {tripStorage} from './storage.js';
@@ -227,6 +229,7 @@ function leg(h,index,day,preceding=day){
   const tempo=h.kind==='Hippo'?.56+day.evening*.67:1+.12*day.cool-.13*day.wet;
   const duration=min(h.period-depart-14,max(5,len/(h.pace*tempo*(.82+.51*r()))+3));
   const trip={from,to,axis,len,depart,duration,period:h.period,curve:(r()-.5)*min(12,len*.19),day};
+  if(h.kind==='Elephant')trip.hurry=familyPass(trip,h.members);
   if(h.kind==='Lion'&&day.heat>.42&&depart>21){
     const parent=h.members.find(m=>!m.young&&!m.variant)??h.members[0];
     const cub=h.members.find(m=>m.young&&dist(m,parent)<6.5);
@@ -278,12 +281,12 @@ function herbivore(l,m,t,time){
   const duration=escape?.duration??min(l.duration/m.pace,l.period-start-6);
   const bolt=escape?.portion??0;
   const rush=flight?progress(age,escape.sprint):0;
-  const walk=progress(age,duration);
-  const f=besideFlank(l,m,bolt*rush+(1-bolt)*walk);
+  const pace=l.hurry&&familyPace(l,m,start,duration,progress);
+  const f=pace?pace.position(t):besideFlank(l,m,bolt*rush+(1-bolt)*progress(age,duration));
   const bend=l.curve+sin(m.withAdult?.phase??m.phase)*min(1.15,l.len*.04);
   const p=move(l.from,l.to,f,bend);
   const walks=m.kind==='Elephant'||m.kind==='Giraffe'||m.kind==='Zebra'||m.kind==='Wildebeest';
-  if(walks&&!alarm&&m!==l.duel?.a&&m!==l.duel?.b)p.motion={f,bend,start,end:start+duration};
+  if(walks&&!alarm&&m!==l.duel?.a&&m!==l.duel?.b)p.motion={f,bend,start,end:start+duration,pace};
   // Hold a loose formation while travelling. Individuals crop a different
   // patch of grass, halt and raise their heads on independent rhythms.
   const wandering=sin(m.phase*1.87+time*.18)*sin(time*.088+m.phase);
@@ -461,6 +464,19 @@ function sample(h,m,l,age,time,space){
   const browse=browsing(m,l,age,time);
   let face=m.angle+.18*sin(time*.11+m.phase)*(1-(browse?.settled||0));
   let track=p.motion?fieldSteps(l,p.motion,m,age,traits[m.kind][4]):null;
+  // Contact particles can be reconstructed from the trail after a jump.
+  // This samples only this animal, without advancing the population.
+  const trailAt=m.kind==='Elephant'&&p.motion?.trail?secondsAgo=>{
+    const t=age-secondsAgo;
+    if(t<0)return;
+    const {trail}=p.motion;
+    const motion=pathAt(t).motion;
+    motion.trail=trail;
+    const at=followTrail(trail,motion.f);
+    const speed=trail.length*(pathAt(t+.09).motion.f-pathAt(t-.09).motion.f)/.18;
+    const track=fieldSteps(l,motion,m,t,traits.Elephant[4]);
+    return {x:at.x,z:at.z,size:m.size,angle:track.angle,track,speed,rush:track.rush||0};
+  }:undefined;
   const turning=track?.turn?track.weight:0;
   let angle=track?.angle??angleMix(face,heading(a,b),walking);
   if(p.spar)angle=angleMix(angle,p.contest,p.spar);
@@ -522,6 +538,7 @@ function sample(h,m,l,age,time,space){
     }
   }
   return {id:m.id,kind,browse,phase:m.phase,waterborne,call,submerge,young:m.young,group:h.id,size:m.size,variant:m.variant,x:p.x,z:p.z,angle,vx:(p.spar||p.facing||patrol)?(b.x-a.x)/.18:speed*ahead,vz:(p.spar||p.facing||patrol)?(b.z-a.z)/.18:speed*side,
+    ...(kind==='Elephant'?{rush:track?.rush||0,trailAt}:{}),
     ...(kind==='Elephant'&&m.i===0&&p.motion?.trail?{escortPath:p.motion,elapsed:age,restAngle:m.angle}:{}),
     speed,stride:walking,track,pivot:p.pivot,backstep:p.backstep,step:track?tau*(restingPhase(track.long)+track.progress):((p.phase-(p.runMeters||0))*traits[kind][4]+(p.runMeters||0)*(kind==='Lion'?boundRate:1.84))/m.size+m.phase,
     run,stalk:p.stalk||0,graze,look:(track?.lead??p.headLead??0)+alert*.76+attention*(hunter&&l.cat.stalk?.081:.52)*(1-(p.attention||0))*sin(.59*time+m.angle)*(1-(p.spar||0))*(1-(p.greeting||p.nuzzle||0)),turnToCub,

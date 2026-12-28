@@ -184,21 +184,66 @@ function whoop(ctx,round){
 export const risingWhoop=ctx=>whoop(ctx,false);
 export const roundWhoop=ctx=>whoop(ctx,true);
 
-// The call starts low in the chest and opens out through the trunk.
-// Keep the rough upper partials present on speakers with little bass.
-export function elephantCall(ctx){
-  const body=formant(91+noise()*7,41),trunk=formant(184+noise()*14,77);
-  const throat=formant(348,101),f=26+noise()*2;
-  let phase=0,air=0,drift=0;
-  return sample(ctx,2.46+noise()*.24,(t,u)=>{
-    air+=.13*(noise()-air);
-    drift+=.0017*(air-drift);
-    const open=sin(PI*u)**.7*(.83+.17*sin(10*t+.72*sin(7*t)));
-    phase+=tau*f*(.93+.24*open-.11*u+.026*sin(24*t)+.94*drift)/rate;
-    const pulse=max(0,cos(phase))**5-.17+.31*air;
-    return open*(.011*body(pulse)+.019*trunk(pulse)+.017*throat(pulse)+.027*air);
+// A low, irregular throat pulse under a brief, reedy lift. Let a little
+// of the nasal resonance carry on speakers too small for the low rumble.
+// A calf calls in a shorter arc with more air at the end of the note.
+function contactCall(ctx,young){
+  const f=young?73+noise()*6:30+noise()*2;
+  const chest=formant(young?202:126,97),throat=formant(young?355:231,132);
+  const nasal=formant(young?612:438,194),buzz=formant(young?1350:980,362);
+  const tone=(young?584:436)*(1+.043*noise());
+  let phase=0,reed=0,air=0,drift=0,tremor=0;
+  return sample(ctx,young?1.09+.08*noise():2.04+.12*noise(),(t,u)=>{
+    air+=.26*(noise()-air);
+    drift+=.005*(air-drift);
+    tremor+=.00087*(drift-tremor);
+    const swell=sin(PI*u)**.76;
+    const lift=min(1,t*(young?10:3.7))*exp(-3.5*(u-.28)**2);
+    const quiver=.029*sin(32*t+1.5*sin(8*t))+.013*sin(77*t)+1.14*drift+2*tremor;
+    const breath=1+.124*sin(33*t+2*lift)+.08*sin(61*t)+2.4*tremor;
+    phase+=tau*f*(.87+.42*lift-.16*u+quiver)/rate;
+    const pulse=(max(0,cos(phase))**9-.13)*(.88+.23*air)+.22*air;
+    reed+=tau*tone*(.74+.44*lift+.028*sin(13*u)-.41*u+quiver+.042*sin(phase))/rate;
+    const grit=young?0:sin(phase+.7)*.29+.86*drift;
+    const rasp=Math.tanh((1.96*sin(reed)+1.37*sin(reed*2+.55))*(1+grit)+
+      (young?.8:2.53)*air+.48*sin(phase));
+    const body=.009*chest(pulse)+.017*throat(pulse)+.038*nasal(pulse);
+    const call=.041*rasp+.084*buzz(rasp)+.106*air;
+    const rough=young?0:grit*call+.15*body+.045*air;
+    const flare=min(1,max(0,(u-.095)*24))*exp(-11*(u-.31)**2);
+    return .35*Math.tanh(3*swell*breath*(body+(call+rough)*flare+.041*air));
   });
 }
+export const elephantCall=ctx=>contactCall(ctx,false);
+export const calfCall=ctx=>contactCall(ctx,true);
+
+// A broad pad loads progressively. Pressure reaches the ground first,
+// then the heel settles through the loose topsoil. Leave the low tails
+// long enough to overlap the next foot without adding extra footfalls.
+function padStep(ctx,front){
+  // A nearby adult's front pad transfers the weight of the shoulders.
+  // A short hollow knock carries the impact above the rolling low end.
+  const wood=formant(372+noise()*58,157),base=137+noise()*13;
+  const earth=formant(69+noise()*9,54),pad=formant(167+noise()*18,107);
+  const grass=formant(486+noise()*86,322),heel=.047+noise()*.014;
+  let air=0,soil=0;
+  return sample(ctx,.56,t=>{
+    const n=noise();
+    air+=.39*(n-air);
+    soil+=.094*(air-soil);
+    const load=min(1,t*49)*exp(-9.1*t)+.42*exp(-33*abs(t-heel));
+    const brush=exp(-20*abs(t-heel-.023))+.22*exp(-32*abs(t-.17));
+    const low=.053*earth(soil)+.107*pad(air)+.147*soil;
+    const scuff=.058*grass(air)+.047*(air-soil)+.009*n;
+    if(!front)return .3*Math.tanh(3.2*(load*low+brush*scuff));
+    const hit=min(1,170*t)*exp(-19*t);
+    const knock=sin(tau*(base*t+.86*(1-exp(-67*t))))+.46*sin(tau*t*(base*2.36-327*t));
+    const strike=hit*(.196*knock+.51*wood(air)+.25*air);
+    return .55*Math.tanh(2.3*(load*low+brush*scuff+strike));
+  });
+}
+export const elephantStep=ctx=>padStep(ctx,false);
+export const elephantStamp=ctx=>padStep(ctx,true);
 
 // The same turbulent air sounds shorter and higher through the lioness's
 // muzzle. There is a little catch at the end of the longer elephant breath.

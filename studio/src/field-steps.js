@@ -48,6 +48,11 @@ export function fieldSteps(trip,motion,member,t,rate){
   const at=onArc(arc,f),tangent=axis+atan2(at.s,at.c);
   if(walking){
     const length=trail?len:len+8*bend*bend/(3*len);
+    if(padded&&motion.pace){
+      const pace=motion.pace,steps=pace.steps(length,rate*1.048);
+      return {arc,progress:pace.progress(f)*steps,steps,at,angle:tangent,size,long,weight:1,
+        fraction:pace.fraction,rush:pace.rush(t)};
+    }
     const steps=max(2,round(length*rate/(2*PI*size)*(padded?1.048:1)));
     return {arc,progress:f*steps,steps,at,angle:tangent,size,long,weight:1};
   }
@@ -67,7 +72,10 @@ export function fieldSteps(trip,motion,member,t,rate){
 }
 
 export function plantAt(path,step){
-  if(path.arc)return onArc(path.arc,step/path.steps);
+  if(path.arc){
+    const u=step/path.steps;
+    return onArc(path.arc,path.fraction?path.fraction(u):u);
+  }
   if(path.turn){
     const angle=path.turn*step/path.steps;
     return {x:0,z:0,c:cos(angle),s:sin(angle)};

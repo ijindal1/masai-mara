@@ -40,45 +40,68 @@ export function hoofDust(root){
   geo.setIndex([0,1,2,0,2,3]);geo.instanceCount=0;
   const banks=()=>new T.InstancedBufferAttribute(new Float32Array(4*capacity).fill(-80),4).setUsage(T.DynamicDrawUsage);
   const plant=banks(),kick=banks();
-  geo.setAttribute('plant',plant);geo.setAttribute('kick',kick);
+  const pad=new T.InstancedBufferAttribute(new Float32Array(3*capacity),3).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('plant',plant);geo.setAttribute('kick',kick);geo.setAttribute('pad',pad);
   const clock={value:0},amount={value:1},daylight={value:1},sun={value:new T.Vector3()};
-  const windRun=windTravel();
+  const windRun=windTravel(),calfRange={value:0};
   const mat=new T.ShaderMaterial({
-    uniforms:{clock,amount,daylight,sun,windRun,eddy:{value:turbulence()}},transparent:true,depthWrite:false,
+    uniforms:{clock,amount,daylight,sun,windRun,calfRange,eddy:{value:turbulence()}},transparent:true,depthWrite:false,
     vertexShader:driftField+`
-      uniform float clock,amount,daylight;
+      uniform float clock,amount,daylight,calfRange;
       uniform vec3 sun;
       attribute vec4 plant,kick;
+      attribute vec3 pad;
       varying vec2 uvLocal,drift;
-      varying float opacity,incident;
+      varying float opacity,incident,amber;
       void main(){
         float t=clock-plant.w,r=kick.z;
+        float size=pad.x,hurry=pad.y,fine=pad.z;
         float f=t/(1.85+min(1.,kick.w)*2.33+r*1.18);
+        if(size>0.)f=t/(1.17+.81*r+3.31*fine);
         if(f<0.||f>=1.||amount<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
         float root=sqrt(f);
         // The heaviest grains stay low while fine dust peels away.
         vec2 travel=driftAt(t)*(.53+.69*r);
-        vec2 driftXZ=travel+kick.xy*(1.-exp(-3.7*t));
+        float spread=1.-exp(-3.7*t);
         float rise=(.26+.97*r)*root+f*min(1.,kick.w)*.89+.08*travel.x;
+        float width=.067+(.65+.54*r)*root+f*(.62+kick.w);
+        float height=.62+.17*r+f*.16;
+        float soil=amount;
+        amber=0.;
+        if(size>0.){
+          // Coarse grains fan out at the ankle. Finer dust catches
+          // the wind, rolls over and settles.
+          float energy=size*(.62+.38*hurry);
+          spread=1.-exp(-8.6*t);
+          travel*=.37+.83*fine;
+          float roll=sin(3.14159*pow(f,.72));
+          rise=energy*((.22+.19*r)*spread+(.11+fine*(.69+.51*r))*roll);
+          width=energy*(.18+(.44+.36*r+fine*.87)*root+f*(.37+.58*fine));
+          height=.51+.18*r+.26*fine;
+          soil=mix(amount,min(1.,1.53*sqrt(amount)),hurry);
+          amber=hurry*(.76+.24*fine);
+        }
+        vec2 driftXZ=travel+kick.xy*spread;
         vec3 p=plant.xyz+vec3(driftXZ.x,rise,driftXZ.y);
         vec4 eye=modelViewMatrix*vec4(p,1.);
         float backscatter=pow(max(dot(normalize(p-cameraPosition),sun),0.),4.);
-        float width=.067+(.65+.54*r)*root+f*(.62+kick.w);
-        float height=.62+.17*r+f*.16;
         vec2 slip=(viewMatrix*vec4(travel.x,0.,travel.y,0.)).xy;
         eye.xy+=position.xy*vec2(1.32,height)*width+slip*position.y*.21;
         uvLocal=position.xy;
         drift=vec2(r*12.+kick.x-t*.051,kick.y+r*.917-t*.127);
         float visibility=smoothstep(.28,2.1,-eye.z)*(1.-smoothstep(82.,185.,-eye.z));
+        // Thin the nearer veil in the long-lens family shot. Keep the
+        // low kicks and the light behind the calf at full strength.
+        visibility*=1.-.59*fine*smoothstep(.3,3.9,calfRange+eye.z);
         float sustain=1.-f;
-        opacity=visibility*amount*kick.w*(.312+.233*backscatter)*smoothstep(.003,.034,f)*sustain*sustain;
+        opacity=visibility*soil*kick.w*(.312+.233*backscatter)*smoothstep(.003,.034,f)*sustain*sustain;
         incident=daylight*(.76+.32*r+.67*backscatter);
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`
       uniform sampler2D eddy;
       varying vec2 uvLocal,drift;
-      varying float opacity,incident;
+      varying float opacity,incident,amber;
       void main(){
         float d=dot(uvLocal,uvLocal);
         if(d>1.)discard;
@@ -86,8 +109,9 @@ export function hoofDust(root){
         float detail=texture2D(eddy,.76*uvLocal-.5*drift+.1*noise).r;
         float falloff=clamp(1.-d+d*(noise.g-.51)*.79,0.,1.);
         float density=falloff*falloff*(.12+1.15*noise.r+.54*detail)*(.74+.58*noise.g);
-        vec3 colour=vec3(.683,.473,.286)*incident*(.88+.24*noise.g+.19*uvLocal.y);
-        gl_FragColor=vec4(colour,opacity*density);
+        vec3 soil=mix(vec3(.683,.473,.286),vec3(1.09,.685,.326),amber);
+        vec3 colour=soil*incident*(.88+.24*noise.g+.19*uvLocal.y);
+        gl_FragColor=vec4(colour,min(1.-.57*amber,opacity*density));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -96,14 +120,27 @@ export function hoofDust(root){
   dust.frustumCulled=false;dust.name='Dust from hooves';dust.visible=false;root.add(dust);
   let cursor=0,latest=-100,random=12821,changed=false;
   const roll=()=>((random=Math.imul(random,1664525)+1013904223|0)>>>0)/4294967296;
-  function clear(){cursor=geo.instanceCount=0;latest=-100;dust.visible=false}
-  function puff(x,y,z,t,angle,velocity,strength){
-    const r=roll(),back=velocity*(.19+.6*roll()),side=(roll()-.5)*(.41+.46*velocity);
+  function clear(){cursor=geo.instanceCount=0;latest=-100;dust.visible=false;calfRange.value=0}
+  function deposit(x,y,z,t,angle,back,side,r,strength,size=0,rush=0,fine=0){
     const u=cos(angle),v=-sin(angle);
     plant.setXYZW(cursor,x,y+.074,z,t);
-    kick.setXYZW(cursor,-back*u-side*v,-back*v+side*u,r,strength*(.73+roll()*.57));
+    kick.setXYZW(cursor,-back*u-side*v,-back*v+side*u,r,strength);
+    pad.setXYZ(cursor,size,rush,fine);
     cursor=(cursor+1)%capacity;geo.instanceCount=min(capacity,geo.instanceCount+1);
     latest=t;changed=true;
+  }
+  function puff(x,y,z,t,angle,velocity,strength){
+    const r=roll(),back=velocity*(.19+.6*roll()),side=(roll()-.5)*(.41+.46*velocity);
+    deposit(x,y,z,t,angle,back,side,r,strength*(.73+roll()*.57));
+  }
+  function landing(x,y,z,t,angle,side,size,speed,rush=0){
+    // Seed by the planted pad so replay order cannot change the shape.
+    let seed=Math.imul(Math.round(x*100),73856093)^Math.imul(Math.round(z*100),19349663);
+    const sample=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+    const push=(.23+.27*T.MathUtils.smoothstep(speed,.65,2.7)+.82*rush)*size;
+    const back=(.14+.39*sample())*size,fan=(.14+.32*sample())*size*side;
+    deposit(x,y,z,t,angle,back,fan,sample(),push*(.81+.41*sample()),size,rush);
+    if(rush>.01)deposit(x,y,z,t,angle,back*1.42,fan*.62,sample(),(.55+.49*sample())*rush*size,size,rush,1);
   }
   // A photograph can be opened at a different frame rate or run in
   // reverse. Sample the last few seconds on a fixed grid in herd time,
@@ -137,6 +174,9 @@ export function hoofDust(root){
     clock.value=age;
   }
   return {
+    lifetime,
+    rewind(t,range){clear();clock.value=t;calfRange.value=range},
+    landing,
     emit(x,y,z,t,strong,power=1,angle=0){
       if(t<latest)clear();
       puff(x,y,z,t,angle,strong?1:.39,power*(strong?.92:.39));
@@ -154,7 +194,7 @@ export function hoofDust(root){
       windRun.update(animalTime);
       apparent('Sun',day.hour,day.green,sun.value);
       daylight.value=day.afterDark?.055:1-.51*day.evening;
-      if(changed){plant.needsUpdate=kick.needsUpdate=true;changed=false}
+      if(changed){plant.needsUpdate=kick.needsUpdate=pad.needsUpdate=true;changed=false}
     }
   };
 }

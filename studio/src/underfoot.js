@@ -51,12 +51,12 @@ function trail(animal,x,z,c,s,length,width,fall){
   // A turning runner's shoulders can point away from its path.
   const motion=Math.hypot(animal.vx,animal.vz);
   if(motion>.36){c=animal.vx/motion;s=-animal.vz/motion}
-  const speed=min(13,animal.speed);
-  const reach=length*.6+speed*.24;
+  const speed=min(13,animal.speed),rush=animal.rush||0;
+  const reach=length*.6+speed*(.24+.16*rush);
   fall*=1-T.MathUtils.smoothstep(animal.lift||0,.05,.71);
   if(!fall)return;
-  const force=fall*T.MathUtils.smoothstep(speed,.36,1.9)*(91+speed*5);
-  press(x-reach*c,z+reach*s,c,s,reach,width*.95,0,force,true);
+  const force=fall*T.MathUtils.smoothstep(speed,.36,1.9)*(91+speed*5+66*rush);
+  press(x-reach*c,z+reach*s,c,s,reach,width*(.95+.08*rush),0,force,true);
 }
 let active=false;
 const visited=new Set();
@@ -120,8 +120,12 @@ export function groundContact(eye,items,light,zoom=1,lens=0,column=null){
       // that wider patch bend further than the animal's actual shadow.
       press(x+head*c,z-head*s,c,s,scale*2.87,scale*2.383,51*fall*settle,181*fall*settle);
     }
+    // Keep a rushing family's flattened wake visible at the edge of
+    // the field too, as the viewer lifts the binoculars.
+    const nearby=1-T.MathUtils.smoothstep(edge,28,35);
+    const wake=nearby+(fall-nearby)*(target.animal?.rush||0);
+    if(wake)trail(target.animal,x,z,c,s,scale*length,scale*width,wake);
     if(edge>35)continue;
-    trail(target.animal,x,z,c,s,scale*length,scale*width,1-T.MathUtils.smoothstep(edge,28,35));
     let feet=tracks.get(rig);
     if(!feet){
       feet=rig.skeleton.bones.filter(b=>['pad','pastern','paw'].includes(b.name));

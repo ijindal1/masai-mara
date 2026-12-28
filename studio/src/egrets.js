@@ -34,11 +34,11 @@ function dart(guide,i,k,n,phase,side){
   if(!cache){cache=[[],[]];routes.set(trail,cache)}
   const hops=cache[i];
   if(hops[k])return hops[k];
-  const secs=max(.01,end-start);
+  const secs=max(.01,end-start),at=guide.escortPath.pace?.when??fraction;
   const motion=j=>{
     if(j===0&&trail.length>.001)return {takeoff:start-1.24+.26*i,duration:min(3.3,1.36+trail.length/n*.182)};
     const lift=.256+.325*i+.072*sin(3.103*phase+2.237*j);
-    const when=fraction((j+lift)/n),span=fraction((j+1)/n)-when;
+    const when=at((j+lift)/n),span=at((j+1)/n)-when;
     const takeoff=start+secs*when;
     const duration=min(span*secs*.938,1.08+trail.length/n*.106);
     return {takeoff,duration};

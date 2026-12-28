@@ -56,6 +56,7 @@ export function pastureLoop(x,z,w,h,yaw,direction,phase,grade=0){
 }
 
 export const restingPhase=giraffe=>giraffe?.526:.41;
+export const landingDelay=(front,rush)=>rush*(front?.08:.078);
 const ease=x=>x*x*(3-2*x);
 // Clip the first and last swing to the walking bout. Feet that have not
 // lifted yet stay at their old standing position. The last four landings
@@ -66,7 +67,10 @@ export function support(path,front,side,contact,lead){
   const first=wrap((1+contact)*.5-shift);
   const k=max(0,min(steps-1,floor(progress+.5-first)));
   const centre=k+first+(k===0?.263*(.424-first):k===steps-1?.263*(.576-first):0);
-  const reach=(1-contact)/2;
+  // As an elephant quickens, let the swing take more of the stride,
+  // keeping the landing stations fixed so a planted pad cannot slide.
+  // Even at full pace each foot stays down for over half the cycle.
+  const reach=(1-contact)/2+landingDelay(front,path.rush||0);
   const start=max(.006,centre-reach);
   const end=min(steps-.006,centre+reach);
   const u=max(0,min(1,(progress-start)/(end-start)));
@@ -76,7 +80,8 @@ export function support(path,front,side,contact,lead){
 export function foothold(path,leg,contact,lead,roll=0){
   const {long,steps,locate,length,from,at,size}=path;
   const {first,k,u}=support(path,leg.front,leg.side,contact,lead);
-  const footX=leg.restX+leg.shin.position.x+leg.foot.position.x;
+  // The heavy rig's pad sits directly below the shoulder or hip at rest.
+  const footX=leg.padded?leg.restX:leg.restX+leg.shin.position.x+leg.foot.position.x;
   const f=roll?ease(max(0,(u-roll)/(1-roll))):ease(u);
   const begin=k===0?k:k+first-.5,end=k+1===steps?k+1:k+first+.5;
   const distance=begin+(end-begin)*f;

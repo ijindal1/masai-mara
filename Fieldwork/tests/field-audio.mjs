@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {PerspectiveCamera} from 'three';
 import {fieldMix,filmStep} from '../../studio/src/field-listener.js';
-import {elephantCall,breath,heavyStep,hoofRoll} from '../../studio/src/field-audio.js';
+import {elephantCall,calfCall,elephantStep,elephantStamp,breath,heavyStep,hoofRoll} from '../../studio/src/field-audio.js';
 import {gust} from '../../studio/src/gust.js';
 import {passage} from '../../studio/src/passage.js';
 import {first,seed,ford,herdIds} from '../../studio/src/river-take.js';
@@ -14,6 +14,16 @@ camera.updateMatrixWorld();
 const drive=fieldMix(field),film=fieldMix(field,0,camera);
 assert(drive.rush===0&&film.rush>0&&film.side>0);
 assert.equal(film.elephantD,8);
+assert.equal(film.hoofRush,0);
+field.creatures[0].rush=1;
+assert.equal(fieldMix(field,0,camera).surge,1);
+assert.equal(fieldMix(field).surge,0);
+const zebra={kind:'Zebra',speed:6,x:-8,z:0};
+const running=fieldMix({...field,creatures:[zebra]},0,camera);
+const both=fieldMix({...field,creatures:[...field.creatures,zebra]},0,camera);
+assert.equal(both.hoofRush,running.rush);
+assert.equal(both.hoofSide,running.side);
+assert(both.rush>running.rush);
 assert.equal(film.gusts,gust(5));
 assert(film.quiet<.2);
 camera.rotation.y=Math.PI;
@@ -48,10 +58,15 @@ const ctx={createBuffer(channels,length,rate){
   const data=new Float32Array(length);
   return {getChannelData:()=>data};
 }};
-for(const make of [elephantCall,breath,heavyStep,hoofRoll]){
+for(const make of [elephantCall,calfCall,elephantStep,elephantStamp,breath,heavyStep,hoofRoll]){
   const sound=make(ctx).getChannelData(0);
   const peak=sound.reduce((p,v)=>Math.max(p,Math.abs(v)),0);
   assert(peak>.01&&peak<1);
+  if(make===elephantStamp){
+    // Leave a short audible attack above the sustained pad noise.
+    const energy=(start,end)=>sound.slice(start,end).reduce((s,v)=>s+v*v,0);
+    assert(energy(0,1920)>5*energy(4800,6720));
+  }
   assert(Math.abs(sound[0])<.001&&Math.abs(sound.at(-1))<.001);
 }
-console.log('Field sound passed camera, alarm, landing, river entry and sample checks.');
+console.log('Field sound passed camera, herd, alarm, landing, river entry and sample checks.');

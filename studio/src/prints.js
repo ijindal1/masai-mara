@@ -2,9 +2,9 @@
 // where the foot lands and release dust on toe-off, at the same spot.
 import * as T from 'three';
 import {hoofPhase,hoofLead} from './wildlife.js';
-import {support} from './pasture-loop.js';
+import {support,foothold} from './pasture-loop.js';
 import {hyenaPhase,hyenaSupport} from './hyena.js';
-import {heavySupport} from './heavy.js';
+import {heavySupport,elephantLeg,elephantRelease} from './heavy.js';
 import {contactTime,pawPhase} from './feline.js';
 const {sin,cos,hypot,min,max,PI,floor}=Math;
 const tau=PI*2;
@@ -204,8 +204,50 @@ export function wading(ctx){
   };
 }
 
+const pads=[true,false].flatMap(fore=>[-1,1].map(side=>elephantLeg(fore,side)));
+const landed=(before,after)=>after.u===1&&(before.u<1||before.k<after.k);
+
+// Sample the last few seconds of the actual family trail on a fixed
+// clock. The same support intervals and planted centres drive the rig,
+// even if the viewer arrives here by dragging the replay playhead.
+function familyDust(ctx,dust,ticks){
+  const rate=32,t=ctx.log.sec,now=floor(t*rate+1e-7);
+  const from=now-Math.ceil(dust.lifetime*rate);
+  const herd=ctx.creatures.filter(a=>a.kind==='Elephant'&&a.trailAt);
+  if(!herd.length)return;
+  const lead=hoofLead('Elephant');
+  const calf=herd.find(a=>a.id===ctx.log.entry.actors[1]);
+  dust.rewind(t,calf?hypot(calf.x-ctx.driver.x,calf.z-ctx.driver.z):0);
+  for(const tick of ticks.keys())if(tick<from||tick>now)ticks.delete(tick);
+  for(let tick=from;tick<=now;tick++){
+    const at=tick/rate;
+    if(!ticks.has(tick)){
+      const hits=[];
+      for(const animal of herd){
+        const a=animal.trailAt(t-at);
+        if(!a?.track.arc||a.speed<=.65)continue;
+        const prev=animal.trailAt(t-at+1/rate)?.track;
+        if(!prev?.arc||prev.progress>a.track.progress)continue;
+        for(const leg of pads){
+          const {front,side}=leg,duty=heavySupport(true,front);
+          const after=support(a.track,front,side,duty,lead);
+          if(after.u<1||!landed(support(prev,front,side,duty,lead),after))continue;
+          const p=foothold(a.track,leg,duty,lead,elephantRelease(front));
+          const u=leg.restX+p.reach,v=leg.restZ+p.lateral;
+          const c=cos(a.angle),s=sin(a.angle);
+          const x=a.x+a.size*(u*c+v*s),z=a.z+a.size*(v*c-u*s);
+          hits.push([x,ctx.height(x,z),z,at,a.angle,side,a.size,a.speed,a.rush]);
+        }
+      }
+      ticks.set(tick,hits);
+    }
+    for(const hit of ticks.get(tick))dust.landing(...hit);
+  }
+}
+
 export function stepMarks(root,ctx,dust){
   const ground=softGround(root,ctx);
+  const ticks=new Map();
   let previous=new Map(),active=new Map();
   return {
     begin:ground.advance,
@@ -233,7 +275,7 @@ export function stepMarks(root,ctx,dust){
         if(a.track&&trace.track){
           const before=support(trace.track,fore,side,duty(trace.run),lead);
           const after=support(a.track,fore,side,duty(a.run),lead);
-          land=before.u>0&&before.u<1&&after.u===1;
+          land=kind==='Elephant'?landed(before,after):before.u>0&&before.u<1&&after.u===1;
           lift=after.u>0&&after.u<1&&(before.u===0||before.u===1);
         }
         if(!land&&!lift)continue;
@@ -245,17 +287,16 @@ export function stepMarks(root,ctx,dust){
           if(road<3.04&&range<70)ground.write(a,x,z,angle);
           // A broad elephant pad pushes loose soil out as it lands. Its
           // weight can lift dust even at a walk, well before toe-off.
-          if(kind==='Elephant'&&!soft&&range<58&&a.speed>.65){
-            const push=(.33+.58*T.MathUtils.smoothstep(a.speed,.65,2.7))*a.size;
-            dust.emit(x,ctx.height(x,z),z,t,false,push*(road>3?.86:1),angle);
+          if(kind==='Elephant'&&!soft&&range<72&&a.speed>.65&&!(a.trailAt&&ctx.log?.entry.id==='family')){
+            dust.landing(x,ctx.height(x,z),z,t,angle,side,a.size,a.speed,a.rush);
           }
-          if(range<38){
+          if(range<38||kind==='Elephant'&&range<72){
             const level=(a.landings!=null?.223:kind==='Elephant'?1.48:kind==='Hippo'?1.24:kind==='Giraffe'?1.12:feline?.27:.81)*a.size*(.7+.46*a.run);
-            ctx.impacts.push({pad:feline||heavy,cat:feline,dx:x-driver.x,dz:z-driver.z,range,
+            ctx.impacts.push({pad:feline||heavy,cat:feline,fore,side,elephant:kind==='Elephant'?a:null,dx:x-driver.x,dz:z-driver.z,range,
               volume:level*min(1,8/max(1,range))*(1-T.MathUtils.smoothstep(range,19,38)),grass:road>3});
           }
         }
-        if(lift&&!soft&&(a.run>.18||road<3.08)){
+        if(lift&&!soft&&kind!=='Elephant'&&(a.run>.18||road<3.08)){
           const p=trace.feet[i]||{x,z};
           if(!feline||a.run>.24)dust.emit(p.x,ctx.height(p.x,p.z),p.z,t,a.run>.2,(a.landings!=null?.302:feline?.55:.86)*(road>3?.8:1),angle);
           trace.feet[i]=null;
@@ -267,6 +308,8 @@ export function stepMarks(root,ctx,dust){
     finish(){
       previous.clear();
       [active,previous]=[previous,active];
+      if(ctx.log?.entry.id==='family'&&!ctx.conditions.wet)familyDust(ctx,dust,ticks);
+      else ticks.clear();
       ground.update();
     }
   };

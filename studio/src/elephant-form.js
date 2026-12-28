@@ -345,7 +345,7 @@ export function switchTail(m,body,young) {
   }
   return chain;
 }
-export function swat(chain,t,phase,step,stride,young){
+export function swat(chain,t,phase,step,stride,young,rush=0){
   const period=t*(young?.949:.813)+phase;
   for(let i=0;i<chain.length;i++){
     const u=i/8;
@@ -355,7 +355,8 @@ export function swat(chain,t,phase,step,stride,young){
     const sway=.027*stride*sin(step-.282*i)+.051*sin(2.7*time+phase*.23);
     const direction=sin(.592*time-.14*i);
     chain[i].rotation.x=(sway+.307*throwOut*direction)*ease;
-    chain[i].rotation.z=ease*(-.027-.116*throwOut-.028*sin(time*1.57)+.063*u);
+    chain[i].rotation.z=ease*(-.027-.116*throwOut-.028*sin(time*1.57)+.063*u
+      -rush*(.065+.021*sin(2*step-.38*i)));
     chain[i].rotation.y=.045*sin(time*1.83);
   }
 }
