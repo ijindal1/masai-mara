@@ -64,6 +64,9 @@ export function encounters(root,ctx,obtain,targets){
     const next=new Map();bulls.clear();
     marks.begin();river.begin();leaps.begin();ctx.pod=null;ctx.rings?.begin();walker.begin(animalTime);
     for(const a of ctx.creatures){
+      // A first-person replay uses this animal's position for the eye.
+      // Omit its own rig from the shot without changing the simulation.
+      if(ctx.huntMode==='zebra'&&a.id===ctx.hunt.firstId)continue;
       if(a.passage&&!a.detail){
         if(a.foot&&a.range<123&&a.foot.soak<.12){
           const {x,z,angle,size,foot}=a;
@@ -142,7 +145,7 @@ export function encounters(root,ctx,obtain,targets){
       // Head turns and small startles respond locally to a motor, without
       // resetting the group's travel, or requiring an audience to move.
       const facing=wrap(atan2(z-driver.z,driver.x-x)-angle);
-      const motor=ctx.flight?0:1-smoothstep(range,6,18+abs(driver.speed)*1.7);
+      const motor=ctx.flight||ctx.hunt?0:1-smoothstep(range,6,18+abs(driver.speed)*1.7);
       const inView=1-smoothstep(abs(facing),2.13,3.029);
       const attention=inView*(a.activity==='stand'?0:(1-a.stride)*(1-(a.spar||0)))*motor*(.53+.45*cos(animalTime*.71+size*212));
       if(a.gate&&!ctx.flight)({graze,look}=watching(a,driver.x,driver.z,range));

@@ -1,0 +1,85 @@
+body.hunt-open #game>:not(#view,#travelStatus,#load){display:none!important}
+#hunt{
+  --edge:max(16px,min(3.5vw,4.4vh));--glass:#151c14ab;--trail:#ffb277;--watch:#83f0df;--quarry:#ffe09a;
+  position:fixed;inset:0;z-index:5;isolation:isolate;color:var(--canvas);font:14px/1.24 var(--sans);
+  background:linear-gradient(#10150fad,transparent 18%,transparent 63%,#10130ccf);
+  text-shadow:0 1px 6px #171810;
+}
+#huntStage,#huntTracks{position:absolute;inset:0;width:100%;height:100%}
+#huntStage{touch-action:none;outline:none;cursor:grab}
+#huntStage:active{cursor:grabbing}
+#huntTracks{pointer-events:none}
+#hunt.clean{background:none}
+#hunt.clean>:not(#huntStage){display:none}
+#hunt.clean #huntStage{cursor:none}
+#hunt button{min-height:44px;min-width:44px;gap:7px;font:inherit;border-radius:30px;color:inherit;text-shadow:inherit;white-space:nowrap}
+#hunt button:hover{background:#ffffff24}
+#hunt svg{width:18px;height:18px}
+.hunt-head,.hunt-time,.hunt-views,.hunt-events,#huntLegend{display:flex;align-items:center;justify-content:center}
+.hunt-head{position:absolute;top:max(env(safe-area-inset-top),var(--edge));left:max(env(safe-area-inset-left),var(--edge));gap:13px}
+.hunt-head strong{display:block;font:italic 420 32px/1 var(--serif);letter-spacing:-.035em}
+.hunt-head small{font-size:10px;font-weight:700;letter-spacing:.15em;text-transform:uppercase}
+#hunt #huntCinema{margin-left:-12px}
+#hunt #huntExit,#hunt #huntPlay,#hunt #huntRate,.hunt-views,#huntNotes{
+  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+}
+.hunt-dock{position:absolute;bottom:max(3.6vh,15px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(680px,94vw)}
+.hunt-time{gap:13px;margin:6px 0 11px}
+#hunt #huntPlay{width:96px}
+#hunt #huntPlay svg{width:15px;height:15px}
+#hunt.paused #huntPlay,#hunt button[aria-pressed=true]{color:var(--ink);background:var(--canvas);text-shadow:none;font-weight:700}
+#hunt #huntSeek{min-width:0;margin:0;height:44px}
+#huntTime{min-width:53px;text-align:right;white-space:nowrap;font:13px/1.2 ui-monospace,monospace}
+#hunt #huntRate{width:60px}
+.hunt-views{width:fit-content;max-width:100%;margin:auto;border-radius:40px;padding:4px}
+#hunt .hunt-views button{padding:0 19px}
+#hunt .hunt-views #huntAbove[aria-pressed=false]{color:var(--gold)}
+#huntHint{text-align:center;text-wrap:balance;font:italic 435 clamp(18px,2vw,24px)/1.18 var(--serif)}
+#huntNotes{padding:12px 14px 5px;border-radius:15px;max-width:570px;margin:auto;text-align:center;background:#10170fde}
+#huntLegend{gap:17px;font-size:11px;letter-spacing:.04em}
+#huntLegend span:before{content:'';display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:100%;background:var(--trail)}
+#huntLegend span:nth-child(2):before{background:var(--watch)}
+#huntLegend span:nth-child(3):before{background:var(--quarry)}
+#huntDetail{display:grid;align-items:center;text-wrap:balance;min-height:2.4em;padding:5px 0;font:430 19px/1.15 var(--serif)}
+#hunt .hunt-events button{padding:0 14px;font-size:13px;min-height:40px}
+@media(max-width:600px){
+  #hunt{font-size:13px}
+  .hunt-head{gap:8px}.hunt-head strong{font-size:25px}.hunt-head small{font-size:9px}
+  #hunt .hunt-views button{padding:0 10px}
+  #hunt #huntAbove svg{display:none}
+  .hunt-time{gap:6px;margin:5px 0}
+  #hunt #huntPlay{width:82px}
+  #huntTime{min-width:45px;font-size:12px}
+  #hunt #huntRate{width:49px;font-size:12px}
+  #huntNotes{padding:10px 4px 4px}
+  #huntDetail{font-size:17px;min-height:3em}
+  #hunt .hunt-events button{padding:0 10px;font-size:12px}
+}
+@media(max-width:370px){
+  #hunt{font-size:12px}
+  #hunt .hunt-views button,#hunt .hunt-events button{padding:0 6px}
+  #huntLegend{gap:10px}
+  .hunt-head{gap:5px}.hunt-head strong{font-size:21px}
+}
+@media(max-height:540px){
+  .hunt-head{top:6px}
+  .hunt-head small,#huntHint{display:none}
+  .hunt-head strong{font-size:23px}
+  .hunt-dock{bottom:max(5px,env(safe-area-inset-bottom));width:97vw}
+  #hunt .hunt-views button{padding:0 10px}
+  #hunt #huntAbove svg{display:none}
+  .hunt-time{gap:6px;margin:2px auto;width:min(95%,600px)}
+  #hunt .hunt-dock button{min-height:34px;font-size:12px}
+  #hunt #huntSeek{height:34px}
+  #huntNotes{padding:2px 5px;max-width:95%}
+  #huntDetail{font-size:16px;min-height:1.4em;padding:2px}
+  #huntLegend{font-size:10px}
+}
+@media(min-width:510px) and (max-height:520px){
+  #huntNotes{position:absolute;bottom:calc(100% + 6px);right:0;width:210px;min-height:165px;padding:9px 4px 4px}
+  #huntLegend{gap:7px}
+  #huntLegend span:before{width:6px;height:6px;margin-right:3px}
+  #huntDetail{min-height:4.1em;font-size:16px}
+  .hunt-events{display:grid;grid-template-columns:1fr 1fr}
+  #hunt .hunt-events button{padding:0 3px}
+}

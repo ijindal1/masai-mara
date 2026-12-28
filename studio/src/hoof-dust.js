@@ -107,22 +107,23 @@ export function hoofDust(root){
   const contacts=new Map();
   let crossing;
   function photograph(ctx){
-    const {r,age,group}=ctx.passage;
-    crossing??=passage(ctx.wildlifeSeed);
+    const {r,age,group}=ctx.hunt?{age:ctx.huntTime}:ctx.passage;
+    if(!ctx.hunt)crossing??=passage(ctx.wildlifeSeed);
     clear();
-    const now=Math.floor(age*4),from=now-Math.ceil(4*lifetime);
+    const rate=ctx.hunt?8:4;
+    const now=Math.floor(age*rate),from=now-Math.ceil(rate*lifetime);
     for(const tick of contacts.keys())if(tick<from||tick>now)contacts.delete(tick);
     for(let tick=from;tick<=now;tick++){
-      const t=tick/4;
+      const t=tick/rate;
       if(!contacts.has(tick)){
-        const list=[],here=[];
-        crossing(r.stop.x,r.stop.z,ctx.animalTime-age+t,ctx.conditions,list);
+        const list=ctx.hunt?ctx.hunt.sample(t).animals:[],here=[];
+        if(!ctx.hunt)crossing(r.stop.x,r.stop.z,ctx.animalTime-age+t,ctx.conditions,list);
         for(const a of list){
-          if(a.group!==group||a.run<.16||a.lift>.04||a.inRiver||cos(a.step*2)<-.12)continue;
+          if((!ctx.hunt&&a.group!==group)||a.run<.16||a.lift>.04||a.inRiver||cos(a.step*2)<-.12)continue;
           const x=a.x-.46*cos(a.angle),z=a.z+.46*sin(a.angle);
           const bed=ctx.bank(x,z);
-          if(!bed||Math.abs(bed.u)<bed.width+.2)continue;
-          here.push({x,z,y:ctx.height(x,z),angle:a.angle,force:.29+.38*a.run});
+          if(!ctx.hunt&&(!bed||Math.abs(bed.u)<bed.width+.2))continue;
+          here.push({x,z,y:ctx.height(x,z),angle:a.angle,force:ctx.hunt?a.run*(a.kind==='Lion'?.46:1.1):.29+.38*a.run});
         }
         contacts.set(tick,here);
       }
@@ -138,8 +139,8 @@ export function hoofDust(root){
       if(strong&&power>=.57)puff(x,y,z,t,angle,.56,power*.57);
     },
     update(t,day,photo){
-      if(photo&&Number.isFinite(photo.passage?.age)){
-        t=photo.passage.age;
+      if(photo&&Number.isFinite(photo.huntTime??photo.passage?.age)){
+        t=photo.huntTime??photo.passage.age;
         photograph(photo);
       }else if(crossing){clear();contacts.clear();crossing=null}
       if(t<clock.value||!day.dust||t-latest>lifetime)clear();

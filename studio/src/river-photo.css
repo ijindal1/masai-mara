@@ -98,3 +98,17 @@ body.river-sunset #view{filter:saturate(.89) contrast(1.06)}
 @media(max-height:520px) and (max-width:394px){
   .rf-print{top:64px;left:var(--rf-edge);right:auto}
 }
+
+.rf-stage.rf-hover:not(:active){cursor:pointer}
+#riverPhoto[data-prompt=seek] #rfSeek{filter:drop-shadow(0 0 4px #efcd7e)}
+#riverPhoto[data-prompt=wide] #rfWide{background:var(--rf-glass)}
+#riverPhoto[data-prompt=take] #rfTake,
+#riverPhoto[data-prompt=wide] #rfWide{
+  box-shadow:0 0 0 2px #34251758,0 0 0 4px #fff2c2ba;
+}
+@media(prefers-reduced-motion:no-preference){
+  #riverPhoto[data-prompt] .rf-tip{animation:rf-reveal .47s ease-out}
+  #riverPhoto[data-prompt=take] #rfTake,
+  #riverPhoto[data-prompt=wide] #rfWide{transition:box-shadow .6s ease-out}
+}
+@keyframes rf-reveal{from{opacity:0;transform:translateY(4px)}}

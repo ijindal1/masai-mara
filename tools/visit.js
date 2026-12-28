@@ -37,7 +37,7 @@
     let opened = false, entered = false, lastBody = '', version = 0;
     let active = 0, next = 15, timer, retry, retries = 0, stopped = false;
     let interacted = false, route = 'explore', glassesUp = false;
-    let riverEntries = false, pendingPhotos = 0;
+    let riverEntries = false, huntEntry = false, pendingPhotos = 0;
     let lastInput = 0, lastFrame = null;
     function send() {
       clearTimeout(timer); timer = undefined;
@@ -61,7 +61,8 @@
           keepalive: true, cache: 'no-store'
         }).then(r => {
           // A previous Pages Function accepts only the original entry names.
-          // Keep sending 'scene' until this endpoint acknowledges both new ones.
+          // Fall back to 'scene' until the endpoint acknowledges a new category.
+          if (r.ok && r.headers?.get('X-Mara-Hunt-Entry') === '1') huntEntry = true;
           if (r.ok && r.headers?.get('X-Mara-River-Entries') === '1') riverEntries = true;
           if (sent !== version) return;
           if (r.status >= 500) lost();
@@ -103,6 +104,9 @@
       ready() { data.ready = 1; schedule(); },
       failed() { data.failed = 1; lastFrame = null; send(); },
       pause() { lastFrame = null; },
+      hunt() {
+        if (!entered) route = 'hunt';
+      },
       riverPhoto(fromLink) {
         if (!entered) route = fromLink === true ? 'river-link' : 'river-photo';
       },
@@ -118,7 +122,8 @@
         const start = !entered;
         if (start) {
           entered = true;
-          data.entry = !riverEntries && route.startsWith('river-') ? 'scene' : route;
+          const supported = route === 'hunt' ? huntEntry : !route.startsWith('river-') || riverEntries;
+          data.entry = supported ? route : 'scene';
           data.photos = pendingPhotos;
         }
         // Called only from a rendered, in-game frame. Do not charge a player

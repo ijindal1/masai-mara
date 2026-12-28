@@ -12,11 +12,19 @@ Progress and journal photographs stay in the current browser. A visit saved in t
 
 Choose **Step into a photograph** on the opening screen. The camera follows the first wildebeest from the bank into the water in real time. Choose **Sunset** or press **L** to switch the light without changing the camera angle. Choose **Daylight** to return to the afternoon light of the river drive.
 
-**Take photo** pauses the crossing and keeps your framing. Choose **Resume** to keep watching or **Pull back** to see the herd from above. Drag to orbit, pinch or scroll to zoom, or scrub the timeline to follow the same animal through the water. **First leap** pauses at the jump. **Next animal** cycles through four animals in the front group. With reduced motion enabled, the scene starts paused and **Pull back** changes views immediately.
+**Take photo** pauses the crossing and keeps your framing. Choose **Resume** to keep watching or **Pull back** to see the herd from above. Drag to orbit, pinch or scroll to zoom, or scrub the timeline to follow the same animal through the water. **First leap** pauses at the jump. Tap or click a wildebeest to follow it, even while time is running. In the aerial view, choosing another animal brings you down to its level. **Next animal** cycles through the full herd of 210. With reduced motion enabled, the scene starts paused and **Pull back** changes views immediately.
 
 **View photo** returns to the captured frame. Download the JPEG or use **Copy link** before taking another photo or closing the scene. The link opens the interactive moment on the website. The address records only the version of the crossing, lighting, time, subject and camera controls. Older links still open at sunset. The camera adjusts its framing for the screen. No photograph or trip data is uploaded. This replay is separate from the journal and leaves your saved drive alone.
 
 For an unobstructed view press H, then tap the scene to bring the controls back. Space toggles playback, P takes a photo, R returns to the first leap, M controls sound and Escape goes back. Arrow keys orbit the camera.
+
+## The lioness hunt
+
+Choose **The lioness hunt** on the opening screen or open [the hunt](https://ishita.space/masai-mara/#hunt). The film runs for 20 seconds. **Lioness** tracks her at ground level. **Zebra** replays the encounter from the first observer’s eye height. Switch angles at any time, drag to look around and use the timeline to rewind. After the film ends, choosing a perspective replays it. Reduced motion starts paused and skips camera transitions.
+
+**How it happened** shows the encounter from above at half speed. Jump to the first alarm, the chase, the target change or the escape. Tap a zebra to see which animal it reacted to and the slope of its route. Solid lines trace recent movement. Dotted lines show the spread of the alarm and the routes ahead. The gold line connects the lioness to her target. The controls let you change speed again, down to a quarter of real time.
+
+This is one repeatable, fictional encounter west of Sekenani. The starting positions are staged. The simulation uses sight direction and distance to identify the first alert, relays it to nearby animals, then scores escape paths for slope, obstructions and space between zebras. The lioness compares predicted positions and the turn needed to intercept each animal. The cameras, overhead tracks and dust all use the same simulation time. The model illustrates a possible chase and makes no claim to predict real wildlife behaviour. Both opening encounters leave your saved drive alone.
 
 ## Run locally
 
@@ -40,7 +48,7 @@ Only the web output belongs on the public site. It has a noindex directive for p
 
 `npm test` exercises the camera and crossing simulation. After building, use `npm run test:desktop`, `npm run test:mobile` and `npm run test:journey` with Google Chrome installed. The isolated browser tests cover looking behind the jeep, wildlife focus, Naserian’s replies, controls and resuming a visit. Mobile testing emulates touch and viewport size.
 
-Run `npm run test:photo` and `npm run test:photo -- --phone` against the offline build to test the opening, shutter, camera, link restoration and return to the safari. The simulation is for storytelling and is unsuitable for real-world navigation. The map, sky, terrain, character assets, fonts and Three.js credits are in **About the route and credits** and in the generated **dist/NOTICE.txt**. The two accompanying data exports retain their respective licences.
+Run `npm run test:photo` and `npm run test:photo -- --phone` against the offline build to test the opening, shutter, camera, link restoration and return to the safari. Use `npm run test:hunt` and `npm run test:hunt -- --phone` for the film, perspectives, route inspection, replay, reduced motion and return to the opening screen. The simulation is for storytelling and is unsuitable for real-world navigation. The map, sky, terrain, character assets, fonts and Three.js credits are in **About the route and credits** and in the generated **dist/NOTICE.txt**. The two accompanying data exports retain their respective licences.
 
 ## Website play counts
 
@@ -48,6 +56,6 @@ The production web build adds a first-party counter in `tools/website.mjs`. The 
 
 Each page opening has its own in-memory key. Reloading starts a new visit. A safari starts after input leads to a rendered play frame. The preview does not count. The clock excludes hidden tabs, blocking dialogs and inactivity after three minutes without input. A fresh action resumes the clock. It also records binocular raises, whether an animal came into focus, photos taken, night drives, balloon rides and river encounters. The source is a short category from a known campaign tag or the referring domain. No photos, notes, usernames or raw URLs are sent. Global Privacy Control, Do Not Track and `?analytics=off` disable collection.
 
-Interactive starts from the opening screen or a photo link use the entry categories `river-photo` and `river-link` when supported by the website. The counter never reads the photo fragment. A restored photo counts only after interaction, and only a new capture increments the photo counter.
+Interactive starts from the opening screen or a photo link use the entry categories `river-photo` and `river-link` when supported by the website. The hunt uses the `hunt` entry category when supported. The counter never reads the photo fragment, camera settings or animal selections. A restored photo counts only after interaction, and only a new capture increments the photo counter.
 
 Run `node tools/visit.test.mjs` with Node 24 or newer to verify the counter. Use `?mara_check=1` when testing a web build against the Pages Function. This flags the run for exclusion from all play reports. The server and SQL checks are in the website repository.

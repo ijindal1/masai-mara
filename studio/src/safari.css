@@ -748,37 +748,37 @@ body:not([data-mode=title]) #game #sceneStrip{display:none}
   #game #sceneStrip button[data-frame]{font-size:12px;justify-content:center}
 }
 
-/* Keep the river photograph in the same place as the four previews change. */
-#game #riverPhotoStart{
-  position:absolute;bottom:-7px;right:0;gap:15px;padding:7px 18px 7px 7px;
+/* Keep both encounters in the same place as the four previews change. */
+#game :is(#riverPhotoStart,#huntStart){
+  width:100%;gap:15px;padding:7px 18px 7px 7px;
   border-radius:7px;border:1px solid #fff5d378;background:#111a16bd;
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
   color:var(--ivory);text-align:left;font:480 23px/1 var(--serif);letter-spacing:-.025em;
 }
-#game #riverPhotoStart img{width:90px;height:59px;object-fit:cover;border-radius:3px}
-#game #riverPhotoStart small{
+#game :is(#riverPhotoStart,#huntStart) img{width:90px;height:59px;object-fit:cover;border-radius:3px}
+#game :is(#riverPhotoStart,#huntStart) small{
   display:flex;align-items:center;gap:7px;margin-bottom:7px;color:var(--gold);
   font:700 10px/1 var(--sans);text-transform:uppercase;letter-spacing:.14em;
 }
-#game #riverPhotoStart small svg{width:16px;height:16px}
-#game #riverPhotoStart>svg{margin-left:3px;transition:transform .25s}
-#game #riverPhotoStart:is(:hover,:focus-visible){background:#111a16ef;border-color:var(--ivory)}
+#game :is(#riverPhotoStart,#huntStart) small svg{width:16px;height:16px}
+#game :is(#riverPhotoStart,#huntStart)>svg{margin-left:3px;transition:transform .25s}
+#game :is(#riverPhotoStart,#huntStart):is(:hover,:focus-visible){background:#111a16ef;border-color:var(--ivory)}
 @media(prefers-reduced-motion:no-preference){
-  #game #riverPhotoStart:hover>svg{transform:translateX(4px)}
+  #game :is(#riverPhotoStart,#huntStart):hover>svg{transform:translateX(4px)}
 }
 @media(min-width:721px){
   #game #intro{right:clamp(34px,6.4vw,120px)}
 }
 @media(max-width:1020px){
-  #game #riverPhotoStart{gap:11px;padding:5px 12px 5px 5px;font-size:20px;bottom:-5px}
-  #game #riverPhotoStart small{letter-spacing:.09em;font-size:9px;gap:5px;margin-bottom:5px}
-  #game #riverPhotoStart img{width:70px;height:50px}
-  #game #riverPhotoStart>svg{width:18px;height:18px}
+  #game :is(#riverPhotoStart,#huntStart){gap:11px;padding:5px 12px 5px 5px;font-size:20px;bottom:-5px}
+  #game :is(#riverPhotoStart,#huntStart) small{letter-spacing:.09em;font-size:9px;gap:5px;margin-bottom:5px}
+  #game :is(#riverPhotoStart,#huntStart) img{width:70px;height:50px}
+  #game :is(#riverPhotoStart,#huntStart)>svg{width:18px;height:18px}
   #game #intro .row{gap:9px}
   #game #intro .row :is(.primary,#arrival,#stepIn){height:52px;padding:0 14px;min-width:0;gap:9px;font-size:14px}
 }
 @media(min-width:721px) and (max-width:827px){
-  #game #riverPhotoStart>svg{display:none}
+  #game :is(#riverPhotoStart,#huntStart)>svg{display:none}
   #game #intro .row :is(.primary,#arrival,#stepIn){padding:0 11px;gap:6px;font-size:13px}
 }
 @media(max-width:720px){
@@ -787,23 +787,23 @@ body:not([data-mode=title]) #game #sceneStrip{display:none}
   #game #intro .row:has(#stepIn[hidden]) #arrival{padding:0 17px}
   #game #intro .row:has(#stepIn:not([hidden])) svg{display:none}
   #game #intro .row:has(#stepIn:not([hidden])) button{justify-content:center}
-  #game #riverPhotoStart{position:static;width:min(100%,356px);margin-top:10px;justify-content:space-between}
-  #game #riverPhotoStart span{flex:1}
+  #game :is(#riverPhotoStart,#huntStart){justify-content:space-between}
+  #game :is(#riverPhotoStart,#huntStart) span{flex:1}
 }
 @media(max-width:400px),(max-width:720px) and (max-height:420px){
   #game #intro .row :is(.primary,#arrival,#stepIn){font-size:13px}
 }
 @media(max-width:350px){
-  #game #riverPhotoStart{gap:9px;font-size:18px}
-  #game #riverPhotoStart img{width:60px}
-  #game #riverPhotoStart>svg{display:none}
+  #game :is(#riverPhotoStart,#huntStart){gap:9px;font-size:18px}
+  #game :is(#riverPhotoStart,#huntStart) img{width:60px}
+  #game :is(#riverPhotoStart,#huntStart)>svg{display:none}
 }
 @media(min-width:510px) and (max-width:720px) and (max-height:420px){
   #game #intro{left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right))}
   #game #intro .row:has(#stepIn){width:min(356px,calc(100% - 266px))}
-  #game #riverPhotoStart{position:absolute;width:256px;font-size:18px;gap:9px;margin-top:0}
-  #game #riverPhotoStart img{width:62px}
-  #game #riverPhotoStart>svg{display:none}
+  #game :is(#riverPhotoStart,#huntStart){font-size:18px;gap:9px;margin-top:0}
+  #game :is(#riverPhotoStart,#huntStart) img{width:62px}
+  #game :is(#riverPhotoStart,#huntStart)>svg{display:none}
 }
 @media(max-width:509px) and (max-height:355px){
   #game #intro .gateTag{display:none}
@@ -811,6 +811,24 @@ body:not([data-mode=title]) #game #sceneStrip{display:none}
   #game #intro p{font-size:16px}
 }
 
+
+#game #intro .encounters{position:absolute;bottom:-7px;right:0;display:grid;gap:9px}
+#game #intro .encounters span{flex:1}
+@media(max-width:720px){
+  #game #intro .encounters{position:static;width:min(100%,356px);margin-top:10px}
+}
+@media(max-width:720px) and (max-height:720px){
+  #game #intro .encounters{grid-template-columns:1fr 1fr;gap:6px}
+  #game #intro .encounters button{padding:9px 7px;font-size:clamp(14px,4.65vw,18px);text-align:center}
+  #game #intro .encounters :is(img,svg){display:none}
+  #game #intro .encounters small{justify-content:center;font-size:8px}
+}
+@media(min-width:510px) and (max-width:720px) and (max-height:420px){
+  #game #intro .encounters{position:absolute;width:256px;grid-template-columns:1fr}
+  #game #intro .encounters button{padding:4px;font-size:18px;text-align:left}
+  #game #intro .encounters img{display:block;height:39px;width:54px}
+  #game #intro .encounters small{justify-content:flex-start}
+}
 #game #glassActions{width:max-content;justify-content:center}
 #game #glassActions :is(#keepSubject,#askAbout){min-width:0;white-space:normal;text-wrap:balance;line-height:1.22}
 

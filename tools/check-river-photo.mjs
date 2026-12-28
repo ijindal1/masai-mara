@@ -51,6 +51,11 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
     if(i===5)await snap('leap');
     if(i===10)await snap('entry');
   }
+  await advance(.9);
+  await checkFrame('day',opening+7200);
+  assert.equal(await $('riverPhoto').getAttribute('data-prompt'),'take');
+  assert.equal((await $('rfPlay').innerText()).trim(),'Pause');
+  await snap('invite');
   await click('rfLeap');
   await advance(.2);
   await checkFrame('day',-320);
@@ -73,6 +78,15 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
   await advance(1.5);await snap('wide');
   assert.equal((await $('rfWide').innerText()).trim(),'Move closer');
   await checkFrame('day',-320);
+  // The middle of the herd uses an instanced skin, without skeleton
+  // landmarks. Pick one of these, then dive down without changing time.
+  const choose=(x,y)=>phone?page.touchscreen.tap(x,y):page.mouse.click(x,y);
+  const chooseHerd=()=>phone?choose(166,314):choose(479,233);
+  await chooseHerd();
+  await advance(1.2);await snap('descending');
+  await advance(1.6);await snap('selected');
+  await checkFrame('day',-320);
+  assert.equal((await $('rfWide').innerText()).trim(),'Pull back');
   await switchLight('sunset',-320);
   assert.equal(await copy(),link);
   await click('rfRestore');await advance(.2);await snap('restored');
@@ -89,7 +103,7 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
   await click('rfOut');await advance(.12);
   await seek(350);await snap('splash');
   await seek(5500);await snap('swim');
-  await click('rfNext');await advance(.1);await snap('second');
+  await click('rfNext');await advance(1.2);await snap('second');
   await click('rfWide');await advance(3);
   await seek(14800);await snap('migration');
   // A non-default subject, viewpoint and zoom must survive the light change.
@@ -109,6 +123,23 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
   await click('rfWide');await advance(3);
   await click('rfLeap');
   await seek(19100);await snap('landing');
+  // Selecting a new animal must keep playback running, including a
+  // handoff while the camera is moving. Save and restore both lenses.
+  await click('rfLeap');await click('rfWide');await advance(2.8);
+  await click('rfPlay');await chooseHerd();await advance(2.8);
+  await checkFrame('day',2480);
+  assert.equal((await $('rfPlay').innerText()).trim(),'Pause');
+  await click('rfTake');await advance(.1);
+  const selected=await copy();
+  const index=Number(new URL(selected).hash.split('.')[3])/1000;
+  assert(index>3&&index<210,selected);
+  await click('rfPlay');await click('rfNext');await advance(.42);
+  await checkFrame('day',2900);await snap('pan');
+  await click('rfTake');await advance(.1);
+  const midway=await copy();
+  assert.equal(new URL(midway).hash.split('.').length,10);
+  await click('rfPlay');await advance(1.2);
+  await checkFrame('day',4100);
   await press('Escape');
   await advance(.3);await $('riverPhotoStart').waitFor();
   assert.equal(await preference(),prior);
@@ -124,6 +155,16 @@ await testGame(async({page,$,advance,shot,open,click,press})=>{
     await page.waitForFunction(t=>document.getElementById('rfSeek')?.value===String(t),time);
     await advance(.25);await checkFrame('sunset',time);
   };
+  for(const [saved,time] of [[selected,2480],[midway,2900]]){
+    await page.evaluate(h=>{location.hash=h},new URL(saved).hash);
+    await page.waitForFunction(t=>document.getElementById('rfSeek')?.value===String(t),time);
+    await advance(.25);await checkFrame('day',time);
+    assert.equal(await copy(),saved);
+  }
+  await click('rfRestore');await click('rfPlay');await advance(1.2);
+  await click('rfRestore');await advance(.15);
+  await click('rfTake');await advance(.1);
+  assert.equal(await copy(),midway);
   await follow(new URL(sunset).hash,14800);
   assert.equal(await copy(),sunset);
   await follow('#river=1.-410.0.0.0.0.1000',-410);

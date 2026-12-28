@@ -1,4 +1,5 @@
 import {firstLight} from './first-light.js';
+import {lionessHunt} from './hunt.js';
 import {riverPhoto} from './river-photo.js';
 import {deserialize,riverMinute} from './river-take.js';
 import {reachGuest,reachPicnic} from './reach.js';
@@ -69,7 +70,8 @@ let pinch=0;
 // The optional counter is installed only in the website build.
 const visit=window.maraVisit;
 const modal=()=>document.querySelector('dialog[open]');
-const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const motionPreference=matchMedia('(prefers-reduced-motion:reduce)');
+const reduce=motionPreference.matches;
 const icon=(id,name)=>el(id).querySelector('use').setAttribute('href','#'+name);
 const label=(id,name)=>el(id).setAttribute('aria-label',name);
 function notify(text,ms=2450) {
@@ -693,18 +695,20 @@ function warmExplore(){
 const travelStatus=el('travelStatus');
 let photograph;
 const sharedRiver=deserialize(location.hash);
-async function openRiverPhoto(restore=null){
+const sharedHunt=location.hash==='#hunt';
+async function openEncounter(restore=null,hunt=false,fromLink=false){
   if(boarding||started||photograph)return;
   boarding=true;
-  if(!restore)sound.unlock();
+  if(!restore&&!fromLink)sound.unlock();
   clearHint();keys.clear();pointers.clear();
   try{
-    await prepareDrive('Opening the Mara River');
+    await prepareDrive(hunt?'Finding the lioness':'Opening the Mara River');
     regional??=region(world);
-    photograph=riverPhoto({regional,world,restore,reduce,sound,visit,audible:!restore&&!muted,onExit(){
+    const open=hunt?lionessHunt:riverPhoto;
+    photograph=open({regional,world,restore,reduce:motionPreference.matches,sound,visit,audible:!restore&&!fromLink&&!muted,onExit(){
       photograph=null;last=0;
-      if(location.hash.startsWith('#river='))history.replaceState(history.state,'',location.pathname+location.search);
-      el('riverPhotoStart').focus({preventScroll:true});
+      if(hunt?location.hash==='#hunt':location.hash.startsWith('#river='))history.replaceState(history.state,'',location.pathname+location.search);
+      el(hunt?'huntStart':'riverPhotoStart').focus({preventScroll:true});
     }});
     last=0;
   }catch(error){failure(error)}finally{boarding=false}
@@ -712,9 +716,14 @@ async function openRiverPhoto(restore=null){
 window.addEventListener('resize',()=>photograph?.resize());
 window.addEventListener('hashchange',()=>{
   const frame=deserialize(location.hash);
-  if(!ready||!frame||modal())return;
-  if(photograph)photograph.restore(frame);
-  else openRiverPhoto(frame);
+  const hunt=location.hash==='#hunt';
+  if(!ready||(!frame&&!hunt)||modal())return;
+  if(photograph){
+    if(frame&&photograph.restore)return photograph.restore(frame);
+    if(hunt&&!photograph.restore)return;
+    el(hunt?'rfExit':'huntExit').click();
+  }
+  openEncounter(frame,hunt,true);
 });
 async function prepareDrive(message){
   travelStatus.firstElementChild.textContent=message;
@@ -2279,7 +2288,7 @@ const buttons={
   verandaWatch:raiseGlasses,visitTalek,joinTable,shorten,speak:meetHere,passenger:passengerPause,tryDrive:()=>{if(drive?.ctx.passenger)togglePassenger()},riverWatch:watchRiver,fordAbove:aboveBank,
   joinNight:()=>outing('night'),goNight:()=>outing('night'),
   goDawn:()=>{el('sunHour').value=360;daylight();lightPanel(false);fade()},
-  plans:()=>plan(),continueStay:resumeStay,arrival:startStay,souvenir:keepView,riverPhotoStart:openRiverPhoto,
+  plans:()=>plan(),continueStay:resumeStay,arrival:startStay,souvenir:keepView,riverPhotoStart:openEncounter,huntStart:()=>openEncounter(null,true),
   outAction:()=>shortRide?toggleDrive():picnic?talk.meet('picnic'):nightToggle(),
   outLeave:()=>shortRide?finishTransfer():home(),driveFromSeat:()=>takeWheel(true),
   flightList:()=>plan('flights'),airWatch:raiseGlasses,airCamera:()=>showCamera(true),
@@ -2949,9 +2958,9 @@ setUI();
 Promise.all([build(canvas,stage=>{el('wait').textContent=stage},wildlifeSeed),loadAlbum()])
  .then(async ([result])=>{
    world=result;updateJournalCount();
-   if(sharedRiver){
-     el('wait').textContent='Reopening the river photograph';
-     await openRiverPhoto(sharedRiver);
+   if(sharedRiver||sharedHunt){
+     el('wait').textContent=sharedHunt?'Finding the lioness':'Reopening the river photograph';
+     await openEncounter(sharedRiver,sharedHunt,true);
      if(!photograph)return;
    }else await opening.prepare(world,stage=>{el('wait').textContent=stage});
    requestAnimationFrame(tick);

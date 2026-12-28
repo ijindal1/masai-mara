@@ -211,7 +211,7 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     uniforms.time.value=t;
     const reach=above?32:9;
     sun.target.position.set(visual.x-reach*Math.sin(visual.angle),visual.y,visual.z-reach*Math.cos(visual.angle));
-    if(photo)sun.target.position.set(photo.subject.x,photo.subject.foot.feet,photo.subject.z);
+    if(photo)sun.target.position.set(photo.subject.x,photo.subject.foot?.feet??ctx.height(photo.subject.x,photo.subject.z),photo.subject.z);
     const night=daylight(t,visual,lens);
     hoofprints(camera,animals.targets,ctx.height,ctx.conditions,ctx.animalTime);
     const focus=groundContact(camera,animals.targets,!above&&!ctx.visit&&night<.3?sun:null,zoom,lens,ctx.passage?ctx.creatures:null);

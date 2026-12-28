@@ -339,7 +339,7 @@ export function buildBush(parent,ctx,sun,sky){
     river.update(x,z);places.update(x,z);picnicSite.update(x,z,t);forks.update(x,z,t);browse.update(x,z);trees.update(x,z);
     // The car remains parked across the water during the photograph.
     // Cover both banks and spend the fine-blade budget around the herd.
-    const field=photo?ctx.passage.r:view,focus=photo?.subject??view;
+    const field=photo&&ctx.passage?ctx.passage.r:view,focus=photo?.subject??view;
     grass.update(field.x,field.z,focus);drift(field.x,field.z);tips(focus.x,focus.z,!!ctx.flight);
   }
   update.dispose=()=>{
