@@ -8,11 +8,11 @@ const stories={
   stripes:['Paradise Plain','Zebra and foal','Look between the adults for the small set of ears.',
     [[.6,'Naserian','Can you see the smaller one? Follow the tips of its ears.']]],
   reeds:['Mara River','Crocodile in the current','Watch the ridges behind the eyes. See how slowly they disappear.',
-    [[.45,'Naserian','Just above the water. See those two eyes?'],[6.55,'Naserian','Keep watching that patch of water.']]],
+    [[.45,'Naserian','There. Two eyes just above the water.'],[6.55,'Naserian','Keep watching that patch of water.']]],
   whoop:['Mara North','Spotted hyena','At the edge of the track, a spotted hyena calls before moving on.',
     [[.45,'Daniel','Watch what happens when the head drops.'],[10.08,'Daniel','Look at the slope from the shoulders to the hips.']]],
   stand:['Keekorok plains','A sudden silence','One animal turns back when the herd scatters.',
-    [[.34,'Leah','Look for the one that lifts its head.'],[4.47,'Naserian','Hear that snort?'],[10.36,'Leah','He’s turned. Watch her step aside.']]],
+    [[.34,'Leah','Look for the one that lifts its head.'],[4.47,'Naserian','Wait. Listen.'],[10.36,'Leah','He’s turned. Watch her step aside.']]],
   spotted:['Talek River','A flick of white','Look below the branch. One pale tip gives her away.',
     [[.28,'Naserian','Look under that branch. Just the end of her tail.'],[7.26,'Daniel','Watch how she shifts her weight forwards.'],[16.01,'Naserian','Look how low she moves through the grass.']]],
   road:['Sekenani Gate','The last one across','Ride with Naserian. Watch both verges as she slows.',
@@ -26,7 +26,7 @@ const stories={
   gazelle:['Mara Triangle','Four feet in the air','A flick of the tail. A pause. Watch the legs.',
     [[.42,'Naserian','Watch the gazelle with the long horns.'],[5.98,'Naserian','There! All four feet off the ground.'],[9.19,'Daniel','That leap is called stotting.']]],
   family:['Keekorok plains','Keeping up','A calf hurries to keep pace in the late light.',
-    [[.43,'Naserian','Look at the gap in front of the little one.'],[8.28,'Naserian','Keep an eye on the little one’s trunk.']]],
+    [[.65,'Naserian','Look at the little one.'],[8.28,'Naserian','Keep an eye on the little one’s trunk.']]],
   pod:['Mara North','Across the water','A hippo surfaces in a quiet bend. Listen for the reply.',
     [[.35,'Daniel','There, on the right. Just the tips of the ears.'],[7.81,'Daniel','That’s the one on the left answering.']]],
   browse:['Sekenani savanna','The last green tip','Watch a giraffe draw a thorny shoot towards its mouth.',
@@ -69,7 +69,7 @@ export function advanceReport(ctx,elapsed,say){
   }
   const line=entry.lines[log.nextLine];
   if(line&&log.sec>=line[0]){
-    log.nextLine++;say(line[1],line[2],2980);
+    log.nextLine++;say(line[1],line[2],entry.id==='reeds'?3470:2980);
   }
   if(log.sec>=entry.length-.0001){log.paused=true;log.done=true}
 }
@@ -158,6 +158,18 @@ export function reportFrame(ctx,aspect,camera=false){
     return {yaw:wrap(left.yaw+spread*centre),pitch:left.pitch+centre*(right.pitch-left.pitch)-.343/range,
       zoom:clamp(power,1,9.45),lift:1};
   }
+  if(entry.id==='family'&&!camera){
+    // Start on the space between them. As the calf catches up, come
+    // down to its eye level, with the adult still framing the far side.
+    const close=ramp(1.2,8.1)*(1-ramp(10.52,15.99));
+    const weight=.51+.43*close;
+    const target={...a,x:a.x+(b.x-a.x)*weight,z:a.z+(b.z-a.z)*weight,size:1};
+    const distance=dist(ctx.driver,target),p=aimAt(ctx,target);
+    const gate=15.9-10.14*close;
+    const portrait=min(1,Math.pow(aspect/1.52,.62));
+    return {yaw:p.yaw,pitch:p.pitch-(.81+1.04*close)/distance,
+      zoom:clamp(distance*1.46/gate*portrait,1,13.5),lift:1};
+  }
   const weight=fight?.701-.185*ramp(2.23,6.32):.53;
   const target={...a,x:a.x+weight*(b.x-a.x),z:a.z+weight*(b.z-a.z),size:1};
   if(fight)target.kind='Wildebeest';
@@ -167,16 +179,16 @@ export function reportFrame(ctx,aspect,camera=false){
   }
   const p=aimAt(ctx,target);
   // Lead the chase, then leave a little negative space as they separate.
-  if(!camera&&(fight||entry.id==='cubs'||entry.id==='family')){
-    const cubs=entry.id==='cubs',family=entry.id==='family';
+  if(!camera&&(fight||entry.id==='cubs')){
+    const cubs=entry.id==='cubs';
     const clock=cubs?ramp(.61,4.82)*(1-ramp(10.87,16.97)):
-      family?ramp(.53,7.55)*(1-ramp(12.69,17.87)):ramp(4.6,9.61)*(1-ramp(11.3,17.9));
-    const width=cubs?7.4-3.14*clock:family?16.71-8.81*clock:span+6.3-3.07*clock;
-    const framing=cubs?max(width,span+2.57):family?max(width,span+5.19):width;
+      ramp(4.6,9.61)*(1-ramp(11.3,17.9));
+    const width=cubs?7.4-3.14*clock:span+6.3-3.07*clock;
+    const framing=cubs?max(width,span+2.57):width;
     const targetDist=dist(ctx.driver,target);
-    const portrait=min(1,Math.pow(aspect/1.52,family?.517:.73));
-    const lens=clamp(targetDist*(family?1.43:1.658)/framing*portrait,1,cubs?10.7:9);
-    return {yaw:p.yaw,pitch:p.pitch+(cubs?-.976:family?-.304:-.367)/max(2,targetDist),zoom:lens,lift:1};
+    const portrait=min(1,Math.pow(aspect/1.52,.73));
+    const lens=clamp(targetDist*1.658/framing*portrait,1,cubs?10.7:9);
+    return {yaw:p.yaw,pitch:p.pitch+(cubs?-.976:-.367)/max(2,targetDist),zoom:lens,lift:1};
   }
   const group=entry.id==='family'||entry.id==='giraffe';
   const room=group?19:entry.id==='cubs'?10:entry.id==='spar'?9:fight?9.2:11;

@@ -183,3 +183,60 @@ function whoop(ctx,round){
 }
 export const risingWhoop=ctx=>whoop(ctx,false);
 export const roundWhoop=ctx=>whoop(ctx,true);
+
+// The call starts low in the chest and opens out through the trunk.
+// Keep the rough upper partials present on speakers with little bass.
+export function elephantCall(ctx){
+  const body=formant(91+noise()*7,41),trunk=formant(184+noise()*14,77);
+  const throat=formant(348,101),f=26+noise()*2;
+  let phase=0,air=0,drift=0;
+  return sample(ctx,2.46+noise()*.24,(t,u)=>{
+    air+=.13*(noise()-air);
+    drift+=.0017*(air-drift);
+    const open=sin(PI*u)**.7*(.83+.17*sin(10*t+.72*sin(7*t)));
+    phase+=tau*f*(.93+.24*open-.11*u+.026*sin(24*t)+.94*drift)/rate;
+    const pulse=max(0,cos(phase))**5-.17+.31*air;
+    return open*(.011*body(pulse)+.019*trunk(pulse)+.017*throat(pulse)+.027*air);
+  });
+}
+
+// The same turbulent air sounds shorter and higher through the lioness's
+// muzzle. There is a little catch at the end of the longer elephant breath.
+export function breath(ctx){
+  const chest=formant(269+noise()*43,173),nose=formant(867+noise()*73,642);
+  let air=0;
+  return sample(ctx,.93,(t,u)=>{
+    const n=noise();
+    air+=.22*(n-air);
+    const puff=min(1,t*13)*exp(-3.65*u)+.23*exp(-17*abs(t-.57));
+    return puff*(.094*chest(air)+.137*nose(n)+.055*(n-air));
+  });
+}
+
+export function heavyStep(ctx){
+  const earth=formant(76+noise()*9,61);
+  let air=0;
+  return sample(ctx,.39,t=>{
+    const n=noise();
+    air+=.23*(n-air);
+    const press=min(1,t*96)*exp(-15*t);
+    const scrape=exp(-32*abs(t-.054))+.38*exp(-31*abs(t-.113));
+    return press*(.174*earth(air)+.164*air)+scrape*(.044*n+.069*air);
+  });
+}
+
+// Distant onsets overlap in the earth. This short cluster has no
+// repeating pulse. Its level and direction follow the moving group.
+export function hoofRoll(ctx){
+  const sound=ctx.createBuffer(1,rate*.54,rate),data=sound.getChannelData(0);
+  for(let j=0;j<14;j++){
+    const at=Math.floor(random()*.28*rate),hz=73+random()*78;
+    let air=0;
+    for(let i=0;i<rate*.26;i++){
+      const t=i/rate;
+      air+=.177*(noise()-air);
+      data[i+at]+=(.058*sin(tau*t*(hz-105*t))+.149*air)*min(1,t*320)*exp(-t*24);
+    }
+  }
+  return sound;
+}

@@ -435,13 +435,12 @@ export function addGrass(scene,clearance,climate){
     vec2 root=position.xz;
     float distanceFade=smoothstep(30.,62.,distance(cameraPosition,position))*(1.-studyArea);
     transformed.y-=stem*distanceFade*bladeHeight;
-    float wind=sin(.61*root.x+.32*root.y+windTime*1.9)*.6+sin(.39*root.y-.42*root.x+windTime*1.15)*.5;
+    float wind=windLean(windPhase(root,windTime));
     float shake=sin(root.x*3.8+windTime*3.+root.y*1.87);
-    transformed.x+=stem*(1.-distanceFade)*(.126*wind+.022*shake);
-    transformed.z+=stem*.05*shake;
+    transformed.xz+=stem*(1.-distanceFade)*(1.-.8*crush.g)*bladeHeight*(downwind*wind+vec2(.021,.038)*shake);
     `);
     coverMap(s);
-    contactGrass(s);
+    contactGrass(s,time);
     s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal *= faceDirection;');
   };
   // Stream seeded grass squares around the passenger, independent of route length.

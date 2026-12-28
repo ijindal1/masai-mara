@@ -32,10 +32,12 @@ await testGame(async({page,$,advance,shot,click,open,press})=>{
   assert.equal(await value(),paused);
   await mode('Above');
   const moments=page.locator('.hunt-events button');
-  for(const [i,detail] of [/spots/,/slope/,/shorter/,/slows/].entries()){
+  for(const [i,detail] of [/spots/,/7 of 10/,/shorter/,/slows/].entries()){
     await moments.nth(i).click();await advance(.25);
     assert.match(await $('huntDetail').innerText(),detail);
   }
+  await seek(7400);
+  assert.match(await $('huntDetail').innerText(),/slope/);
   await seek(6100);
   await shot('alert',0);
   const first=await $('huntTracks').evaluate(canvas=>{

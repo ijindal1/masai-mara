@@ -126,7 +126,7 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     const curve=Math.atan2(Math.sin(next.angle-p.angle),Math.cos(next.angle-p.angle));
     const angle=p.angle+.28*curve;
     const speed=ctx.free?p.speed:moving?9.7:0;
-    const motion=suspension(t,ctx.odometer??s,speed,angle,lookout||first?0:1-lens);
+    const motion=suspension(t,ctx.odometer??s,speed,angle,lookout||first||ctx.log?.paused?0:1-lens,ctx.impacts);
     jeep.position.set(p.x,p.y+motion.lift,p.z);
     jeep.rotation.set(p.grade+motion.nod,angle,motion.roll,'YXZ');
     const photo=ctx.riverPhoto;

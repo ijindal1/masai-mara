@@ -483,31 +483,37 @@ function hoofCycle(leg,body,phase,stride,run,metres,giraffe,seed,track,lead,grou
   // Basu et al., J Exp Biol (2019), doi 10.1242/jeb.159277, figures 3–4.
   const contact=giraffe?(front?.707:.658):.57-.315*run;
   const pin=track?foothold(track,leg,contact,lead):null;
-  const recovery=pin?pin.u:clamp((cycle-contact)/(1-contact));
-  const active=pin?(track.turn?.6*track.weight:1):stride;
-  const arc=sin(PI*recovery);
-  const fold=5*run*(.5-recovery)*(recovery*(1-recovery))**2;
-  const reach=pin?pin.reach:(contact*.5-cycle+ease(recovery)+fold)*metres*stride;
-  const clearance=arc*arc*active;
+  // Let a running stride take over the turning foothold during push-off.
+  const plant=pin?(track.plant??1):0;
+  const swing=plant<1?clamp((cycle-contact)/(1-contact)):0;
+  const fold=5*run*(.5-swing)*(swing*(1-swing))**2;
+  const reach=(pin?.reach??0)*plant+(1-plant)*(contact*.5-cycle+ease(swing)+fold)*metres*stride;
+  const rest=(side*(front?.116:-.148)*(giraffe?1.48:1)+.041*sin(seed*3.1))*(1-plant)*(1-stride);
+  const arc=sin(PI*swing),lift=plant?sin(PI*pin.u):0;
+  const planted=plant?lift*(track.turn?.6*track.weight:1)*plant:0;
+  const free=(1-plant)*arc*stride;
+  const clearance=lift*planted+arc*free;
+  const recovery=plant?pin.u*plant+swing*(1-plant):swing;
   let toeY=ankle+clearance*((giraffe?.155:.101)+run*.13);
-  const rest=(side*(front?.116:-.148)*(giraffe?1.48:1)+.041*sin(seed*3.1))*(pin?0:1-active);
   // The shoulder slides under the coat, carrying the chest past the foot.
   const shoulderX=restX+reach*(front?.156:.123);
   let toeX=restX+shin.position.x+foot.position.x+reach+rest;
-  if(ground&&pin)({x:toeX,y:toeY}=contactHeight(leg,ground,pin,toeX,toeY));
-  else if(ground&&!front){
+  if(ground&&pin){
+    const contact=contactHeight(leg,ground,pin,toeX,toeY);
+    toeX+=(contact.x-toeX)*plant;toeY+=(contact.y-toeY)*plant;
+  }else if(ground&&!front){
     // The chest is lifting away from the bank. Keep each hind foot
     // above its own patch of earth until the last hoof leaves it.
     toeY=max(toeY,contactHeight(leg,ground,{lateral:0},toeX,ankle).y);
   }
   const bend=(front?(giraffe?-.781:-.99)-.43*run:(giraffe?.485:.625)+.42*run)
-    *arc*active*(1+.14*cos(PI*recovery));
+    *(planted+free)*(1+.14*cos(PI*recovery));
   const x=shin.position.x+cos(bend)*foot.position.x-sin(bend)*foot.position.y;
   const y=shin.position.y+sin(bend)*foot.position.x+cos(bend)*foot.position.y;
   const dx=toeX-shoulderX;
   // Keep the shoulder on the side of the torso. The limb swings across
   // the body in three dimensions, following the shorter inside track.
-  const dz=(pin?.lateral??0)/body.scale.z;
+  const dz=(pin?.lateral??0)*plant/body.scale.z;
   const dy=Math.sqrt(max(.01,x*x+y*y-dx*dx-dz*dz));
   const roll=pin?-Math.atan2(dz,dy):0;
   const upper=Math.atan2(dx,pin?Math.hypot(dy,dz):dy)-Math.atan2(x,-y);
@@ -519,7 +525,7 @@ function hoofCycle(leg,body,phase,stride,run,metres,giraffe,seed,track,lead,grou
     thigh.rotateX(roll).rotateZ(upper);
   }else thigh.rotation.set(0,0,upper-tilt);
   shin.rotation.z=bend;
-  foot.rotation.set(-roll,pin?.yaw??0,-(upper+bend)-clearance*(.29+.22*cos(PI*recovery)),'ZXY');
+  foot.rotation.set(-roll,(pin?.yaw??0)*plant,-(upper+bend)-clearance*(.29+.22*cos(PI*recovery)),'ZXY');
 }
 
 // A push off the bank breaks the ordinary gallop. The foreknees fold,
@@ -829,7 +835,8 @@ export function mammal(species,seed,mat){
   return {mesh,mark,head,individual(value){seed=value},pose(t,graze,stride,step,look,run=0,stalk=0,state={},height=null){
     const u=t*.933+seed;
     if(!w&&!g)graze=min(.905,graze);
-    const pause=ease((sin(u*.867)-.36)/.43);
+    const attention=state.listen||0,brace=state.brace||0;
+    const pause=ease((sin(u*.867)-.36)/.43)*(1-attention);
     trunk.scale.z=1+.012*sin(u*1.61+.17*sin(u*.71));
     const snip=.017*(.5+.5*sin(u*3.69))*sin(5.7*u);
     neck.rotation.z = (w?-1.29:g?-.124:-1.58)*graze + .036*sin(u*1.65)+.013*cos(u*2.51)+graze*snip;
@@ -855,6 +862,11 @@ export function mammal(species,seed,mat){
       walk*(g?.032:.018)*(pressure-1.13)+run*(.033*cos(2*step)-.024),
       (walk+.63*pivot)*(g?.061:.024)*cos(support)+.009*sin(.84*u));
     trunk.position.y-=pivot*(g?.017:.012)*(1-pressure);
+    // Take weight onto the hind legs, then let the chest drive forward.
+    trunk.position.y-=.066*brace;
+    trunk.rotation.z+=.048*brace;
+    tail.rotation.z-=.21*brace;
+    neck.rotation.z+=.11*attention-.14*brace;
     // The neck extends early in each forelimb stance, then dips at mid-stance.
     neck.rotation.x=walk*(g?.021:.014)*cos(support-.68);
     if(g){
@@ -918,8 +930,7 @@ export function mammal(species,seed,mat){
     // The blink rate drifts independently of the step phase. Chewing
     // slows while watching and pauses when the herd is in flight.
     const blink=sin(.92*u+.25*sin(.61*u)+seed*2.38);
-    eyes.scale.y=1-.98*ease((blink-.993)*145);
-    const attention=state.listen||0;
+    eyes.scale.y=1-.98*ease((blink-.993)*145)*(1-attention);
     const chewing=(1-run)*(1-.82*stride)*(.47+.53*graze)*(1-pause)*(1-attention);
     const chew=u*5.13+.48*sin(u*.81);
     jaw.rotation.z=-.031*chewing*(1+cos(chew));

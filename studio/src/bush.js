@@ -74,17 +74,16 @@ function meadow(root,ctx,clock,obstructed){
       float fade=${m===fine?'smoothstep(8.5,14.,range)':'smoothstep(35.,74.,range)*(1.-studyAt(position.xz))'};
       transformed.y+=stem*rise*((1.-fade)*(1.+.17*greenAmount)-1.);
       // Use the same travelling gust as the acacias, stronger at the tips.
-      float wave=grassTime*1.35-position.x*.31+position.z*.14;
-      float gust=(.68+.32*sin(wave*.37))*(sin(wave)+.34*sin(wave*1.32+position.z*.76));
+      float wave=windPhase(position.xz,grassTime);
       float ripples=sin(wave*2.8+position.z*1.83+position.x*.21);
-      float bend=stem*stem*rise*(1.-fade)*(.119*gust+.018*ripples+.047*rainAmount*(1.+gust));
-      transformed.xz+=vec2(.99,-.49)*bend;
+      float bend=stem*stem*rise*(1.-fade)*(1.-.8*crush.g)*(windLean(wave)+.018*ripples+.047*rainAmount);
+      transformed.xz+=downwind*bend;
       transformed.y-=.16*abs(bend);
     `);
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal*=faceDirection;');
     if(m===mat)coverMap(shader);
-    contactGrass(shader);
+    contactGrass(shader,clock);
   };
   const size=24;
   function plant(x0,z0,r){
@@ -311,8 +310,8 @@ function woodland(root,ctx,mats,plan,scene,sun){
 
 export function buildBush(parent,ctx,sun,sky){
   const root=new T.Group();root.name='Regional scenery';parent.add(root);
-  const clock={value:0};
-  const mats=materials(clock,sky),river=waterways(root,ctx,clock,sky),places=sites(root,ctx,mats);
+  const clock={value:0},waterTime={value:0};
+  const mats=materials(clock,sky),river=waterways(root,ctx,waterTime,sky),places=sites(root,ctx,mats);
   const plan=planting(ctx),{obstructed}=plan;
   const picnicSite=lunchScenery(root,ctx,mats),forks=riverGrove(root,ctx,mats),browse=feedingGrove(root,ctx,mats);
   const trees=woodland(root,ctx,mats,plan,parent.parent??parent,sun);
@@ -334,7 +333,8 @@ export function buildBush(parent,ctx,sun,sky){
   const tips=seedHeads(root,clock,(x,z)=>grassy(x,z,.21,photo ? .89 : .3),ctx.climate);
   const drift=tussocks(root,clock,ctx.climate,(x,z)=>grassy(x,z,.814),!!photo);
   function update(t,metres){
-    clock.value=t;const view=ctx.free?(ctx.flight?.ground??ctx.driver):ctx.along(metres);
+    clock.value=ctx.animalTime??t;waterTime.value=t;
+    const view=ctx.free?(ctx.flight?.ground??ctx.driver):ctx.along(metres);
     const {x,z}=view;
     river.update(x,z);places.update(x,z);picnicSite.update(x,z,t);forks.update(x,z,t);browse.update(x,z);trees.update(x,z);
     // The car remains parked across the water during the photograph.

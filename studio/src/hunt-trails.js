@@ -77,7 +77,7 @@ export function huntTrails(ctx,hunt,canvas,detail){
         line(color(a),1.3,[dots.get(a.id),...path.slice(Math.ceil(8*from),Math.ceil(8*(from+2.1))).map(project)],[3,5]);
       }
     }
-    if(t>=alarm&&t<launch+.36){
+    if(t>=alarm&&(alertCount<herd.length||t<launch+.36)){
       for(const a of herd){
         if(a.id===firstId||t<a.noticedAt)continue;
         line(watch,1.45,[dots.get(a.sourceId),dots.get(a.id)],[2,4]);
@@ -88,7 +88,7 @@ export function huntTrails(ctx,hunt,canvas,detail){
       const p=dots.get(a.id),key=firstId===a.id||a.id===targetId||a.id===lionId;
       const age=t-a.noticedAt,r=key?h<480?7:10:h<480?3:5;
       if(a.id!==lionId&&age>=0&&age<.55)ring(p,r+18*age/.55,watch,1.4);
-      if(age>=0&&t<launch+.36)ring(p,r+3,watch,1.2);
+      if(age>=0&&(alertCount<herd.length||t<launch+.36))ring(p,r+3,watch,1.2);
       if(a.id===selected)ring(p,r+6,pale,2.1);
       ring(p,r,color(a),key?2.5:1.25);
       if(firstId===a.id&&a.id===targetId)ring(p,r+4,quarry,2);
@@ -105,6 +105,7 @@ export function huntTrails(ctx,hunt,canvas,detail){
       text='Zebra '+index(selected)+' '+cue+'. First 30 m · '+Math.abs(slope).toFixed(1)+'% '+(slope<0?'downhill':'uphill')+'.';
     }else if(t<alarm)text='The lioness closes to '+distance.toFixed(1)+' m. Tap a zebra to inspect its route.';
     else if(t<launch)text='Zebra '+index(firstId)+' spots her first. '+alertCount+' of '+herd.length+' on alert.';
+    else if(alertCount<herd.length)text='She springs. '+alertCount+' of '+herd.length+' zebras have spotted danger.';
     else if(t<switchTime)text='The herd splits. Each zebra weighs the slope and space to run.';
     else if(t<finish)text='Zebra '+index(targetId)+' ran '+(target.fleeAt-first.fleeAt).toFixed(1)+' s later, giving the lioness a shorter chase.';
     else text='The lioness slows. They are '+distance.toFixed(1)+' m apart, closest at '+hunt.margin.toFixed(1)+' m.';

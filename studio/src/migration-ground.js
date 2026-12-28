@@ -11,10 +11,11 @@ import {chosenForFocus} from './sightings.js';
 import {fromGate,entryAngle} from './entry.js';
 import {weather} from './conditions.js';
 import {reserveTime} from './ecology.js';
+import {driftField,windTravel} from './wind-field.js';
 
 const {cos,sin,hypot,atan2,PI}=Math;
 const TAU=2*PI;
-function dustLayer(root,n,sky,basin,turn){
+function dustLayer(root,n,sky,basin){
   // Puffs are seeded by individual old hoof positions. Reconstructing the
   // footprint at the beginning of its life keeps it planted during a turn,
   // a new camera or a jump in time. No frame-to-frame particle history.
@@ -23,17 +24,15 @@ function dustLayer(root,n,sky,basin,turn){
   g.setIndex([0,1,2,0,2,3]);
   const centres=new T.InstancedBufferAttribute(new Float32Array(4*n),4).setUsage(T.DynamicDrawUsage);
   g.setAttribute('anchor',centres);
-  const offsets=new T.InstancedBufferAttribute(new Float32Array(n),1).setUsage(T.DynamicDrawUsage);
+  const offsets=new T.InstancedBufferAttribute(new Float32Array(n*2),2).setUsage(T.DynamicDrawUsage);
   g.setAttribute('phase',offsets);
-  const sun={value:1};
+  const sun={value:1},windRun=windTravel();
   const dust=new T.ShaderMaterial({
-    uniforms:{air:sky.airNoise,sun,sunDir:sky.sunDir,warmth:sky.dawn,rain:sky.rainAmount,
-        wind:{value:new T.Vector2(-.86*cos(turn)+.51*sin(turn),.51*cos(turn)+.86*sin(turn))}},
+    uniforms:{air:sky.airNoise,sun,sunDir:sky.sunDir,warmth:sky.dawn,rain:sky.rainAmount,windRun},
     defines:basin?{BASIN:1}:{},transparent:true,depthWrite:false,
-    vertexShader:`
+    vertexShader:driftField+`
       attribute vec4 anchor;
-      attribute float phase;
-      uniform vec2 wind;
+      attribute vec2 phase;
       uniform vec3 sunDir;
       uniform float warmth,rain;
       varying vec2 circle,uvAir;
@@ -41,13 +40,13 @@ function dustLayer(root,n,sky,basin,turn){
       varying vec3 veil;
       void main(){
         float f=anchor.w;
-        float seed=phase;
+        float seed=phase.x;
         vec3 p=anchor.xyz;
         // The basket drifts with the current. Above the seed heads,
         // spiral out of the old tracks into a slow, low crosswind.
         #ifdef BASIN
           float mixAir=warmth*(1.-rain);
-          p.xz+=wind*(f*(6.97+5.68*seed))+.24*vec2(-wind.y,wind.x)*sin(15.*seed+6.*f);
+          p.xz+=driftAt(phase.y)*(.84+.51*seed)+.24*vec2(-downwind.y,downwind.x)*sin(15.*seed+6.*f);
           float stretch=1.23+seed;
           float high=(.328+f*1.795)*stretch;
           p.y+=.61*high;
@@ -68,7 +67,7 @@ function dustLayer(root,n,sky,basin,turn){
           volume=visible*(.014+.027*seed)*mix(.526,1.22+nearSun*.68,mixAir)
                   *smoothstep(.0,.097,f)*(1.-smoothstep(.343,1.,f))*(1.-rain);
         #else
-          p.xz+=vec2(.83,.35)*(f*6.4);
+          p.xz+=driftAt(phase.y)*(.68+.39*seed);
           p.y+=.28+f*(1.38+seed*1.62);
           vec4 eye=viewMatrix*vec4(p,1.);
           float r=(1.1+4.7*f)*(1.26+seed);
@@ -104,8 +103,11 @@ function dustLayer(root,n,sky,basin,turn){
   });
   const motes=new T.Mesh(g,dust);motes.frustumCulled=false;motes.name='Crosswind above the herd';root.add(motes);
   return {
-    add(n,p,f,phase){centres.setXYZW(n,p.x,p.y,p.z,f);offsets.setX(n,phase)},
-    finish(n,light){g.instanceCount=n;motes.visible=n>0;centres.needsUpdate=offsets.needsUpdate=true;sun.value=light}
+    add(n,p,f,phase,age){centres.setXYZW(n,p.x,p.y,p.z,f);offsets.setXY(n,phase,age)},
+    finish(n,light,t){
+      g.instanceCount=n;motes.visible=n>0;centres.needsUpdate=offsets.needsUpdate=true;sun.value=light;
+      if(n)windRun.update(t);
+    }
   };
 }
 
@@ -179,7 +181,7 @@ function patch(scene,seed,sky,regional,basin){
       far.mesh.receiveShadow=true;
     }
     marks=shadeLayer(root,bunch.length);
-    dust=dustLayer(root,bunch.length,sky,basin,turn);
+    dust=dustLayer(root,bunch.length,sky,basin);
     for(const a of bunch){
       const mark=new T.Object3D();
       mark.matrixAutoUpdate=false;mark.name='On the grassland';
@@ -266,7 +268,7 @@ function patch(scene,seed,sky,regional,basin){
         const life=(basin?9.25:6.35)+a.colour*3.7;
         const age=(t+a.phase*37.3)%life;
         place(r,a,t-age,past);
-        dust.add(cloud++,past,age/life,a.phase/TAU);
+        dust.add(cloud++,past,age/life,a.phase/TAU,age);
       }
       if(d>146)continue;
       a.range=d;
@@ -293,6 +295,6 @@ function patch(scene,seed,sky,regional,basin){
       }
     }
     marks.count=n;marks.instanceMatrix.needsUpdate=true;marks.visible=n>0;
-    dust.finish(cloud,light*(1-thin));
+    dust.finish(cloud,light*(1-thin),t);
   };
 }

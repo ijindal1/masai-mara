@@ -3,6 +3,7 @@
 // sheets travel at shoulder level between strokes on the way across.
 // One instance per swimmer, independent of frame rate and playback speed.
 import * as T from 'three';
+import {gust} from './gust.js';
 
 function sheets(root,burst,light){
   const limit=burst?19:94,n=burst?1848:94;
@@ -47,6 +48,7 @@ function sheets(root,burst,light){
     vertexShader:`
       attribute vec4 jet, fleck, launch, entry, stroke;
       uniform vec3 riverSun;
+      uniform float breeze;
       varying vec2 loc;
       varying vec4 spume;
       varying vec2 rime;
@@ -91,13 +93,17 @@ function sheets(root,burst,light){
         }
         mat2 basis=mat2(stroke.xy,vec2(-stroke.y,stroke.x));
         p.xz=basis*p.xz*scale;
+        // The drop leaves the animal with its original velocity and
+        // accelerates into the moving air. Let fine mist carry furthest.
+        vec2 wind=vec2(1.,.34)*breeze*(.12+.29*(1.-body)+.7*cloud);
+        p.xz+=wind*(e-drag);
         // Bright transmission through the droplets, strongest looking
         // upriver into a low sun. Use the same sun as the water below.
         float forward=max(0.,dot(normalize(entry.xyz+p-cameraPosition),riverSun));
         float rim=forward*forward*(.28+.72*forward*forward);
         vec4 eye=viewMatrix*vec4(entry.xyz+p,1.);
         vec3 vel=vec3(speed.x*exp(-e*1.52),speed.y-9.81*e,speed.z*exp(-e*1.52));
-        vel.xz=basis*vel.xz*scale;
+        vel.xz=basis*vel.xz*scale+wind*(1.52*drag);
         vec2 axis=(viewMatrix*vec4(vel,0.)).xy;
         float shift=max(.001,length(axis));
         vec2 dir=axis/shift;
@@ -162,7 +168,7 @@ function sheets(root,burst,light){
 }
 
 export function fordSpray(root,ctx){
-  const light={sun:{value:1},warmth:{value:0},riverSun:ctx.riverSun??{value:new T.Vector3(0,1,0)}};
+  const light={sun:{value:1},breeze:{value:0},warmth:{value:0},riverSun:ctx.riverSun??{value:new T.Vector3(0,1,0)}};
   const burst=sheets(root,true,light),swim=sheets(root,false,light);
   return {
     add(a,f,t){
@@ -177,6 +183,7 @@ export function fordSpray(root,ctx){
     },
     end(){
       const day=ctx.conditions;
+      light.breeze.value=.19+1.06*gust(ctx.animalTime);
       light.sun.value=day.afterDark?.04:1-.58*(day.evening||0)-.17*(day.wet||0);
       light.warmth.value=day.afterDark?0:(day.evening||0)*(1-(day.wet||0));
       burst.end();swim.end();

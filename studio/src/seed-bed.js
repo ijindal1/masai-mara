@@ -83,17 +83,17 @@ export function seedBed(parent,clock,place,climate){
         transformed.y-=.093*(1.-show);
         transformed.y+=.009*crush.g*show;
         vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
-        float roll=sin(.36*root.x+.22*root.y+plantClock*1.67);
+        float roll=windLean(windPhase(root,plantClock));
         float flutter=sin(plantClock*3.88+root.x+position.z*19.);
         float spring=max(0.,transformed.y);
-        float shift=spring*spring*(.21+.28*roll+.24*bedRain+.027*flutter);
-        mvPosition.xz+=vec2(shift,-.58*shift);
+        float shift=spring*spring*(.12+1.65*roll+.24*bedRain+.027*flutter);
+        mvPosition.xz+=downwind*shift+parted*(position.y*show*instanceMatrix[1].y);
         mvPosition.y-=.083*abs(shift);
         mvPosition=modelViewMatrix*mvPosition;
         gl_Position=projectionMatrix*mvPosition;
       `);
     s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
-    contactGrass(s,true);
+    contactGrass(s,clock,true);
   };
   const pose=new T.Object3D(),tint=new T.Color();
   const batches=Array.from({length:4},(_,k)=>{

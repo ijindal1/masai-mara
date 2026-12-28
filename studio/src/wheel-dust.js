@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {onEstate,campEdge} from './forecourt.js';
+import {driftField,windTravel} from './wind-field.js';
 
 const {clamp,smoothstep}=T.MathUtils;
 const {sin,cos,hypot,abs}=Math;
@@ -13,10 +14,10 @@ export function wheelDust(root,local=false){
   const birth=new T.InstancedBufferAttribute(new Float32Array(capacity*4).fill(-18),4).setUsage(T.DynamicDrawUsage);
   const spin=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(T.DynamicDrawUsage);
   g.setAttribute('wheelAt',birth);g.setAttribute('exhaust',spin);g.instanceCount=0;
-  const clock={value:0},dust={value:1},light={value:1};
+  const clock={value:0},dust={value:1},light={value:1},windRun=windTravel();
   const mat=new T.ShaderMaterial({
-    uniforms:{clock,dust,light},transparent:true,depthWrite:false,
-    vertexShader:`
+    uniforms:{clock,dust,light,windRun},transparent:true,depthWrite:false,
+    vertexShader:driftField+`
       uniform float clock,dust;
       attribute vec4 wheelAt,exhaust;
       varying vec2 q;varying float mass,turn;
@@ -27,8 +28,7 @@ export function wheelDust(root,local=false){
         if(f<0.||f>1.||dust<.001){gl_Position=vec4(2.,2.,2.,1.);mass=0.;return;}
         turn=r*23.+age*.68;
         float width=.14+(.58+.58*r)*sqrt(f)+f*(.94+exhaust.w);
-        float breeze=(.39+.18*sin(wheelAt.x*.112+clock*.44))*age;
-        vec2 drift=exhaust.xy*(1.-exp(-2.6*age))+vec2(.85,-.4)*breeze;
+        vec2 drift=exhaust.xy*(1.-exp(-2.6*age))+driftAt(age)*(.55+.42*r);
         vec3 p=wheelAt.xyz+vec3(drift.x,(.43+1.13*r)*sqrt(f)+f*.92*exhaust.w,drift.y);
         vec4 v=modelViewMatrix*vec4(p,1.);
         // Fade the last wisps as the observer moves through a wake.
@@ -97,6 +97,7 @@ export function wheelDust(root,local=false){
     // The first frame has an empty particle buffer. Prepare the material
     // then, before the first wheel reaches loose gravel.
     cloud.visible=initial||last+life>clock.value&&dust.value>0;
+    if(cloud.visible)windRun.update(clock.value);
     initial=false;
     if(last===clock.value){spin.needsUpdate=true;birth.needsUpdate=true}
   }

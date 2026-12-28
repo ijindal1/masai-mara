@@ -243,6 +243,12 @@ export function stepMarks(root,ctx,dust){
         if(land){
           trace.feet[i]={x,z};
           if(road<3.04&&range<70)ground.write(a,x,z,angle);
+          // A broad elephant pad pushes loose soil out as it lands. Its
+          // weight can lift dust even at a walk, well before toe-off.
+          if(kind==='Elephant'&&!soft&&range<58&&a.speed>.65){
+            const push=(.33+.58*T.MathUtils.smoothstep(a.speed,.65,2.7))*a.size;
+            dust.emit(x,ctx.height(x,z),z,t,false,push*(road>3?.86:1),angle);
+          }
           if(range<38){
             const level=(a.landings!=null?.223:kind==='Elephant'?1.48:kind==='Hippo'?1.24:kind==='Giraffe'?1.12:feline?.27:.81)*a.size*(.7+.46*a.run);
             ctx.impacts.push({pad:feline||heavy,cat:feline,dx:x-driver.x,dz:z-driver.z,range,

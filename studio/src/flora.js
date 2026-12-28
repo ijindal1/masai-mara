@@ -1,6 +1,7 @@
 // Savanna vegetation. All positions are in world metres. Branches, branchlets and
 // the fans of leaves attached to their tips share one travelling gust field.
 import * as THREE from 'three';
+import {windField,windUniform} from './wind-field.js';
 import {thornFoot} from './entry.js';
 import {gateBrush} from './browse-line.js';
 import {onTrail} from './migration-paths.js';
@@ -132,18 +133,19 @@ function materials(clock,sky=null) {
   for (const mat of [wood,leaves,woodDepth,leafDepth,blades]) {
     mat.onBeforeCompile = shader=>{
       shader.uniforms.uFloraTime=clock;
-      shader.vertexShader='uniform float uFloraTime;\nattribute vec2 flex;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.uniforms.windStrength=windUniform(clock);
+      shader.vertexShader=windField+'uniform float uFloraTime;\nattribute vec2 flex;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vec3 fieldPosition=position;
         #ifdef USE_INSTANCING
           fieldPosition=(instanceMatrix*vec4(position,1.)).xyz;
         #endif
-        float wave = uFloraTime*1.35 - fieldPosition.x*.31 + fieldPosition.z*.14;
-        float gust = 0.55 + 0.45*sin(wave*.37);
-        float sway = sin(wave) * .095 + sin(wave*1.32+position.z*.76) * .046;
+        float wave = windPhase(fieldPosition.xz,uFloraTime)-.61;
+        float gust = .33+.84*windStrength;
+        float sway = .044*windStrength+sin(wave)*.095+sin(wave*1.32+position.z*.76)*.046;
         float ripple = sin(uFloraTime*4.7 + dot(position,vec3(2.8,3.7,-2.05)));
         float amplitude = flex.x*sway + flex.y*ripple*.053;
-        vec2 direction=vec2(1.,-.49);
+        vec2 direction=downwind;
         #ifdef USE_INSTANCING
           direction=vec2(dot(instanceMatrix[0].xz,direction),dot(instanceMatrix[2].xz,direction));
           direction=normalize(direction);

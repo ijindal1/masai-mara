@@ -333,8 +333,8 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     }
     sound.update(live.clock,false,audible,80,0,0);
     if(audible){
-      sound.surroundings({field:ctx,speed:0,yaw:0});
-      sound.herd(ctx,live.hour,0);
+      sound.surroundings({field:ctx,speed:0,yaw:0,camera:regional.camera,playing});
+      sound.herd(ctx,live.hour,0,regional.camera,playing);
     }
   }
   controls();

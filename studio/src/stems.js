@@ -98,14 +98,14 @@ export function seedHeads(scene,time,place,climate,follow=false){
       transformed.y*=keep*(1.+growth*.18+.18*fine);
       transformed.y+=keep*fine*(.024+.104*clamp(position.y*1.68,0.,1.))*(1.-.63*crush.g);
       vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
-      float gust=.63*sin(.36*stemRoot.x+.22*stemRoot.y+breeze*1.67)
-          +.36*cos(.43*stemRoot.y-.267*stemRoot.x+breeze*1.29);
+      float gust=windLean(windPhase(stemRoot,breeze));
       float bend=transformed.y*transformed.y;
-      mvPosition.xz+=vec2(.088+.164*gust+.058*shower+.018*sin(breeze*4.3+position.z*8.),.054*gust)*bend;
+      mvPosition.xz+=downwind*(1.28*gust+.058*shower+.018*sin(breeze*4.3+position.z*8.))*bend;
+      mvPosition.xz+=parted*(position.y*keep*instanceMatrix[1].y);
       mvPosition=modelViewMatrix*mvPosition;
       gl_Position=projectionMatrix*mvPosition;
     `);
-    contactGrass(s,true);
+    contactGrass(s,time,true);
     s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal*=faceDirection;');
   };
   const batches=Array.from({length:3},(_,k)=>{

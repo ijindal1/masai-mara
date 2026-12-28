@@ -54,6 +54,7 @@ import {makeWalk,waitingGuard} from './walk.js';
 import {travelInput,wheelPixels,travelPace} from './travel-input.js';
 import {START,CAMP,HERD,TURNOFF,DURATION,journey,timeAt} from './route.js';
 import { build } from './scene.js';
+import {guideRecording} from './guide-recording.js';
 import { makeSound } from './audio.js';
 
 const el = id => document.getElementById(id);
@@ -116,7 +117,11 @@ function recordJourney(dt){
 }
 const stay=makeStay({select:outing,dialog:showDialog,context:stayContext,accept:takeInvitation});
 let speaker='',lastLine='',voiceUntil=0,gateChat=false,cabLook=null,footLook=null;
+let recording;
 const setVoice=(who,text,ms=4700,sighting,place)=>{
+  // A new caption replaces the previous speaker even during decoding.
+  if(recording)sound.guide(null);
+  recording=who==='Naserian'&&free()&&!muted&&!talk.active?guideRecording(text):null;
   const line=el('fieldVoice'),name=document.createElement('strong');
   name.textContent=place?who+'  ·  '+place:who;
   line.replaceChildren(name,document.createTextNode(text));
@@ -127,6 +132,7 @@ const setVoice=(who,text,ms=4700,sighting,place)=>{
 };
 const observation=fieldGlasses({tell:line=>setVoice('Naserian',line,5740),notify});
 function clearVoice(){
+  if(recording){sound.guide(null);recording=null}
   if(el('fieldVoice').querySelector('.firstStop,.quietOption'))el('fieldVoice').replaceChildren();
   finishLine('remark');finishLine('desk');voiceUntil=0;el('fieldVoice').hidden=true;
 }
@@ -655,6 +661,15 @@ function passengerPause(){
   updateCompany();
 }
 function onWatch(ctx){
+  // Leave the first splash clear. A glance towards the leading animal
+  // can prompt a single remark just as the herd starts down the bank.
+  const wave=ctx.passage;
+  if(wave?.view&&wave.age>=-3.65&&wave.age< -3.1&&ctx.seenWave!==wave.group&&
+     t>=voiceUntil&&!talk.active&&!ctx.skyWatch&&Math.abs(ctx.driver.speed)<.8&&
+     crossingView(ctx)?.animal){
+    ctx.seenWave=wave.group;
+    setVoice('Naserian','Here they come.',2320);return;
+  }
   if(ctx.notice?.through&&!camera&&!talk.active&&t>=voiceUntil){
     const n=ctx.notice;n.through=false;
     if(ctx.animalTime-n.seen<15&&Math.hypot(ctx.driver.x-n.x,ctx.driver.z-n.z)<112){
@@ -2505,7 +2520,7 @@ function rollTravel(px){
 }
 function advanceTape(ctx,dt,jog){
   const r=ctx.log;
-  const narrate=camera?()=>{}:setVoice;
+  const narrate=camera||jog?()=>{}:setVoice;
   if(jog<0){
     clearVoice();moveToFrame(ctx,r.sec+jog);return;
   }
@@ -2795,6 +2810,10 @@ function tick(ms){
   if(free()){
     const {ctx}=drive;
     sound.update(drive.clock,moving,!muted&&!ctx.log?.paused,ctx.odometer+80,Math.abs(ctx.driver.speed),ctx.driver.grade);
+    if(recording?.pending){
+      if(!muted&&!ctx.log?.paused&&!talk.active)sound.guide(recording.clip);
+      recording.pending=false;
+    }
   }else if(drive)sound.update(drive.clock,moving,!muted,drive.s,9.7);
   else if(started)sound.update(sec,moving,!muted,metres,velocity,undefined,true,yaw);
   if(walk.active)sound.grounds(walk);

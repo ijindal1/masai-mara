@@ -19,7 +19,7 @@ const hz=60,duration=20,frames=duration*hz,lionId='hunt/lioness';
 const grazing=[
   [-32,0,-2.19,1.02,11.7],[-29.6,-4.9,1.2,.94,10.2],[-27.8,6.4,-1.41,.98,10.9],
   [-24.6,-1.5,.7,1.04,10.7],[-22.8,-9.5,1.81,.97,11.1],[-20.7,1.7,-.68,.91,10.6],
-  [-19.8,10.6,-1.67,1.05,11.4],[-13.3,-6.2,-1.1,1.01,11.7],[-7.2,-1.6,.96,.99,11.5],
+  [-19.8,10.6,-1.67,1.05,11.4],[-12.2,-6.2,-1.1,1.01,11.7],[-7.2,-1.6,.96,.99,11.5],
   [-10.2,8.9,-1.1,.94,11.1]
 ];
 
@@ -58,8 +58,9 @@ function detect(origin,herd){
 // Integrate a smooth acceleration into forward distance. The initial
 // swerve tapers off as a runner settles onto its chosen escape line.
 function dash(m,t){
-  const u=max(0,t-m.fleeAt),r=min(1,u/1.85);
-  return m.pace*(1.85*(r*r*r-.5*r**4)+max(0,u-1.85));
+  // Big first push, then smaller gains as the stride lengthens.
+  const rise=1.87,u=max(0,t-m.fleeAt),r=min(1,u/rise);
+  return m.pace*(rise*r*r*(1-r/3)+max(0,u-rise));
 }
 function path(m,bend,angle,d){
   const z=d*angle+bend*18*(1-exp(-d/18));
@@ -111,14 +112,17 @@ function advance(a,q,lion){
   const rate=lion?1/mix(1/walkRate,1/boundRate,run):mix(4.63,1.84,run);
   return {...q,speed,run,vx:dx*hz,vz:dz*hz,step:a.step+rate*metres/a.size,size:a.size};
 }
+function pivot(m,t){
+  return smooth(m.noticedAt+.18,m.fleeAt+.21,t);
+}
 function flee(m){
   const startAngle=-Math.atan(m.bend+m.angle);
   const turn=wrap(startAngle-m.restAngle);
   const samples=[{x:m.x,z:m.z,angle:m.restAngle,size:m.size,step:m.phase,vx:0,vz:0,speed:0,run:0}];
   for(let i=1;i<=frames;i++){
     const t=i/hz,d=dash(m,t),q=path(m,m.bend,m.angle,d);
-    const pivot=smooth(m.noticedAt+.44,m.fleeAt,t);
-    const angle=t<m.fleeAt?m.restAngle+turn*pivot:-Math.atan(m.bend*exp(-d/18)+m.angle);
+    // The hindquarters are still coming around as the first hoof pushes off.
+    const angle=-Math.atan(m.bend*exp(-d/18)+m.angle)-turn*(1-pivot(m,t));
     samples.push(advance(samples[i-1],{...q,angle},false));
   }
   m.turn=turn;
@@ -134,7 +138,7 @@ function pursuit(origin,herd,alarm,launch){
   const samples=[{...stalk(origin,0),step:1.82,angle:0,size:1.02,vx:1,vz:0,speed:1,run:0}];
   const before=stalk(origin,alarm);
   const original=herd.reduce((a,b)=>distance(before,a)<distance(before,b)?a:b);
-  let target=original,switchTime=null,margin=Infinity,finish=launch+6.2;
+  let target=original,switchTime=null,margin=Infinity,finish=launch+7.31;
   for(let i=1;i<=frames;i++){
     const t=i/hz,a=samples[i-1];
     if(t<launch){
@@ -155,7 +159,7 @@ function pursuit(origin,herd,alarm,launch){
     if(gap<5.5)finish=min(finish,t);
     const turn=wrap(bearing(a,choice.aim)-a.angle);
     const angle=a.angle+clamp(turn*.105,-.96/hz,.96/hz)*(1-smooth(finish,finish+1,t));
-    const speed=14.2*smooth(launch,launch+2,t)*(1-smooth(finish,finish+2.1,t));
+    const speed=14.2*smooth(launch,launch+1.32,t)*(1-smooth(finish,finish+2.1,t));
     const dx=cos(angle)*speed/hz,dz=-sin(angle)*speed/hz;
     samples.push(advance(a,{x:a.x+dx,z:a.z+dz,angle},true));
   }
@@ -171,16 +175,21 @@ function pose(origin,m,t,launch,finish){
     vx:mix(a.vx,b.vx,u),vz:mix(a.vz,b.vz,u),speed,run,step:mix(a.step,b.step,u),
     stride:smooth(.07,.63,speed),stalk:0,graze:0,look:0,group:lion?lionId:'hunt/herd'};
   if(lion){
-    animal.stalk=1-smooth(launch,launch+.77,t);
+    // Settle onto the hocks before the first bound.
+    animal.gather=smooth(launch-.56,launch-.06,t)*(1-smooth(launch,launch+.27,t));
+    animal.stalk=(.78+.22*animal.gather)*(1-smooth(launch,launch+.59,t));
     animal.pant=smooth(finish+.5,finish+2.1,t);
     animal.activity=t<launch?'stalk':speed>.1?'pursuit':'watch';
   }else{
     const {sourceId,noticedAt,fleeAt,routeGrade,routeCost}=m;
-    const attention=smooth(noticedAt,noticedAt+.36,t);
-    const turn=smooth(noticedAt+.44,fleeAt,t);
+    const attention=smooth(noticedAt,noticedAt+.265,t);
+    const turn=pivot(m,t);
     const steps=ceil(abs(m.turn)/.72);
     if(turn>0&&turn<1)animal.track={turn:m.turn,weight:4*turn*(1-turn),progress:turn*steps,steps,
+      plant:smooth(0,.11,turn)*(1-smooth(fleeAt-.02,fleeAt+.21,t)),
       at:{x:0,z:0,c:cos(turn*m.turn),s:sin(turn*m.turn)},size,long:false};
+    animal.listen=attention*(1-smooth(fleeAt,fleeAt+.37,t));
+    animal.brace=smooth(fleeAt-.31,fleeAt-.035,t)*(1-smooth(fleeAt,fleeAt+.25,t));
     animal.graze=(.78+.08*sin(t*1.2+phase))*(1-attention);
     animal.look=attention*(1-turn)*clamp(wrap(bearing(m,stalk(origin,t))-m.restAngle),-1,1);
     animal.alarm=sourceId===lionId&&t>=noticedAt&&t<noticedAt+.89;
@@ -196,9 +205,9 @@ export function createHunt(ctx){
     id:'hunt/zebra/'+(i+1),kind:'Zebra',x:origin.x+x,z:origin.z+z,restAngle,size,pace,
     noticedAt:Infinity,phase:(.53+i*2.4)%(PI*2)
   }));
-  const first=detect(origin,herd),alarm=first.noticedAt,launch=alarm+2;
+  const first=detect(origin,herd),alarm=first.noticedAt,launch=alarm+1.05;
   for(const [i,m] of herd.entries()){
-    m.fleeAt=m.noticedAt+1.65+.21*cos(m.phase);
+    m.fleeAt=m.noticedAt+.424+.084*abs(m.restAngle)+.034*cos(m.phase);
     chooseRoute(ctx,m,herd.slice(0,i),first);
     m.samples=flee(m);
   }
@@ -212,6 +221,13 @@ export function createHunt(ctx){
     const animals=cast.map(m=>pose(origin,m,t,launch,finish));
     const targetId=switchTime!=null&&t>=switchTime?finalId:originalId;
     const target=animals.find(q=>q.id===targetId);
+    // The eyes pick up the slower runner before the shoulders commit.
+    const cat=animals[0];
+    if(switchTime!=null){
+      const prior=animals.find(a=>a.id===originalId),next=animals.find(a=>a.id===finalId);
+      const gaze=a=>clamp(wrap(bearing(cat,a)-cat.angle),-.51,.51);
+      cat.look=mix(gaze(prior),gaze(next),smooth(switchTime-.38,switchTime+.04,t));
+    }
     const warnings=t>=alarm?[warningAt(call,t-alarm,day)]:[];
     return {animals,targetId,alertCount:herd.filter(m=>m.noticedAt<=t).length,distance:distance(animals[0],target),warnings};
   }

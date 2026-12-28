@@ -1,9 +1,10 @@
 // Run against the production location, including the real hill and rocks.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {PerspectiveCamera} from 'three';
 import {loadRelief} from '../../studio/src/reserve.js';
 import {planting} from '../../studio/src/standing-cover.js';
-import {huntLocation} from '../../studio/src/hunt-take.js';
+import {composeHunt,huntLocation,onFirstZebra} from '../../studio/src/hunt-take.js';
 import {createHunt} from '../../studio/src/hunt-sim.js';
 import {closestWarning} from '../../studio/src/warnings.js';
 
@@ -28,7 +29,21 @@ assert.equal(first.noticedAt,alarm);
 assert.equal(first.sourceId,lionId);
 assert.equal(sample(alarm-.01).alertCount,0);
 assert.equal(sample(alarm+.39).alertCount,1);
-assert.equal(sample(launch).alertCount,herd.length);
+// The nearest animals bolt before the warning reaches the back.
+assert(sample(launch).alertCount>1&&sample(launch).alertCount<herd.length);
+assert.equal(sample(alarm+2).alertCount,herd.length);
+assert.equal(hunt.duration,20);
+assert(first.fleeAt<launch);
+assert(byId(alarm+.27,firstId).listen>.95&&byId(alarm+.27,firstId).graze<.01);
+assert(byId(first.fleeAt-.03,firstId).brace>.95);
+const push=byId(first.fleeAt+.1,firstId);
+assert(push.speed>1&&push.track.plant>0&&push.track.plant<1);
+assert(Math.abs(push.angle-first.angle)>1);
+assert(distance(first,byId(alarm+.9,firstId))>.4);
+assert(onFirstZebra(hunt,alarm)&&onFirstZebra(hunt,launch+.29));
+assert(!onFirstZebra(hunt,launch+.3));
+assert(distance(first,byId(launch+.29,firstId))>3);
+assert(byId(launch,lionId).gather>.95&&byId(launch+.4,lionId).gather===0);
 assert(byId(alarm-.1,firstId).graze>.6&&byId(alarm+.39,firstId).graze<.01);
 assert.equal(sample(alarm-.1).warnings.length,0);
 const {warnings}=sample(alarm+.4);
@@ -40,6 +55,7 @@ assert.deepEqual([warnings[0].x,warnings[0].z],[first.x,first.z]);
 for(const m of herd){
   assert(Number.isFinite(m.noticedAt)&&m.noticedAt<m.fleeAt);
   assert.equal(byId(m.fleeAt-.02,m.id).speed,0);
+  assert(distance(m,byId(m.noticedAt+1,m.id))>.5);
   assert(byId(m.fleeAt+2,m.id).speed>8);
   assert(Number.isFinite(m.routeGrade)&&Number.isFinite(m.routeCost));
   if(m.id===firstId)continue;
@@ -62,9 +78,17 @@ assert(sample(duration).distance>40);
 // the encounter in a fresh simulation and compare in reverse order.
 let margin=Infinity,previous;
 const frames=[];
+// The first-person turn and look back should never snap on either screen.
+const eyes=[.46,1.78].map(aspect=>new PerspectiveCamera(30,aspect));
+const eyeState={mode:'zebra',spin:0,tilt:0,zoom:1};
 for(let tick=0;tick<=duration*60;tick++){
   const frame=sample(tick/60);
   const {animals}=frame;
+  for(const camera of eyes){
+    const before=camera.quaternion.clone();
+    composeHunt(ctx,camera,camera.aspect,{...eyeState,time:tick/60},hunt,frame);
+    if(tick)assert(camera.quaternion.angleTo(before)<.05,'Abrupt zebra view at '+tick);
+  }
   margin=Math.min(margin,frame.distance);
   for(const [i,m] of animals.entries()){
     for(const k of ['x','z','angle','step','speed','run','graze','look'])assert(Number.isFinite(m[k]));

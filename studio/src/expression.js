@@ -1,5 +1,5 @@
-// Build a loose cadence from the actual subtitle. The on-screen speakers
-// have no recorded dialogue. Stops and silent beats matter as much as words.
+// Build a loose cadence from the actual subtitle. Most lines are silent.
+// Use this for the occasional spoken reaction as well. Stops and silent beats matter as much as words.
 let line=null;
 export function finishLine(id){if(line?.id===id)line=null}
 export function directionOfGuide(){return line?.sighting??null}

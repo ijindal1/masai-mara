@@ -5,6 +5,7 @@
 import * as T from 'three';
 import {layer,plumage} from './roller.js';
 import {landmarks} from './sightings.js';
+import {flightPatch,flushedBird} from './startle.js';
 import {followTrail} from './herd-trail.js';
 const {PI,sin,cos,abs,floor,hypot,max,min,atan2}=Math;
 const {smoothstep:ease,lerp}=T.MathUtils;
@@ -222,7 +223,25 @@ export function feedingParty(root,ctx){
   return (time,eye,targets,shadow)=>{
     let n=0;
     for(const bird of pool)bird.root.visible=false;
+    const patch=ctx.flush=flightPatch(ctx,eye);
     if(ctx.conditions?.afterDark||ctx.conditions?.wet)return;
+    if(patch){
+      for(let i=0;i<patch.count;i++){
+        const a=flushedBird(ctx,patch,i);
+        if(a.size<.04)continue;
+        mat??=plumage(0xfffef8);
+        const bird=pool[n++]??=egret(root,mat);
+        bird.pose(a);
+        if(!ctx.riverPhoto){
+          a.flight={time,path:{at(at){
+            const b=flushedBird(ctx,patch,i,patch.age+at-time);
+            return {x:b.x,y:b.y+b.peak+.237,z:b.z};
+          }}};
+          targets.push(...bird.targets);
+        }
+        if(a.peak<.43)shadow.add(a.x,a.y,a.z,cos(a.angle),-sin(a.angle),0,.341,.209);
+      }
+    }
     for(const guide of ctx.creatures){
       if(!guide.escortPath||hypot(eye.x-guide.x,eye.z-guide.z)>108)continue;
       const count=ctx.conditions.green?2:1;

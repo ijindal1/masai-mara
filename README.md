@@ -6,6 +6,8 @@ A first-person safari inspired by a visit to Kenya in 2016. Start at Sekenani Ga
 
 Use a browser with WebGL 2 and hardware acceleration. Drag or swipe to look around. As a passenger, use the arrow keys to look in any direction. R faces forward. Open the map to travel instantly or follow a road. Try **Menu → Activities → Wait for a crossing** to visit the Mara River. If you pass a visible herd, **Look back at the herd** turns the view and **Watch the crossing** raises binoculars.
 
+With sound on, you can hear individual footfalls, alarm calls and the splash of the first wildebeest. Wind moves through the grass and carries dust from the herd. Naserian occasionally speaks during drives and wildlife replays. Her short recorded reactions use a fictional voice generated with OpenAI Sound. Dialogue remains captioned. The two films on the opening screen have no narration.
+
 Progress and journal photographs stay in the current browser. A visit saved in the offline file and a visit on the website use separate browser storage.
 
 ## Step into a photograph

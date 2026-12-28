@@ -23,6 +23,12 @@ export function huntLocation(){
   return ctx;
 }
 
+// Leave the close-up just as the next runner crosses the lens.
+const firstCut=hunt=>hunt.launch+.3;
+export function onFirstZebra(hunt,time){
+  return time>=hunt.alarm-1.2&&time<firstCut(hunt);
+}
+
 // Each shot is a function of the same reserve clock as the animals. A
 // rewind, a resize and a direct seek all give the same camera position.
 export function composeHunt(ctx,camera,aspect,state,hunt,sample){
@@ -68,7 +74,7 @@ export function composeHunt(ctx,camera,aspect,state,hunt,sample){
   if(mode==='zebra'){
     // Head-height look behind, then follow the animal's turn. The
     // horizon is stabilised independently of the leg cycle.
-    const flee=ease(first.fleeAt+.02,first.fleeAt+1.86,t);
+    const flee=ease(first.noticedAt+.29,first.fleeAt+1.06,t);
     const eye=ctx.height(first.x,first.z)+first.size*(1.82-.89*first.graze-.14*first.run);
     const bearing=atan2(first.x-cat.x,first.z-cat.z);
     const forward=mix(bearing,1.5*PI+first.angle,flee);
@@ -109,15 +115,15 @@ export function composeHunt(ctx,camera,aspect,state,hunt,sample){
     const u=ease(hunt.alarm-2.45,hunt.alarm-1.2,t);
     frame(cat.x+1.1,y+.78,cat.z,-1.33+.036*u,.092-.013*u,6.2,
       max(3.74,3.28/aspect),.063);
-  }else if(t<hunt.launch+.3){
-    const u=ease(hunt.alarm-.08,hunt.launch+.3,t);
+  }else if(onFirstZebra(hunt,t)){
+    const u=ease(hunt.alarm-.08,firstCut(hunt),t);
     const head=ctx.height(first.x,first.z)+1.03;
-    frame(first.x-.24,head,first.z,-.63+.37*u,.081+.06*u,10.5+u*3,
+    frame(first.x-.24+.76*u,head,first.z,-.63+.37*u,.081+.06*u,10.5+u*3,
       max(3.69+u*2.14,(2.8+u*1.9)/aspect));
   }else if(t<hunt.finish+2.04){
     // Follow behind the lioness as the herd splits, then swing into a
     // broadside run. On a phone, look down the line of pursuit longer.
-    const u=ease(hunt.launch+.3,hunt.finish+.12,t);
+    const u=ease(firstCut(hunt),hunt.finish+.12,t);
     const prior=find(hunt.originalId)??first,next=find(hunt.finalId)??prior;
     const turn=ease(hunt.switchTime-.64,hunt.switchTime+.74,t);
     const dx=mix(prior.x,next.x,turn)-cat.x,dz=mix(prior.z,next.z,turn)-cat.z;

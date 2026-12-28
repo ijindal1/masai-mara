@@ -41,7 +41,7 @@ export function locationAudio(ctx,master){
       c.rate=rate;
     }
   }
-  function listen({speed=0,s,walk,field,air,yaw=0},shelterAt){
+  function listen({speed=0,s,walk,field,air,yaw=0},shelterAt,mix){
     const night=walk?.night||field?.climate?.moonAmount.value>.3;
     const wet=field?.climate?.rainAmount.value||walk?.climate?.rainAmount.value||0;
     const outside=1-.83*wet;
@@ -51,35 +51,21 @@ export function locationAudio(ctx,master){
     const far=walk?.dusk?.68:1;
     const pace=ride?smooth(speed/4.9):0;
     set('gravel',pace*(.315+.17*smooth(speed/10)),0,.086,.915+.22*smooth(speed/10));
-    set('acacia',night?0:outside*(ride?.244-.091*pace:.218)*high*garden*far,.0,.34);
-    let water=0,stream=0,count=0,group=0;
-    if(field){
-      const eye=air?.ground||field.driver;
-      const a=eye.angle-yaw,co=Math.cos(a),si=Math.sin(a);
-      const bank=field.passage?.r;
-      if(bank){
-        const x=bank.x-eye.x,z=bank.z-eye.z,r=Math.hypot(x,z);
-        water=near(r,19,112)*smooth((field.splash||0)*2.4);
-        stream=.69*(x*co+z*si)/(1+r);
-      }
-      if(!night){
-        for(const g of field.creatures){
-          if(g.kind!=='Wildebeest'||g.active===false)continue;
-          const x=g.x-eye.x,z=g.z-eye.z,rsq=x*x+z*z;
-          if(rsq>9216)continue;
-          const r=Math.sqrt(rsq),weight=near(r,12,96)*(.56+.44*smooth(g.speed/3));
-          count+=weight;group+=weight*(x*co+z*si)/(r+1);
-        }
-        group=.67*group/(1+count);
-      }
-    }else if(!walk&&s!=null){
+    const airLevel=mix?(mix.playing?.56+.69*mix.gusts:0)*mix.quiet:1;
+    set('acacia',night?0:outside*(ride?.244-.091*pace:.218)*high*garden*far*airLevel,mix?.windPan,.21);
+    let water=0,stream=0,herd=0,group=0;
+    if(mix?.playing){
+      water=mix.water;stream=mix.stream;
+      herd=night?0:mix.herd*mix.quiet;group=mix.group;
+    }else if(!field&&!walk&&s!=null){
       // The arrival column is behind the first zebras, then crosses the
       // road. At the gate it should only be a suggestion in the distance.
-      count=17*near(s-34,17,70)*smooth((s-12)/28)+22*near(Math.abs(s-685),33,99);
+      const count=17*near(s-34,17,70)*smooth((s-12)/28)+22*near(Math.abs(s-685),33,99);
       group=.33*Math.sin((s-36)*.017-yaw);
+      herd=smooth((count-.65)/10);
     }
-    set('herd',.465*smooth((count-.65)/10)*outside*high*(1-water*.52),group,.36);
-    set('river',.67*water*high,stream,.18);
+    set('herd',.465*herd*outside*high*(1-water*.52),group,.21);
+    set('river',.67*water*high,stream,.16);
     const fire=walk&&(night||walk.dusk)?near(Math.hypot(walk.x+2,walk.z+51),4.8,23):0;
     set('fire',fire*.42*outside,fire?.39*Math.sin(Math.atan2(-2-walk.x,walk.z+51)-walk.yaw):0);
     // A single recording per real ignition. Lowering or leaving the

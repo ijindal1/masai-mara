@@ -1,4 +1,8 @@
 import {locationAudio} from './location-audio.js';
+import {fieldMix,filmStep} from './field-listener.js';
+import {closestWarning} from './warnings.js';
+import {bytes} from './inline-bytes.js';
+import {elephantCall,breath,heavyStep,hoofRoll} from './field-audio.js';
 import {risingWhoop,roundWhoop,current,splash as waterHit,grunt,hornStrike,growl,hippoVoice,whinny,alarmSnort,swish,woodSpring,grassLanding} from './field-audio.js';
 import { along, journey } from './route.js';
 
@@ -500,7 +504,8 @@ export function makeSound() {
   let visiting=false, previousWalk=null, light='day';
   let shelter=0, fieldActive=false, heardField=false, fieldGain=1;
   let enabled = false, driving = false, nextCall = Infinity, pan = -.5;
-  let nextClick = 0;
+  let nextClick = 0, windLevel = -1, mix;
+  let speech,guideId=0;
 
   function unlock() {
     const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -535,6 +540,37 @@ export function makeSound() {
     source.playbackRate.value = speed;
     source.connect(out);
     source.start(at);
+    return source;
+  }
+
+  // Narration can be cancelled while decoding as well as during play.
+  // Keep the shutter and the nearby animal audible beneath the guide.
+  function guide(url){
+    const id=++guideId;
+    if(speech){
+      fade(speech,ctx.currentTime);
+      speech=null;
+      master.gain.setTargetAtTime(enabled?.88:0,ctx.currentTime,.14);
+    }
+    if(!url||!enabled)return;
+    ctx.decodeAudioData(bytes(url.slice(url.indexOf(',')+1)).buffer,buffer=>{
+      if(id!==guideId||!enabled)return;
+      const bus=ctx.createGain(),now=ctx.currentTime;
+      bus.gain.value=.77;
+      bus.connect(ctx.destination);
+      master.gain.setTargetAtTime(.58,now,.045);
+      const source=play(buffer,now,1,bus);
+      speech={source,gain:bus.gain};
+      source.onended=()=>{
+        if(id!==guideId)return;
+        speech=null;
+        master.gain.setTargetAtTime(enabled?.88:0,ctx.currentTime,.17);
+      };
+    },()=>{ /* The safari can continue without this line. */ });
+  }
+  function fade({source,gain},now){
+    gain.setTargetAtTime(0,now,.008);
+    source.stop(now+.047);
   }
 
   // The ears turn with the camera even in the middle of a call. Retain
@@ -543,12 +579,11 @@ export function makeSound() {
   function locate(buffer,points,out,x,z,level,at,speed=1){
     const gain=ctx.createGain();
     gain.gain.value=level;
-    if(ctx.createStereoPanner){
-      const node=ctx.createStereoPanner();
-      gain.connect(node).connect(out);
-      points.push({x,z,pan:node.pan,until:at+buffer.duration/speed});
-    }else gain.connect(out);
-    play(buffer,at,speed,gain);
+    const node=ctx.createStereoPanner?.();
+    if(node)gain.connect(node).connect(out);
+    else gain.connect(out);
+    const source=play(buffer,at,speed,gain);
+    points.push({x,z,pan:node?.pan,source,gain:gain.gain,until:at+buffer.duration/speed});
   }
   function orient(points,x,z,angle,now){
     if(!points.length)return;
@@ -556,6 +591,7 @@ export function makeSound() {
     for(let i=points.length-1;i>=0;i--){
       const s=points[i];
       if(now>=s.until){points.splice(i,1);continue}
+      if(!s.pan)continue;
       const dx=s.x-x,dz=s.z-z;
       const side=.84*(dx*rightX+dz*rightZ)/Math.max(1,Math.hypot(dx,dz));
       if(s.side===undefined)s.pan.value=side;
@@ -570,8 +606,9 @@ export function makeSound() {
     const now = ctx.currentTime;
     const entering = audible && !enabled;
     if (enabled !== audible) {
-      master.gain.setTargetAtTime(audible ? .88 : 0, now, audible ? .035 : .008);
       enabled = audible;
+      if(!audible)guide(null);
+      master.gain.setTargetAtTime(audible ? .88 : 0, now, audible ? .035 : .008);
     }
     // grounds follows update in the frame. Read its live walk reference once
     // so leaving the camp, opening a dialog and switching rides all fade out.
@@ -584,8 +621,9 @@ export function makeSound() {
     }
     if(fieldActive&&(!heardField||!enabled)){
       fieldActive=false;
+      mix=null;
       field.gain.setTargetAtTime(0,now,.025);
-      wild.length=0;
+      silenceField(now);
       engine.traffic();
       warning=false;
       nightBird=0;
@@ -607,9 +645,12 @@ export function makeSound() {
       local.length=0;
       lastStride=null;
     }
-    if(changed||entering||driving!==moving||light!==sky){
-      const air=moving?.34:sky==='night'?.59:sky==='dusk'?.81:1;
-      wind.setTargetAtTime(air*(1-.61*shelter),now,moving?.17:.43);
+    const air=moving?.34:sky==='night'?.59:sky==='dusk'?.81:1;
+    const breeze=mix?(mix.playing?.38+1.09*mix.gusts:0)*mix.quiet:1;
+    const level=air*(1-.61*shelter)*breeze;
+    if(Math.abs(level-windLevel)>.01||level===0&&windLevel){
+      windLevel=level;
+      wind.setTargetAtTime(level,now,!level?.038:mix?.14:moving?.17:.43);
     }
     if (entering || driving !== moving || light !== sky) {
       driving = moving;
@@ -629,7 +670,8 @@ export function makeSound() {
       play(birdsong(ctx,.83*side,random(.026,.041)),now,1,exterior);
       nextCall=now+random(6.5,12);
     }
-    if (enabled && !moving && light!=='night' && wet<.4 && now >= nextCall) {
+    if (enabled && !moving && light!=='night' && wet<.4 && now >= nextCall &&
+        (!mix||mix.playing&&mix.quiet>.94&&mix.rush<.22)) {
       pan = -Math.sign(pan) * random(.28, .76);
       const twilight=light==='dusk';
       play(birdsong(ctx, pan, random(.017, .031)*(twilight ? .6 : 1)),now,1,exterior);
@@ -638,7 +680,9 @@ export function makeSound() {
   }
 
   function surroundings(view){
-    if(enabled&&listen)listen(view,shelterAt);
+    if(!enabled||!listen)return;
+    mix=view.field?fieldMix(view.field,view.yaw,view.camera,view.playing):null;
+    listen(view,shelterAt,mix);
   }
   function shutter() {
     if (!enabled || !ctx || ctx.currentTime < nextClick) return;
@@ -830,7 +874,16 @@ export function makeSound() {
     }
     orient(local,x,z,-yaw,now);
   }
-  let nextBeat=0,warning=false,podVoice=null;
+  let nextBeat=0,warning=false,podVoice=null,scene,lastTime,callAt=0,breathAt=0,pantAt=0;
+  let strides=new Map(),nextStrike=0;
+  function silenceField(now){
+    for(const point of wild)if(now<point.until)fade(point,now);
+    wild.length=0;
+    strides.clear();
+    scene=null;
+    warning=podVoice=null;
+    nextBeat=nextStrike=flowAt=surfAt=pantAt=0;
+  }
   let flowAt=0,gruntAt=0,surfAt=0,clackAt=0,snarlAt=0;
   const samples=new Map();
   function fieldSound(make,n=4){
@@ -851,6 +904,11 @@ export function makeSound() {
   // Compact soil under the hoof, with a softer attack in tall grass.
   const strikes=[];
   function impact(hit,driver,now,level){
+    if(hit.pad&&!hit.cat){
+      locate(fieldSound(heavyStep),wild,field,driver.x+hit.dx,driver.z+hit.dz,
+        hit.volume*level*.52,now+hit.range/343,random(.85,1.04));
+      return;
+    }
     if(!strikes.length)for(let k=0;k<8;k++){
       const buf=campBuffer(ctx,.21),data=buf.getChannelData(0);
       const tone=random(80,123);
@@ -868,18 +926,32 @@ export function makeSound() {
     locate(strikes[index],wild,field,driver.x+hit.dx,driver.z+hit.dz,
       hit.volume*level*(hit.grass?.61:1),now+hit.range/343,hit.cat?random(1.1,1.24):hit.pad?random(.53,.7):random(.91,1.1));
   }
-  function herd({hooves,whoop,cue,heard,impacts,pawHits,driver,climate,traffic,creatures,passage,splash,surge,flight},hour,yaw){
+  function herd(view,hour,yaw,camera,playing=true){
     if(!ctx||!enabled)return;
-    if(flight){driver=flight.ground;impacts=null;traffic=[]}
-    const now=ctx.currentTime,angle=driver.angle-yaw;
+    const {whoop,cue,heard,pawHits,climate,creatures,passage,flight,log,flush,animalTime}=view;
+    const now=ctx.currentTime;
+    const dt=animalTime-lastTime;
+    const continuous=scene===view&&dt>=0&&dt<.29&&playing;
+    if(!continuous&&scene)silenceField(now);
     heardField=true;
-    const gain=flight?32/(37+flight.level):1;
+    const gain=!playing?0:flight?32/(37+flight.level):1;
     if(!fieldActive||Math.abs(gain-fieldGain)>.018){
       fieldActive=true;fieldGain=gain;
-      field.gain.setTargetAtTime(gain,now,.065);
+      field.gain.setTargetAtTime(gain,now,playing?.065:.021);
     }
-    engine.traffic(climate?.moonAmount.value>.52?[]:traffic,driver,angle);
+    if(!playing){engine.traffic();return}
+    if(mix?.scene!==view||mix.time!==animalTime)mix=fieldMix(view,yaw,camera,playing);
+    const driver=mix.ear,angle=driver.angle;
+    const distance=a=>Math.hypot(a.x-driver.x,a.z-driver.z,driver.height);
+    engine.traffic(flight||climate?.moonAmount.value>.52?[]:view.traffic,flight?.ground||view.driver,angle);
     drivingClimate=climate;
+    if(!scene){
+      scene=view;
+      warning=(camera?closestWarning(view,driver):heard)?.id;
+      callAt=now+.73;breathAt=now+3.69;
+    }
+    lastTime=animalTime;
+    if(!continuous||!dt){orient(wild,driver.x,driver.z,angle,now);return}
     const stroke=climate?.wipeBeat.value;
     if(stroke!==lastStroke&&stroke&&!flight&&climate.rainAmount.value>.15){
       play(fieldSound(swish,3),now,stroke%2?1.03:.96,field);
@@ -901,84 +973,111 @@ export function makeSound() {
       locate(fieldSound(hit.sound==='bark'?woodSpring:grassLanding),wild,field,
         hit.x,hit.z,gain,now+d/343,hit.sound==='brush'?1.29:random(.91,1.08));
     }
-    if(impacts?.length){
-      const scale=.77/Math.sqrt(Math.max(1,impacts.length*.48));
-      impacts.sort((a,b)=>a.range-b.range);
-      for(const hit of impacts.slice(0,8))impact(hit,driver,now,scale);
+    const family=log?.entry.id==='family';
+    let impacts=flight?null:view.impacts;
+    // The family walks just beyond the reach of tyre-track prints.
+    // Use the animated feet here too, including the calf's shorter stride.
+    if(view.riverPhoto||family){
+      impacts=[];
+      const next=new Map();
+      for(const a of creatures){
+        if(family&&a.kind!=='Elephant')continue;
+        if(!family&&a.kind!=='Wildebeest'&&a.kind!=='Zebra'&&a.kind!=='Lion')continue;
+        const d=distance(a);
+        if(d>(family?68:32))continue;
+        next.set(a.id,a);
+        if(now<nextStrike||!filmStep(a,strides.get(a.id)))continue;
+        const cat=a.kind==='Lion',size=a.size;
+        const volume=family?size*29/(d+11):size*(cat?.8:1.37)*13/(d+9)*(.39+.61*a.run);
+        impacts.push({pad:family||cat,cat,dx:a.x-driver.x,dz:a.z-driver.z,range:d,volume});
+      }
+      strides=next;
     }
-    if(!wet&&(night||hour>=17)&&now>=insectsAt){
+    if(impacts?.length){
+      // Keep the nearest accents distinct in a column of up to 210. The
+      // underlying roll carries the weight of the rest of the runners.
+      const scale=view.riverPhoto?.94:.77/Math.sqrt(Math.max(1,impacts.length*.48));
+      impacts.sort((a,b)=>a.range-b.range);
+      for(const hit of impacts.slice(0,view.riverPhoto?2:8))impact(hit,driver,now,scale);
+      if(view.riverPhoto)nextStrike=now+.041;
+    }
+    if(!wet&&mix.quiet>.75&&(night||hour>=17)&&now>=insectsAt){
       play(crickets(ctx),now,random(.81,1.12),field);
       insectsAt=now+(night?random(.46,1.42):random(1.13,3.36));
     }
-    if(!wet&&!night&&hour<=8&&now>=dawnCall){
+    if(!wet&&!night&&mix.quiet>.82&&mix.rush<.24&&hour<=8&&now>=dawnCall){
       play(birdsong(ctx,random(-.87,.87),random(.014,.028)),now,1,field);
       dawnCall=now+random(1.7,4.6);
     }
+    if(flush&&flush.age>=0&&flush.age<dt&&distance(flush)<74){
+      const d=distance(flush);
+      for(let k=0;k<Math.min(3,flush.count);k++){
+        locate(flutter(),wild,field,flush.x,flush.z,15/(14+d),now+d/343+.048*k,random(.63,1));
+      }
+    }
     if(passage){
-      const r=passage.r,d=Math.hypot(driver.x-r.x,driver.z-r.z);
+      const r=passage.r,d=distance(r);
       if(d<148&&now>flowAt){
         const at=random(-17,17);
-        locate(fieldSound(current),wild,field,r.x+at*r.dx,r.z+at*r.dz,(.31+.72*splash)*39/(22+d),now,random(.84,1.06));
+        locate(fieldSound(current),wild,field,r.x+at*r.dx,r.z+at*r.dz,(.31+.72*mix.water)*39/(22+d),now,random(.84,1.06));
         flowAt=now+.68;
       }
-      if(now>surfAt&&splash>.018){
-        const tip=creatures.find(a=>a.impact>.64&&a.range<108)??creatures.find(a=>a.swim>.3&&a.range<78);
-        if(tip){
-          locate(fieldSound(waterHit),wild,field,tip.x,tip.z,(.15+.34*tip.impact+.35*splash)*49/(20+tip.range),
-            now+tip.range/343,random(.76,1.2));
-          surfAt=now+random(.085,.17);
-        }
+      if(mix.hit&&mix.hit.age<dt&&now>surfAt){
+        const {x,z}=mix.hit,range=distance(mix.hit);
+        locate(fieldSound(waterHit),wild,field,x,z,(1-.47*mix.water)*31/(21+range),
+          now+range/343,random(.74,1.06));
+        surfAt=now+.079;
       }
-      hooves=Math.min(1,hooves+surge*.79);
     }
     if(now>=gruntAt||now>=clackAt||now>=snarlAt){
       let gruntSource,clash,cat,n=0;
       for(const a of creatures){
-        const range=Math.hypot(a.x-driver.x,a.z-driver.z);
+        const range=distance(a);
         if(range>91)continue;
         if(a.clash>.54)clash=a;
         if(a.kind==='Wildebeest'&&!a.inRiver&&!a.young&&a.activity!=='flee'&&Math.random()<1/(++n))gruntSource=a;
         if(a.kind==='Lion'&&a.activity==='stand')cat=a;
       }
       if(clash&&now>=clackAt){
-        const d=Math.hypot(clash.x-driver.x,clash.z-driver.z);
+        const d=distance(clash);
         locate(fieldSound(hornStrike),wild,field,clash.x,clash.z,21/(11+d),now+d/343,random(.79,1.1));
         clackAt=now+.62;
       }
       if(cat&&now>=snarlAt){
-        const d=Math.hypot(cat.x-driver.x,cat.z-driver.z);
-        locate(fieldSound(growl,2),wild,field,cat.x,cat.z,26/(11+d),now+d/343,random(.84,1.07));
+        const d=distance(cat);
+        locate(fieldSound(growl,2),wild,field,cat.x,cat.z,14/(16+d),now+d/343,random(.84,1.07));
         snarlAt=now+random(2.6,4);
       }
       if(now>=gruntAt){
         if(gruntSource){
-          const a=gruntSource,d=Math.hypot(a.x-driver.x,a.z-driver.z);
-          locate(fieldSound(grunt,8),wild,field,a.x,a.z,24/(16+d),now+d/343,random(.79,1.21));
+          const a=gruntSource,d=distance(a);
+          locate(fieldSound(grunt,8),wild,field,a.x,a.z,mix.quiet*16/(21+d),now+d/343,random(.79,1.21));
         }
         gruntAt=now+(n>23?random(.29,1.43):n>0?random(3.44,9.45):.92);
       }
     }
-    const voice=creatures.find(a=>a.kind==='Hippo'&&a.call>=0&&a.call<.36&&Math.hypot(a.x-driver.x,a.z-driver.z)<115);
+    const voice=creatures.find(a=>a.kind==='Hippo'&&a.call>=0&&a.call<.36&&distance(a)<115);
     if(voice&&voice.id!==podVoice){
-      const d=Math.hypot(voice.x-driver.x,voice.z-driver.z);
+      const d=distance(voice);
       locate(fieldSound(hippoVoice),wild,field,voice.x,voice.z,27/(19+d),now+d/343,voice.young?1.14:random(.955,1.04));
     }
     podVoice=voice?.id;
-    const source=cue&&heard;
-    if(source&&source.id!==warning){
+    const source=camera?closestWarning(view,driver):cue&&heard;
+    if(source&&source.id!==warning&&source.age<dt+.035){
       // The simulator already delayed the call at the speed of sound.
       const call=fieldSound(source.zebra?whinny:alarmSnort);
-      const gain=source.strength*(source.zebra?18:26)/(12+source.distance);
-      locate(call,wild,field,source.x,source.z,gain,now,random(.925,1.063));
+      const range=Math.hypot(source.distance,driver.height);
+      const gain=source.strength*(source.zebra?22:26)/(15+range);
+      locate(call,wild,field,source.x,source.z,gain,now+(range-source.distance)/343,random(.925,1.063));
     }
     warning=source?.id;
     // A feeding animal can be heard even while all four feet are still.
     // The soft parting of stalks is local and stops when the head lifts.
     if(!cue&&!wet&&Math.abs(driver.speed)<1&&now>=nextRustle){
       const grazing=creatures?.find(a=>a.graze>.47&&a.kind!=='Hippo'&&
-        Math.hypot(a.x-driver.x,a.z-driver.z)<18);
+        distance(a)<18);
       if(grazing){
-        const range=Math.hypot(grazing.x-driver.x,grazing.z-driver.z);
+        const range=distance(grazing);
         const bite=campBuffer(ctx,.58),d=bite.getChannelData(0);
         let grain=0,hush=0;
         for(let i=0;i<d.length;i++){
@@ -993,23 +1092,39 @@ export function makeSound() {
       }
       nextRustle=now+(grazing?random(1.6,4.2):.37);
     }
-    orient(wild,driver.x,driver.z,angle,now);
-    if(hooves>.02&&nextBeat<=now){
-      const sound=ctx.createBuffer(2,rate*.43,rate);
-      const left=sound.getChannelData(0),right=sound.getChannelData(1);
-      for(let j=0;j<4+hooves*7;j++){
-        const at=Math.floor(random(0,.21)*rate),tone=random(71,161),pan=random(.13,.87);
-        let air=0;
-        for(let i=0;i<rate*.18;i++){
-          const t=i/rate;
-          air+=.26*(random(-1,1)-air);
-          const pulse=(.072*Math.sin(tau*t*(tone-110*t))+.117*air)*Math.min(1,t*970)*Math.exp(-t*29)*hooves;
-          left[at+i]+=pulse*pan;
-          right[at+i]+=pulse*(1-pan);
+    const {elephant,elephantD,cat,catD,rush,side}=mix;
+    const crossing=t=>log.sec>=t&&log.sec-dt<t;
+    if(elephant){
+      if(family?crossing(3.19):now>=callAt&&elephantD<(elephant.speed>.7?66:43)){
+        locate(fieldSound(elephantCall,2),wild,field,elephant.x,elephant.z,
+          (family?54:31)/(24+elephantD),now+elephantD/343,random(.89,1.05));
+        callAt=now+random(15,24);
+      }
+      if(family?crossing(6.81):now>=breathAt&&elephantD<26){
+        locate(fieldSound(breath),wild,field,elephant.x,elephant.z,
+          (family?48:17)/(15+elephantD),now+elephantD/343,random(.67,.87));
+        breathAt=now+random(4.1,9.1);
+      }
+      if(family&&crossing(10.45)){
+        const calf=creatures.find(a=>a.kind==='Elephant'&&a.young&&a.group===elephant.group);
+        if(calf){
+          const d=distance(calf);
+          locate(fieldSound(elephantCall,2),wild,field,calf.x,calf.z,43/(20+d),now+d/343,1.46);
         }
       }
-      play(sound,now,1,field);nextBeat=now+.185;
     }
+    if(cat&&now>=pantAt&&(cat.pant>.12||cat.run>.73&&catD<14)){
+      const level=(cat.pant>.12?1.14:.54)*15/(11+catD);
+      locate(fieldSound(breath),wild,field,cat.x,cat.z,level,now+catD/343,random(1.42,1.84));
+      pantAt=now+random(.66,1.02);
+    }
+    if(rush>.045&&nextBeat<=now){
+      const bearing=angle+Math.asin(side/.84);
+      locate(fieldSound(hoofRoll,8),wild,field,driver.x+25*Math.sin(bearing),driver.z+25*Math.cos(bearing),
+        1.52*rush*mix.quiet,now,random(.83,1.09));
+      nextBeat=now+random(.21,.285);
+    }
+    orient(wild,driver.x,driver.z,angle,now);
   }
   function radio(){
     if(!ctx||!enabled)return;
@@ -1035,5 +1150,5 @@ export function makeSound() {
     play(birdsong(ctx,pan,.19/(range+1)),now,.71,exterior);
     play(birdsong(ctx,pan,.12/(range+1)),now+.24,.63,exterior);
   }
-  return { unlock, update, wake, roller, tea, radio, surroundings, shutter,step,chime,keys,bead,campCue,grounds,herd };
+  return { unlock, update, wake, roller, tea, radio, guide, surroundings, shutter,step,chime,keys,bead,campCue,grounds,herd };
 }

@@ -1,7 +1,7 @@
 import './hunt.css';
 import {Vector3,Quaternion} from 'three';
 import {weather} from './conditions.js';
-import {huntLocation,composeHunt} from './hunt-take.js';
+import {huntLocation,composeHunt,onFirstZebra} from './hunt-take.js';
 import {createHunt} from './hunt-sim.js';
 import {huntTrails} from './hunt-trails.js';
 
@@ -184,7 +184,7 @@ export function lionessHunt({regional,reduce,sound,visit,onExit,audible}){
     const inside=blend&&(blend.from==='zebra'?blend.u<.22:mode==='zebra'&&blend.u<.74);
     ctx.huntMode=inside?blend.from:mode;
     ctx.creatures=frame.animals;ctx.warnings=frame.warnings??[];
-    const zebra=mode==='zebra'||(mode==='film'&&time>hunt.alarm-1.2&&time<hunt.launch+.3);
+    const zebra=mode==='zebra'||(mode==='film'&&onFirstZebra(hunt,time));
     const subject=ctx.creatures.find(a=>a.id===(zebra?hunt.firstId:hunt.lionId));
     Object.assign(ctx.riverPhoto,{subject,wide:mode==='above'?1:.25});
     regional.render(time,0,0,1,false,1,subject.id);
@@ -224,8 +224,8 @@ export function lionessHunt({regional,reduce,sound,visit,onExit,audible}){
     visit?.frame(false,false,false,false,false,false);
     sound.update(live.clock,false,audible&&playing,80,0,0);
     if(audible&&playing){
-      sound.surroundings({field:ctx,speed:0,yaw:0});
-      sound.herd(ctx,live.hour,0);
+      sound.surroundings({field:ctx,speed:0,yaw:0,camera:regional.camera,playing});
+      sound.herd(ctx,live.hour,0,regional.camera,playing);
     }
   }
   controls();visit?.hunt?.();

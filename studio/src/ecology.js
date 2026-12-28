@@ -297,7 +297,12 @@ function herbivore(l,m,t,time){
   const nibble=m.kind==='Lion'?weave*.12:weave*.34+(walks?0:wandering*.54*(1-fixed));
   p.x+=m.x+cos(m.angle)*nibble;p.z+=m.z-sin(m.angle)*nibble;
   p.phase=f*l.len;p.runMeters=rush*bolt*l.len;p.flight=flight&&rush>0&&rush<1;
-  p.attention=alarm?smooth(l.cat.alarm+m.delay*.21,l.cat.alarm+.46+m.delay*.21,t)*(1-smooth(start,start+1.2,t)):0;
+  if(alarm){
+    const noticed=l.cat.alarm+m.delay*.21;
+    p.attention=smooth(noticed,noticed+.31,t)*(1-smooth(start,start+.74,t));
+    if(flight&&!(l.cat.duel&&l.cat.target===m.i))
+      p.brace=p.attention*smooth(start-.34,start-.03,t)*(1-smooth(start,start+.32,t));
+  }
   if(l.cub&&t<21.25){
     const {parent,cub}=l.cub;
     const contact=smooth(9.1,11.2,t)*(1-smooth(13.28,14.96,t));
@@ -493,7 +498,9 @@ function sample(h,m,l,age,time,space){
     // The herd still has a predator behind it. Keep heads up through
     // the deceleration and let individuals resume feeding gradually.
     const resume=l.depart+(l.cat.chase?23:9)+1.39*m.phase;
-    const vigilance=smooth(l.cat.alarm+m.delay*.21,l.cat.alarm+.44+m.delay*.21,age)*(1-smooth(resume,resume+5.44,age));
+    // The initial head lift is already driven by attention.
+    const noticed=l.cat.alarm+m.delay*.21;
+    const vigilance=smooth(noticed+.3,noticed+.56,age)*(1-smooth(resume,resume+5.44,age));
     graze*=1-vigilance;
   }
   if(turning)graze*=1-.89*turning;
@@ -520,7 +527,7 @@ function sample(h,m,l,age,time,space){
     run,stalk:p.stalk||0,graze,look:(track?.lead??p.headLead??0)+alert*.76+attention*(hunter&&l.cat.stalk?.081:.52)*(1-(p.attention||0))*sin(.59*time+m.angle)*(1-(p.spar||0))*(1-(p.greeting||p.nuzzle||0)),turnToCub,
     pant:hunter&&l.cat.chase&&!l.cat.duel?smooth(0,1,age-l.depart-l.cat.duration)*(1-smooth(2,9,age-l.depart-l.cat.duration)):0,
     nuzzle:p.nuzzle||0,play:p.play||0,lock:p.lock||0,lunge:p.charge||0,recoil:p.leap||0,rest:doze,spar:p.spar||0,press:p.press||0,clash:p.clash||0,strain:p.strain||0,
-    threat:!!p.attention,alarm:!hunter&&l.cat?.target===m.i&&age>=l.cat.alarm&&age<l.cat.alarm+.89,
+    listen:p.attention||0,brace:p.brace||0,threat:!!p.attention,alarm:!hunter&&l.cat?.target===m.i&&age>=l.cat.alarm&&age<l.cat.alarm+.89,
     activity:p.stand?'stand':p.flight?(hunter?'pursuit':'flee'):p.stalk?'stalk':p.attention>.3?'alert':
       p.spar>.16?'spar':doze>.42?'rest':turning>.14?'turn':walking>.2?'travel':
       waterborne?'wallow':browse&&browse.settled>.97&&browse.reach>.39?'browse':graze>.23?'feed':'watch'};

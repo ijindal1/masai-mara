@@ -194,6 +194,6 @@ export function encounters(root,ctx,obtain,targets){
     walker.end();river.end();
     bearings=next;marks.finish();
     if(contacts.size>96)for(const [id,until] of contacts)if(until<t)contacts.delete(id);
-    ctx.hooves=min(1,ctx.hooves);dust.update(t,ctx.conditions,ctx.riverPhoto?ctx:null);shadow.finish();
+    ctx.hooves=min(1,ctx.hooves);dust.update(t,ctx.conditions,ctx.riverPhoto?ctx:null,ctx.animalTime);shadow.finish();
   };
 }

@@ -1,13 +1,14 @@
 
 // A small world-space light and pressure field, shared by the terrain,
 // grass clusters and individual seed heads. Red is shelter under a body,
-// green bends blades around a planted foot. The gridded origin stays fixed
-// as the camera turns. No shadow circles projected onto the view.
+// green is compression, blue/alpha encode lateral deflection in XZ.
+// The gridded origin stays fixed as the camera turns.
 import * as T from 'three';
 import {chosenForFocus} from './sightings.js';
+import {windField,windUniform} from './wind-field.js';
 const size=384,px=4,span=size/px;
-const data=new Uint8Array(size*size*2);
-const field=new T.DataTexture(data,size,size,T.RGFormat);
+const data=new Uint8Array(size*size*4);
+const field=new T.DataTexture(data,size,size,T.RGBAFormat);
 field.magFilter=field.minFilter=T.LinearFilter;
 field.needsUpdate=true;
 const origin=new T.Vector3(0,0,1/span);
@@ -20,7 +21,7 @@ const dimensions={
   Elephant:[3.43,1.98,.63],Lion:[1.69,1.01,.32],Leopard:[1.42,.85,.28],
   'Spotted hyena':[1.24,.79,.23],Hippo:[2.54,1.61,.42],'Thomson’s gazelle':[.83,.56,.17]
 };
-function press(x,z,c,s,length,width,shade,force){
+function press(x,z,c,s,length,width,shade,force,wake=false){
   const u=(x-origin.x)*px-.5,v=(z-origin.y)*px-.5;
   const radius=1+px*max(length,width);
   const i0=max(1,floor(u-radius)),j0=max(1,floor(v-radius));
@@ -30,10 +31,32 @@ function press(x,z,c,s,length,width,shade,force){
     const a=((i-u)*c-(j-v)*s)*along,b=((j-v)*c+(i-u)*s)*across;
     const fall=1-a*a-b*b;
     if(fall<=0)continue;
-    const k=2*(i+size*j);
+    const k=4*(i+size*j);
     data[k]=max(data[k],shade*fall*fall);
-    data[k+1]=max(data[k+1],force*fall);
+    const weight=force*fall;
+    if(weight<=data[k+1])continue;
+    // Blades fan out around a foot. In the animal's wake they stay
+    // combed sideways and slightly forward. Premultiply by compression
+    // so interpolation recovers a neutral vector at the edge.
+    const forward=wake?.34:a,side=wake?b*.92:b;
+    data[k+1]=weight;
+    data[k+2]=weight*(.5+.5*(c*forward+s*side));
+    data[k+3]=weight*(.5+.5*(c*side-s*forward));
   }
+}
+// A short recovery time expressed as distance, so the grass springs back
+// at the same instant when a photograph is scrubbed or played in reverse.
+function trail(animal,x,z,c,s,length,width,fall){
+  if(!(animal?.speed>.36)||animal.inRiver)return;
+  // A turning runner's shoulders can point away from its path.
+  const motion=Math.hypot(animal.vx,animal.vz);
+  if(motion>.36){c=animal.vx/motion;s=-animal.vz/motion}
+  const speed=min(13,animal.speed);
+  const reach=length*.6+speed*.24;
+  fall*=1-T.MathUtils.smoothstep(animal.lift||0,.05,.71);
+  if(!fall)return;
+  const force=fall*T.MathUtils.smoothstep(speed,.36,1.9)*(91+speed*5);
+  press(x-reach*c,z+reach*s,c,s,reach,width*.95,0,force,true);
 }
 let active=false;
 const visited=new Set();
@@ -98,6 +121,7 @@ export function groundContact(eye,items,light,zoom=1,lens=0,column=null){
       press(x+head*c,z-head*s,c,s,scale*2.87,scale*2.383,51*fall*settle,181*fall*settle);
     }
     if(edge>35)continue;
+    trail(target.animal,x,z,c,s,scale*length,scale*width,1-T.MathUtils.smoothstep(edge,28,35));
     let feet=tracks.get(rig);
     if(!feet){
       feet=rig.skeleton.bones.filter(b=>['pad','pastern','paw'].includes(b.name));
@@ -117,7 +141,9 @@ export function groundContact(eye,items,light,zoom=1,lens=0,column=null){
     const d=max(abs(x-world.x),abs(z-world.z));
     if(d>=46)continue;
     const fall=(1-T.MathUtils.smoothstep(d,35,46))*(1-.64*lift);
-    press(x,z,cos(angle),sin(angle),size*1.55,size*.89,191*fall,124*fall);
+    const c=cos(angle),s=sin(angle);
+    press(x,z,c,s,size*1.55,size*.89,191*fall,124*fall);
+    if(d<35)trail(animal,x,z,c,s,size*1.55,size*.89,fall*(1-T.MathUtils.smoothstep(d,28,35)));
     active=true;
   }
   if(active||was)field.needsUpdate=true;
@@ -128,12 +154,13 @@ const sample=`
   uniform vec3 grassOrigin,grassStudy;
   float nearTuft(vec2 p){return grassStudy.z*(1.-smoothstep(3.6,8.5,length(p-grassStudy.xy)));}
   float studyAt(vec2 p){return grassStudy.z*(1.-smoothstep(9.,29.,length(p-grassStudy.xy)));}
-  vec2 weightAt(vec2 point) {
-    return texture2D(trampled,(point-grassOrigin.xy)*grassOrigin.z).rg;
+  vec4 weightAt(vec2 point) {
+    return texture2D(trampled,(point-grassOrigin.xy)*grassOrigin.z);
   }
 `;
-export function contactGrass(shader,instance=false){
+export function contactGrass(shader,clock,instance=false){
   Object.assign(shader.uniforms,uniforms);
+  shader.uniforms.windStrength=windUniform(clock);
   if(instance){
     // A blade may only cover a single sample off the centre of a pixel.
     // Interpolating at the centre can extrapolate the bright folded edge
@@ -148,15 +175,18 @@ export function contactGrass(shader,instance=false){
   }
   // Material hooks for the grass clumps and individual curved stalks
   // both retain their wind, rain and seasonal growth terms.
-  shader.vertexShader=sample+shader.vertexShader.replace('void main() {',`void main() {
-    vec2 crush=weightAt(${instance?'instanceMatrix[3].xz':'position.xz'});
+  shader.vertexShader=sample+windField+shader.vertexShader.replace('void main() {',`void main() {
+    vec4 crush=weightAt(${instance?'instanceMatrix[3].xz':'position.xz'});
+    vec2 parted=crush.ba*2.-crush.gg;
   `).replace('#include <color_vertex>',`
     #include <color_vertex>
     vColor.rgb*=1.-crush.r*vec3(.79,.74,.63);
   `);
   if(instance)shader.vertexShader=shader.vertexShader.replace('transformed.y*=keep','transformed.y*=(1.-.77*crush.g)*keep');
   else shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
-    transformed.y-=.69*stem*crush.g*${shader.vertexShader.includes('float bladeHeight')?'bladeHeight':'rise'};
+    float exposed=stem*${shader.vertexShader.includes('float bladeHeight')?'bladeHeight*(1.-distanceFade)':'rise*(1.-fade)'};
+    transformed.xz+=exposed*parted;
+    transformed.y-=.69*exposed*crush.g;
     #include <project_vertex>
   `);
 }

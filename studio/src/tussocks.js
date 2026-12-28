@@ -118,7 +118,7 @@ export function tussocks(parent,time,climate,soil,photo=false){
         float fromAir=smoothstep(5.,17.,cameraPosition.y-root.y)*smoothstep(.083,.292,down);
       #endif
       scale*=(1.-fromAir)*(1.-crush.g*.88)*(1.-nearTuft(root.xz));
-      float gust=sin(dot(root.xz,vec2(.52,.21))+tuftTime*1.61);
+      float gust=windLean(windPhase(root.xz,tuftTime));
       float salt=fract(sin(dot(root.xz,vec2(.352,.715)))*52.6);
       station=vec2(salt,scale);
       #ifdef MARA_RIVER_GRASS
@@ -129,9 +129,15 @@ export function tussocks(parent,time,climate,soil,photo=false){
       #else
       transformed.y=position.y*scale-.33*(1.-scale);
       #endif
-      transformed.x+=uv.y*(.071*gust-.197*salt);
+      transformed.x-=uv.y*.197*salt;
       transformed.y*=.918+.178*salt;
       if(scale<.007)transformed=vec3(0.,-5.,0.);
+    `).replace('#include <project_vertex>',`
+      // Apply the wind after the clump's random yaw, in world coordinates.
+      vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
+      mvPosition.xz+=(downwind*gust+parted)*uv.y*scale*instanceMatrix[1].y;
+      mvPosition=modelViewMatrix*mvPosition;
+      gl_Position=projectionMatrix*mvPosition;
     `);
     s.fragmentShader='uniform float tuftGreen;varying vec2 station;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       vec2 cell=vec2(step(.5,station.x),step(.5,fract(station.x*2.)));
@@ -153,7 +159,7 @@ export function tussocks(parent,time,climate,soil,photo=false){
         diffuseColor.a*=smoothstep(.24,.95,station.y);
       #endif
     `).replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
-    contactGrass(s,true);
+    contactGrass(s,time,true);
   };
   const pose=new T.Object3D(),tint=new T.Color();
   function plant(i,j){

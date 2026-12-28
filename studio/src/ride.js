@@ -10,9 +10,9 @@ function track(s,side){
 }
 export function rideMotion(){
   const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let prev,at,velocity=0,heading=0;
+  let prev,at,velocity=0,heading=0,pulse=0;
   const state={lift:0,roll:0,nod:0,sway:0,seat:0,lean:0,shutter:0};
-  return (time,station,speed,angle,amount=1)=>{
+  return (time,station,speed,angle,amount=1,impacts)=>{
     const dt=time-(at??time);
     const jumped=prev===undefined||abs(station-prev)>max(4,dt*18)||dt>.4||dt<0;
     at=time;prev=station;
@@ -35,7 +35,14 @@ export function rideMotion(){
     follow('lift',lift*strength,19);
     follow('roll',roll*strength-.0029*sideways*amount,8);
     follow('nod',pitch*strength+.0024*acceleration*amount,8.5);
-    follow('seat',-lift*.51*strength+.0045*strength*sin(station*1.62),10);
+    // A close footfall reaches the seat through the ground. Limit even
+    // a whole passing herd to a few millimetres, with a stable horizon.
+    pulse=jumped||!amount?0:pulse*exp(-21*dt);
+    if(dt>0&&!jumped&&amount&&impacts)for(const hit of impacts){
+      if(hit.range>=19||hit.cat)continue;
+      pulse=min(.008,pulse+hit.volume*(hit.pad?.0075:.0032)*(1-hit.range/19));
+    }
+    follow('seat',-lift*.51*strength+.0045*strength*sin(station*1.62)-amount*pulse,10);
     follow('sway',.009*sideways*amount+roll*strength*.82,6.1);
     follow('lean',-.004*acceleration*amount,6.3);
     state.shutter=jumped?0:amount*clamp(speed,-12.2,12.2)/162;

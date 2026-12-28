@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {apparent} from './night-sky.js';
 import {passage} from './passage.js';
+import {driftField,windTravel} from './wind-field.js';
 
 // Fine dust takes time to settle. Once a hoof has left the ground its
 // plume moves with the crosswind, independently of the animal and camera.
@@ -41,9 +42,10 @@ export function hoofDust(root){
   const plant=banks(),kick=banks();
   geo.setAttribute('plant',plant);geo.setAttribute('kick',kick);
   const clock={value:0},amount={value:1},daylight={value:1},sun={value:new T.Vector3()};
+  const windRun=windTravel();
   const mat=new T.ShaderMaterial({
-    uniforms:{clock,amount,daylight,sun,eddy:{value:turbulence()}},transparent:true,depthWrite:false,
-    vertexShader:`
+    uniforms:{clock,amount,daylight,sun,windRun,eddy:{value:turbulence()}},transparent:true,depthWrite:false,
+    vertexShader:driftField+`
       uniform float clock,amount,daylight;
       uniform vec3 sun;
       attribute vec4 plant,kick;
@@ -54,21 +56,23 @@ export function hoofDust(root){
         float f=t/(1.85+min(1.,kick.w)*2.33+r*1.18);
         if(f<0.||f>=1.||amount<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
         float root=sqrt(f);
-        float gust=.39+.18*sin(plant.x*.112+clock*.44);
-        vec2 driftXZ=vec2(.85,-.4)*(gust*t)+kick.xy*(1.-exp(-3.7*t));
-        float rise=(.31+.91*r)*root+f*min(1.,kick.w)*.89;
+        // The heaviest grains stay low while fine dust peels away.
+        vec2 travel=driftAt(t)*(.53+.69*r);
+        vec2 driftXZ=travel+kick.xy*(1.-exp(-3.7*t));
+        float rise=(.26+.97*r)*root+f*min(1.,kick.w)*.89+.08*travel.x;
         vec3 p=plant.xyz+vec3(driftXZ.x,rise,driftXZ.y);
         vec4 eye=modelViewMatrix*vec4(p,1.);
         float backscatter=pow(max(dot(normalize(p-cameraPosition),sun),0.),4.);
         float width=.067+(.65+.54*r)*root+f*(.62+kick.w);
         float height=.62+.17*r+f*.16;
-        eye.xy+=position.xy*vec2(1.32,height)*width;
+        vec2 slip=(viewMatrix*vec4(travel.x,0.,travel.y,0.)).xy;
+        eye.xy+=position.xy*vec2(1.32,height)*width+slip*position.y*.21;
         uvLocal=position.xy;
         drift=vec2(r*12.+kick.x-t*.051,kick.y+r*.917-t*.127);
         float visibility=smoothstep(.28,2.1,-eye.z)*(1.-smoothstep(82.,185.,-eye.z));
         float sustain=1.-f;
-        opacity=visibility*amount*kick.w*(.257+.205*backscatter)*smoothstep(.006,.039,f)*sustain*sustain;
-        incident=daylight*(.76+.32*r+.51*backscatter);
+        opacity=visibility*amount*kick.w*(.312+.233*backscatter)*smoothstep(.003,.034,f)*sustain*sustain;
+        incident=daylight*(.76+.32*r+.67*backscatter);
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`
@@ -82,7 +86,7 @@ export function hoofDust(root){
         float detail=texture2D(eddy,.76*uvLocal-.5*drift+.1*noise).r;
         float falloff=clamp(1.-d+d*(noise.g-.51)*.79,0.,1.);
         float density=falloff*falloff*(.12+1.15*noise.r+.54*detail)*(.74+.58*noise.g);
-        vec3 colour=vec3(.683,.473,.286)*incident*(.88+.24*noise.g);
+        vec3 colour=vec3(.683,.473,.286)*incident*(.88+.24*noise.g+.19*uvLocal.y);
         gl_FragColor=vec4(colour,opacity*density);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -138,7 +142,7 @@ export function hoofDust(root){
       puff(x,y,z,t,angle,strong?1:.39,power*(strong?.92:.39));
       if(strong&&power>=.57)puff(x,y,z,t,angle,.56,power*.57);
     },
-    update(t,day,photo){
+    update(t,day,photo,animalTime=t){
       if(photo&&Number.isFinite(photo.huntTime??photo.passage?.age)){
         t=photo.huntTime??photo.passage.age;
         photograph(photo);
@@ -147,6 +151,7 @@ export function hoofDust(root){
       clock.value=t;amount.value=day.dust;
       dust.visible=geo.instanceCount>0;
       if(!dust.visible)return;
+      windRun.update(animalTime);
       apparent('Sun',day.hour,day.green,sun.value);
       daylight.value=day.afterDark?.055:1-.51*day.evening;
       if(changed){plant.needsUpdate=kick.needsUpdate=true;changed=false}

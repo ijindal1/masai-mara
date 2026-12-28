@@ -75,7 +75,7 @@ export function understory(parent,time,place,climate){
         nearGrass.z*(1.-smoothstep(5.,9.4,length(root.xz-nearGrass.xy))));
       float fine=nearTuft(root.xz);
       float variety=fract(dot(reed.xy,vec2(4.13,2.11))+root.y);
-      float wave=sin(.36*root.x+.22*root.z+tuftWind*1.67);
+      float wave=windLean(windPhase(root.xz,tuftWind));
       float wet=growth*(.72+.21*cos(root.z*.46-root.x*.83));
       vec3 dryStalk=mix(vec3(.235,.147,.072),vec3(.767,.538,.267),pow(reed.z,.59));
       #ifdef USE_INSTANCING_COLOR
@@ -89,13 +89,13 @@ export function understory(parent,time,place,climate){
       transformed.y+=keep*fine*(.011+.084*reed.z*reed.z)*(.22+1.14*clamp(position.y*2.153,0.,1.))*(1.-.44*crush.g);
       transformed.y-=.075*(1.-keep);
       vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
-      float breeze=(.12*wave+.078*shower+.017*sin(tuftWind*3.8+root.z*6.1+position.z*12.))*transformed.y*transformed.y;
-      mvPosition.xz+=vec2(1.,-.37)*breeze;
+      float breeze=(1.36*wave+.078*shower+.017*sin(tuftWind*3.8+root.z*6.1+position.z*12.))*transformed.y*transformed.y;
+      mvPosition.xz+=downwind*breeze+parted*(position.y*keep*instanceMatrix[1].y);
       mvPosition=modelViewMatrix*mvPosition;
       gl_Position=projectionMatrix*mvPosition;
     `);
     s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
-    contactGrass(s,true);
+    contactGrass(s,time,true);
   };
   // The tiles stay anchored to the ground. Move only the outer rows as
   // the car advances. Frustum culling skips the grass behind the passenger.
