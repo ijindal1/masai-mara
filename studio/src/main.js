@@ -34,6 +34,7 @@ import {region} from './regional.js';
 import {prepareWoodland} from './bush.js';
 import {buildAtlas} from './atlas.js';
 import {getReport,startReport,advanceReport,reportFrame,logPanel,moveToFrame} from './radio.js';
+import {toggleOrbit,steerOrbit,advanceOrbit,elephantHash,elephantFrame} from './replay-orbit.js';
 import {newSafari,road} from './roam.js';
 import {reserveSeed,reserveTime,waitInField} from './ecology.js';
 import {eveningSounds} from './clans.js';
@@ -711,6 +712,7 @@ const travelStatus=el('travelStatus');
 let photograph;
 const sharedRiver=deserialize(location.hash);
 const sharedHunt=location.hash==='#hunt';
+const sharedElephants=()=>elephantFrame(location.hash,getReport('family').length);
 async function openEncounter(restore=null,hunt=false,fromLink=false){
   if(boarding||started||photograph)return;
   boarding=true;
@@ -732,7 +734,13 @@ window.addEventListener('resize',()=>photograph?.resize());
 window.addEventListener('hashchange',()=>{
   const frame=deserialize(location.hash);
   const hunt=location.hash==='#hunt';
-  if(!ready||(!frame&&!hunt)||modal())return;
+  const elephants=sharedElephants();
+  if(!ready||(!frame&&!hunt&&!elephants)||modal()||boarding)return;
+  if(elephants){
+    if(photograph)el(photograph.restore?'rfExit':'huntExit').click();
+    if(!started||log()?.entry.id==='family')openReport('family',elephants,true);
+    return;
+  }
   if(photograph){
     if(frame&&photograph.restore)return photograph.restore(frame);
     if(hunt&&!photograph.restore)return;
@@ -994,18 +1002,28 @@ function logAim(snap=false){
   if(!record)return;
   const frame=reportFrame(drive.ctx,innerWidth/innerHeight,camera);
   record.lens=frame.zoom;record.lift=frame.lift;record.eye=frame.eye;
+  // Rotate the lens by exactly as much as the eye moved this frame.
+  // The normal pan damper still follows the moving subject on resume.
+  if(frame.offset||record.offset){
+    const {turn=0,tilt=0}=frame.offset??{};
+    yaw+=turn-(record.offset?.turn??0);
+    pitch+=tilt-(record.offset?.tilt??0);
+    frame.yaw+=turn;frame.pitch+=tilt;
+    record.offset=frame.offset;
+  }
   if(!record.follow||camera&&observation.active())return;
   desiredYaw=yaw+Math.atan2(Math.sin(frame.yaw-yaw),Math.cos(frame.yaw-yaw));
   desiredPitch=frame.pitch;
   if(snap){yaw=desiredYaw;pitch=desiredPitch;zoom=record.lens;lift=record.lift}
 }
-async function openReport(id){
+async function openReport(id,frame,fromLink=false){
   const entry=findScene(id);
   if(!entry||boarding)return;
   // Changing replays should keep the single bookmark that brought you here.
-  const home=log()?.home??(entry.personal&&log()?{kind:'report',id:log().entry.id}:snapshotTrip());
+  const home=log()?.home??(entry.personal&&log()?{kind:'report',id:log().entry.id}:snapshotTrip())??(fromLink?previousStay:null);
   if(!log())checkPoint();
-  sound.unlock();boarding=true;
+  if(!fromLink)sound.unlock();
+  boarding=true;
   try{
     await prepareDrive('Opening replay · '+entry.title);
     leaveRegion();started=true;
@@ -1016,17 +1034,51 @@ async function openReport(id){
     ctx.log.home=home;ctx.log.kept=replayBook.has(id);
     regional??=region(world);
     drive=regional.start(ctx,0);drive.hour=ctx.hour;
-    if(!entry.personal){stay.mark('reports');stay.mark('report-'+id)}
+    if(frame){
+      moveToFrame(ctx,frame.sec);
+      ctx.log.orbit=frame.orbit;
+    }
+    if(fromLink){
+      visit?.elephants?.();
+      history.replaceState(history.state,'',location.pathname+location.search);
+    }
+    if(!entry.personal&&!fromLink){stay.mark('reports');stay.mark('report-'+id)}
     el('toast').hidden=true;logAim(true);setUI();canvas.focus({preventScroll:true});fade(490);
+    if(frame?.orbit)notify('Drag to move around this moment',3400);
   }catch(error){failure(error)}finally{boarding=false}
 }
 function reportToggle(){
   const r=log();if(!r)return;
   if(r.done){openReport(r.entry.id);return}
+  if(r.paused)sound.unlock();
+  if(r.orbit?.active)toggleOrbit(r);
   r.paused=!r.paused;logPanel(r);
+}
+function reportOrbit(){
+  const r=log();
+  if(!r||r.entry.id!=='family'||camera)return;
+  scrollTravel.stop(t);
+  toggleOrbit(r,reduce);
+  if(r.orbit.active){
+    clearVoice();
+    notify('Drag to move around the elephants',2400);
+  }else el('toast').hidden=true;
+  logPanel(r);
+}
+async function reportCopy(){
+  const r=log();
+  if(!r?.orbit?.active)return;
+  const url='https://ishita.space/masai-mara/'+elephantHash(r);
+  try{
+    await navigator.clipboard.writeText(url);
+    if(r===log())notify('Link to this moment copied',2200);
+  }catch{
+    if(r===log())window.prompt('Copy a link to this moment',url);
+  }
 }
 function followReport(){
   if(!log())return;
+  if(log().orbit?.active)reportOrbit();
   log().follow=true;logAim();logPanel(log());
 }
 function keepDrive(){
@@ -2002,6 +2054,7 @@ function showCamera(on,binoculars=false) {
     if(walk.active)walk.recenter();else resetAim();
   }
   if(!on)watch.end();
+  if(!on&&log()?.orbit?.active)log().follow=true;
   if(on&&walk.active&&!camera)walk.watchDeck();
   if(on&&!camera&&weather.night)nightPaused=true;
   el('toast').hidden=true;
@@ -2054,6 +2107,10 @@ function zoomTo(n,automatic=false){
   el('power').textContent=power.toFixed(1)+'×';
 }
 function pan(dx,dy){
+  if(!camera&&log()?.orbit?.active){
+    if(dx||dy)steerOrbit(log().orbit,dx,dy);
+    return;
+  }
   if(dx||dy){
     observation.drop();passengerSight=guidedSubject=fordFocus=null;
     if(watch.current){watch.end();clearVoice()}
@@ -2114,7 +2171,12 @@ function expose(){
 function viewpoint(){
   if(picnic)return {kind:'picnic',yaw,pitch,lens:camera?zoom:0,glassing};
   if(walk.active||flightTime!==null||weather.night||visiting())return;
-  if(log())return {kind:'report',id:log().entry.id};
+  if(log()){
+    const record=log();
+    const place={kind:'report',id:record.entry.id};
+    if(record.orbit?.active)place.moment=elephantHash(record);
+    return place;
+  }
   const aim={yaw,pitch,lens:camera?zoom:0,glassing};
   if(free()){
     const {x,z,angle}=drive.ctx.driver;
@@ -2125,8 +2187,9 @@ function viewpoint(){
 }
 function addReturn(card,p){
   if(p?.kind==='report'&&typeof p.id==='string'&&findScene(p.id)){
-    const b=document.createElement('button');b.className='revisit';b.textContent='Replay sighting';
-    b.onclick=()=>{el('book').close();openReport(p.id)};card.append(b);return;
+    const frame=p.id==='family'&&typeof p.moment==='string'?elephantFrame(p.moment,getReport(p.id).length):null;
+    const b=document.createElement('button');b.className='revisit';b.textContent=frame?'Return to this moment':'Replay sighting';
+    b.onclick=()=>{el('book').close();openReport(p.id,frame)};card.append(b);return;
   }
   if(!p||![p.yaw,p.pitch,p.lens].every(Number.isFinite)||Math.abs(p.pitch)>1.57||p.lens<0||p.lens>14)return;
   if(p.kind==='road'){
@@ -2299,7 +2362,8 @@ function cleanView(){
 const buttons={
   keepSubject:()=>observation.keep(),askAbout:observation.explain,
   leah:()=>{pause();stay.mark('gate');clearVoice();talk.meet('gateCall')},
-  downloadMap,downloadStars,reportToggle,followReport,keepDrive,moreReports:()=>plan('reports'),reportDrive,returnTrip,
+  downloadMap,downloadStars,reportToggle,reportOrbit,reportCopy,reportPhoto:keepView,
+  followReport,keepDrive,moreReports:()=>plan('reports'),reportDrive,returnTrip,
   verandaWatch:raiseGlasses,visitTalek,joinTable,shorten,speak:meetHere,passenger:passengerPause,tryDrive:()=>{if(drive?.ctx.passenger)togglePassenger()},riverWatch:watchRiver,fordAbove:aboveBank,
   joinNight:()=>outing('night'),goNight:()=>outing('night'),
   goDawn:()=>{el('sunHour').value=360;daylight();lightPanel(false);fade()},
@@ -2413,7 +2477,8 @@ canvas.addEventListener('pointermove',e=>{
   }
   if(!p.dragged&&Math.hypot(e.clientX-p.startX,e.clientY-p.startY)<(p.touch?9:4))return;
   p.dragged=true;
-  const sensitivity=1.7/(Math.max(400,Math.min(innerWidth,innerHeight))*zoom);
+  const sensitivity=!camera&&log()?.orbit?.active?1.17/Math.max(340,Math.min(innerWidth,innerHeight)):
+    1.7/(Math.max(400,Math.min(innerWidth,innerHeight))*zoom);
   if(pointers.size===1)pan((p.x-e.clientX)*sensitivity,(e.clientY-p.y)*sensitivity);
   p.x=e.clientX;p.y=e.clientY;
   if(pointers.size===2&&camera){
@@ -2619,6 +2684,9 @@ window.addEventListener('keydown',e=>{
   if(weather.night&&!camera&&e.code==='Space'){e.preventDefault();if(!e.repeat)nightToggle();return}
   if(log()){
     if(e.code==='KeyV'&&!e.repeat){raiseGlasses();return}
+    if(!camera&&e.code==='KeyO'&&!e.repeat){reportOrbit();return}
+    if(!camera&&e.code==='Escape'&&log().orbit?.active){e.preventDefault();reportOrbit();return}
+    if(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code))return;
     if(!camera&&['Space','Enter'].includes(e.code)){e.preventDefault();if(!e.repeat)reportToggle();return}
     if(e.code==='Escape'&&!camera){e.preventDefault();if(log().entry.personal)reportDrive();else plan('reports');return}
   }else if(free()){
@@ -2697,6 +2765,7 @@ function tick(ms){
     const {ctx}=drive;
     if(ctx.log){
       advanceTape(ctx,dt,jog);
+      advanceOrbit(ctx.log,dt,reduce);
       drive.clock=ctx.log.sec;drive.hour=ctx.hour;logAim();logPanel(ctx.log);
     }else{
     advanceLight(ctx);
@@ -2981,6 +3050,10 @@ Promise.all([build(canvas,stage=>{el('wait').textContent=stage},wildlifeSeed),lo
      el('wait').textContent=sharedHunt?'Finding the lioness':'Reopening the river photograph';
      await openEncounter(sharedRiver,sharedHunt,true);
      if(!photograph)return;
+   }else if(sharedElephants()){
+     el('wait').textContent='Finding the elephants';
+     await openReport('family',sharedElephants(),true);
+     if(!log())return;
    }else await opening.prepare(world,stage=>{el('wait').textContent=stage});
    requestAnimationFrame(tick);
  }).catch(failure);

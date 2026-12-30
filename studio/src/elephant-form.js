@@ -51,6 +51,7 @@ function pinna(m,head,s,young){
   const seed=m.seed+5.29*s;
   const hinge=m.bone('pinna',head,[1.63,2.75,.376*s]);
   const fold=m.bone('ear tip',hinge,[1.33,2.67,.863*s]);
+  const fringe=m.bone('ear fringe',fold,[1.211,2.475,1.031*s]);
   const width=(young?.852:1.012)*(.917+.134*hash(seed*.473));
   const depth=(young?.824:1.016)*(.973+.049*hash(seed));
   const fall=young?.035+.076*hash(seed*1.107):.048+.106*hash(seed*1.107);
@@ -58,9 +59,9 @@ function pinna(m,head,s,young){
   // and a lower point which hangs loose of the shoulder.
   const shape=[
     [1.68,2.984,.314],[1.507,3.124,.475],[1.282,3.189,.744],[1.054,3.178,.985],
-    [.812,3.105,1.246],[.597,2.959,1.305],[.523,2.778,1.282],[.521,2.534,1.271],
-    [.596,2.401,1.273],[.783,2.232,1.22],[.992,2.025,1.146],[1.242,1.871,.954],
-    [1.383,1.811,.793],[1.526,1.795,.68],[1.612,1.856,.556],
+    [.812,3.105,1.246],[.597,2.959,1.305],[.516,2.778,1.286],[.566,2.551,1.27],
+    [.683,2.399,1.243],[.884,2.264,1.169],[1.103,2.053,1.039],[1.284,1.875,.918],
+    [1.436,1.761,.788],[1.541,1.756,.684],[1.612,1.856,.556],
     [1.678,2.019,.471],[1.771,2.253,.451],[1.789,2.498,.38],[1.775,2.917,.298]
   ];
   const border=new CatmullRomCurve3(shape.map(p=>V(...p)),true);
@@ -96,7 +97,7 @@ function pinna(m,head,s,young){
       p.y-=.045*crest*edge*edge-.047*roll-.152*bite*edge;
       p.y=2.731+(p.y-2.731)*depth+outside*edge*ripple-fall*lower-.051*wave*edge;
       p.z=.376+(p.z-.376)*width+edge*(ripple-bite)*outside-.046*edge*crest;
-      const weight=smoothstep(p.z,.642,1.364);
+      const weight=smoothstep(p.z,.612,1.288);
       p.z+=.079*lobe+.066*gauss((p.z-.672)*5.41)*smoothstep(p.z,.394,.62);
       p.z+=.029*pleat*drape+.103*lower;
       const undulation=sin(4.311*p.y+1.289*seed);
@@ -108,14 +109,35 @@ function pinna(m,head,s,young){
       p.z+=.099*lower*(1-smoothstep(p.x,1.43,1.78))*(1-smoothstep(p.y,1.77,2.11));
       // Curl over the scapula without letting the shoulder penetrate
       // the thin lower membrane when the outer ear lags a head turn.
-      p.z+=.218*(1-smoothstep(p.x,1.033,1.571))*smoothstep(p.z,.39,.743);
+      p.z+=.186*(1-smoothstep(p.x,1.033,1.571))*smoothstep(p.z,.39,.743);
+      // Gather the sheet into a long fold below the rolled crest.
+      // Pin the top to the temporal ridge and leave the lower lobe free.
+      const high=gauss((p.y-2.96+.207*(p.z-.61)+.029*wave)*12);
+      const line=p.x-1.459+.328*(p.y-2.424)-.041*sin(p.y*7.6+seed);
+      const valley=gauss(line*14)*(1-.35*lower);
+      const ridge=gauss((line-.119)*12.8);
+      const crimp=lobe*(.052*ridge-.066*valley+.039*high-.029*cup+.02*pleat*drape);
+      p.x+=crimp-.052*edge*outside;
+      p.z+=crimp+.019*wave*edge+.04*roll;
+      p.y-=.052*lower*outside+.045*edge*weight+.014*wave*lower;
+      p.y+=.111*heel*outside+.154*lower*weight*edge;
+      const loose=(1-smoothstep(p.y,1.998,2.73))*smoothstep(t,.25,.95);
       p.z*=s;
-      const color=skin.clone().lerp(warm,.24+.32*lower).lerp(rim,edge*.46).lerp(scuff,8*bite);
-      m.skin(p,color,4,fold,weight,hinge, .797+.239*lobe+.089*crest+.043*pleat+.064*roll-.096*cup-.11*gauss((t-.731)*19)*crest+.166*edge*crest-.086*edge*lower);
+      const color=skin.clone().lerp(warm,.14+.23*lower).lerp(rim,edge*.38).lerp(scuff,8*bite);
+      const pigment=.754+.27*lobe+.157*crest+.04*pleat+.113*roll-.148*cup
+        -.175*gauss((t-.731)*19)*crest+.146*edge*crest-.088*edge*lower
+        +lobe*(.119*ridge-.212*valley+.076*high);
+      // Store the taper on the existing ear attribute. This follows
+      // the moving silhouette even when the outer rim curls inwards.
+      m.skin(p,color,4+.5*edge,fold,weight,hinge,pigment);
+      const k=m.weights.length-4;
+      m.weights[k]=weight*(1-loose);
+      m.weights[k+2]=weight*loose;
+      m.joints[k+2]=fringe.slot;
     }
     if(j)join(m,start,n,s>0);
   }
-  return {hinge,fold};
+  return {hinge,fold,fringe};
 }
 
 function eye(m,head,s,young){
@@ -144,7 +166,7 @@ function eye(m,head,s,young){
     if(k)join(m,off,n,s<0);
   });
   const spec=point(.004,.0065,.012);
-  m.oval(lid,0xcbd2d2,...spec.toArray(),.0049,.0036,.0038,0,7);
+  m.oval(lid,0xcbd2d2,...spec.toArray(),.0058,.0042,.0042,0,7,-3);
   // Fine, sparse lashes, lit at the tip. Close the upper lid with them.
   for(let i=-11;i<=11;i++){
     const r=i/11,v=hash(i+2.723*s),u=r*.034*size;
@@ -215,7 +237,7 @@ function skull(m,b,young){
     const brow=gauss((y-2.684+.14*(x-2))*8.57)*gauss((x-2.067)*6.18);
     const bridge=gauss(d*5.43)*gauss((x-2.17)*4.16);
     const occ=1-.223*orbit-.17*temple-.112*brow;
-    const lift=young?.018:-.049;
+    const lift=young?-.042:-.062;
     const cap=gauss((x-1.715)*5.32)*gauss(d*3.35);
     const notch=gauss((x-1.47)*6.94)*gauss((y-2.609)*3.57);
     const slope=gauss((x-2.086)*7.44)*gauss((y-2.841)*6.26);
@@ -227,7 +249,7 @@ function skull(m,b,young){
     // profile on a calf. Carry the bulge of the jowl back to the fan.
     m.pos[k+2]*=1+(young?.074:.047)*root*gauss((y-2.247)*5.36)*gauss((x-1.782)*6.84);
     m.pos[k+1]+=.054*dome*gauss((x-1.933)*9.7)*root;
-    if(young)m.pos[k+2]*=1+.062*dome*root;
+    if(young)m.pos[k+2]*=1+.085*dome*root;
     m.pos[k+1]-=.033*gauss((x-1.867)*4.4)*gauss((y-1.907)*6.9);
     m.pos[k]+=(.031+.01*sin(16.8*y))*gauss((x-2.142)*7.13)*dome;
   }
@@ -244,16 +266,16 @@ function skull(m,b,young){
 }
 
 export function elephant(m,b,young,hide){
-  const ears=[],folds=[],eyes=[];
+  const ears=[],folds=[],fringes=[],eyes=[];
   skull(m,b,young);
   for(const s of [-1,1]){
-    const {hinge,fold}=pinna(m,b.head,s,young);
-    ears.push(hinge);folds.push(fold);
+    const {hinge,fold,fringe}=pinna(m,b.head,s,young);
+    ears.push(hinge);folds.push(fold);fringes.push(fringe);
     eyes.push(eye(m,b.head,s,young));
     if(!young)tusk(m,b.head,s);
   }
   const trunk=proboscis(m,b.head,hide);
-  return {ears,folds,eyes,...trunk};
+  return {ears,folds,fringes,eyes,...trunk};
 }
 
 // A shallow saddle between the shoulder blade and rump, with the

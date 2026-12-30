@@ -2,7 +2,7 @@
 // Slow elephant steps follow a lateral sequence, with longer contact in
 // front. Timing informed by Hutchinson et al. (2006), doi:10.1242/jeb.02443.
 import * as T from 'three';
-import {foothold,contactHeight,landingDelay} from './pasture-loop.js';
+import {foothold,contactHeight,landingDelay,support} from './pasture-loop.js';
 import {hoofLead,hoofPhase} from './wildlife.js';
 const {sin,cos,PI,min,max,atan2,sqrt,floor,abs}=Math;
 const tau=2*PI,unit=x=>min(1,max(0,x)),ease=x=>unit(x)**2*(3-2*unit(x));
@@ -15,6 +15,52 @@ export function elephantLeg(front,side){
 }
 export const elephantRelease=fore=>fore?.073:.085;
 
+// In a turn the foot sidesteps directly. A short acceleration and
+// deceleration leave most of the swing for covering the arc at speed.
+function pivotPad(track,leg,duty,release){
+  const {side,fore,restX,restZ}=leg;
+  const {first,k,u}=support(track,fore,side,duty,hoofLead('Elephant'));
+  const {steps,turn,travel}=track;
+  const progress=travel?.bearing??track.progress;
+  const t=unit((u-release)/(1-release));
+  const a=fore?.175:.152,b=min(t,1-t)/a;
+  const edge=b<1?a*b*b*b*(1-.5*b):min(t,1-t)-.5*a;
+  const f=t<.5?edge/(1-a):1-edge/(1-a);
+  // Keep the same resting anchors as foothold() at both ends. The
+  // positive side steps first, closing the gap between the front
+  // pads on one turn and between the hind pads on the opposite turn.
+  // Stagger those two feet to leave room for the advancing ankle.
+  const step=turn/steps,spread=ease(abs(step)/.48);
+  const broad=ease((abs(step)-.46)/.16);
+  const close=fore?turn>0:turn<0;
+  // Draw the forefeet closer for the middle stance. A foot moving
+  // inward has to pass the supporting ankle before the second push.
+  let along,across,advance=0;
+  if(fore){
+    along=close?side*(.218+.079*broad):.111-.016*side;
+    across=side*(close?-.092:-.171);
+  }else{
+    const stagger=side>0?.225+.057*broad:.138+.068*broad;
+    along=side*(close?stagger:.021);
+    across=side*(close?.046:.01);
+    advance=side>0?.1-.113*broad:.1;
+  }
+  // Travel between the two world plants with a small outward bow.
+  // Swinging rigidly about the spine would whip the toe in at the end.
+  const arc=f*(1-f)*step*step*(close?.496:.15);
+  const x=(restX+(first-.5)*.84)*(1+arc),z=restZ+side*.058;
+  const start=k===0?0:spread,end=k+1===steps?0:spread;
+  const from=(k-progress+advance*start)*step,to=(k+1-progress+advance*end)*step;
+  const xa=x-start*along,za=z+start*across,xb=x-end*along,zb=z+end*across;
+  const ca=cos(from),sa=sin(from),cb=cos(to),sb=sin(to);
+  const advanceBy=travel&&k+1===steps?f:0;
+  const dx=travel?travel.from.x+advanceBy*(travel.to.x-travel.from.x):0;
+  const dz=travel?travel.from.z+advanceBy*(travel.to.z-travel.from.z):0;
+  return {u,yaw:from+f*(to-from),
+    reach:dx+(1-f)*(ca*xa+sa*za)+f*(cb*xb+sb*zb)-restX,
+    lateral:dz+(1-f)*(ca*za-sa*xa)+f*(cb*zb-sb*xb)-restZ};
+}
+
 export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
   const {hip,fore,shin,foot,ankle,s,restX,restZ}=leg;
   const phase=hoofPhase(step,hoofLead(elephant?'Elephant':'Hippo'),0,fore,s)/tau;
@@ -22,9 +68,14 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
   // Let the heel come up while the front of the pad still bears weight.
   // The free swing begins slightly later in the longer hind stride.
   const release=elephant?elephantRelease(fore):0;
-  const pin=track?foothold(track,leg,duty,hoofLead('Elephant'),release):null;
-  const drive=pin&&!track.turn?1:stride;
+  const turn=elephant&&track?.turn;
+  const pin=turn?pivotPad(track,leg,duty,release):
+    track?foothold(track,leg,duty,hoofLead('Elephant'),release):null;
   const gait=elephant?(track?.gait??track?.rush??0):0;
+  // Vary the effort and wrist timing inside the existing swing. The
+  // landing stays in sync with the dust and footfall on every replay.
+  const pulse=elephant?sin(seed*2.73+.5*step+.24*s):0;
+  const drive=pin?(turn?(.42+.25*stride)*ease(track.weight/.57):1+(.044+.107*gait)*pulse):stride;
   const f=pin?pin.u:unit((cycle-duty)/(1-duty)),arc=sin(PI*f),lift=arc*arc*drive;
   const swing=unit((f-release)/(1-release));
   const reach=pin?pin.reach:(duty*.5-cycle+ease(swing))*tau/(elephant?2.68:4.1)*stride;
@@ -35,8 +86,8 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
     // The wrist folds under the forearm in early swing. The ankle
     // rolls less, and the hind foot clears the ground by swinging out.
     // See Ren et al. (2008), doi:10.1242/jeb.018820, figs 2–4.
-    const peak=fore?.353:.301;
-    const angle=drive*(fore?.61+.238*gait:.403+.102*gait)*
+    const peak=(fore?.353:.301)+.021*pulse;
+    const angle=drive*(turn&&fore?.281:fore?.61+.238*gait:.403+.102*gait)*
       ease(f/peak)*(1-ease((f-peak)/(fore?.408:.32)));
     const heel=(fore?.117:.059)*drive*ease((f-.612)/.164)*(1-ease((f-.776)/.224));
     const pad=.19,tip=.296;
@@ -45,7 +96,7 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
     rock=angle-heel;
     across-=push*sin(pin?.yaw||0);
     toeX+=push*cos(pin?.yaw||0);
-    const clearance=fore?.074+.056*gait:.089+.038*gait;
+    const clearance=turn&&fore?.122:fore?.074+.056*gait:.089+.038*gait;
     toeY=ankle+tip*sin(angle)-pad*(1-cos(angle))+.147*sin(heel)+clearance*drive*sin(PI*swing)**2;
   }
   if(ground){
@@ -56,17 +107,33 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
   // The scapula slides over the ribs. The hip stays closer to the rump
   // and opens slightly to the outside as the knee comes forward.
   const slide=elephant?(fore?.257+.117*gait:.172+.096*gait):(fore?.152:.092);
-  const shoulder=restX+slide*reach;
-  const outward=elephant&&!fore&&pin?s*.058*lift:0;
-  const dx=toeX-shoulder,dz=(across-outward)/body.scale.z;
+  // A shoulder starts to come through before the pad passes underneath,
+  // spreading the movement over the stance and swing.
+  const carry=pin&&!turn?.56*stride*ease(min(track.progress,track.steps-track.progress)/.86):0;
+  const swingX=carry?-(.983+.208*gait)*sin(tau*(phase-.5*duty)):0;
+  const pivot=turn?ease(track.weight):0;
+  const swingSlide=(fore?.233:.27)*pivot;
+  const shoulder=restX+(slide+swingSlide)*(reach+carry*(swingX-reach));
+  const outward=elephant&&pin?body.position.z*.69+(fore?0:s*(.058*lift+.054*pivot)):0;
+  // Solve in the yawed frame of the chest, then cancel the twist back
+  // out of the planted foot. Its heading remains fixed on the ground.
+  const yaw=turn?body.rotation.y:0;
+  let dx=toeX-shoulder,dz=across-outward;
+  if(yaw){
+    const cy=cos(yaw),sy=sin(yaw);
+    const x0=toeX-body.position.x,z0=restZ+across-body.position.z;
+    dx+=(cy-1)*x0-sy*z0;
+    dz+=sy*x0+(cy-1)*z0;
+  }
+  dz/=body.scale.z;
   // The forearm swings forward under a tucked wrist. The hind shank
   // trails the thigh in early swing, then the foot comes almost level
   // under the hip. The two legs have opposite folds at their joints.
   const span=Math.tanh(reach*1.29);
   const fold=arc**1.6*drive;
   const bend=elephant?
-    fore?.099-.061*span+(.503+.263*gait)*fold*(1+.167*cos(f*PI)):
-      -.151+.097*span-(.388+.197*gait)*fold*(1+.435*cos(f*PI)):
+    fore?.099-.061*span+(.55+.215*gait)*fold*(1+.275*cos(f*PI)):
+      -.151+.097*span-(.422+.172*gait)*fold*(1+.53*cos(f*PI)):
     (fore?-.56:.72)*1.17*arc*drive*(1+.12*cos(f*PI));
   const x=-sin(bend)*foot.position.y;
   const y=shin.position.y+cos(bend)*foot.position.y;
@@ -84,7 +151,7 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
     hip.rotateX(roll).rotateZ(angle);
   }else hip.rotation.set(0,0,angle-body.rotation.z);
   shin.rotation.z=bend;
-  foot.rotation.set(-roll,pin?.yaw??0,-(angle+bend),'ZXY');
+  foot.rotation.set(-roll,(pin?.yaw??0)-yaw,-(angle+bend),'ZXY');
   if(rock)foot.rotateZ(-rock);
 }
 
@@ -158,7 +225,7 @@ export function proboscis(m,head,hide){
 // rolling the tip inside the tusks and releasing it at the lower lip.
 const rollWeights=[.06,.155,.24,.25,.2,.095];
 const gather=[0,0,.066,.374,.261,-.110,-.597,-.599,-.617,-.602,-.541,-.561,-.661,-.882,-.568,-.691,-.11];
-export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0,gait=rush,reunion){
+export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0,gait=rush,reunion,track){
   const {body,head}=b,{joints,pinch,mouth}=f;
   const u=t*.89+seed;
   // Shift weight over the supporting side. The shoulders rise over
@@ -166,14 +233,51 @@ export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0,gait=rush
   // and rebounds later. Keep the quicker calf's head relatively steady.
   const fore=step-tau*landingDelay(true,gait);
   const hind=step+hoofLead('Elephant')-tau*landingDelay(false,gait);
-  const response=1-(young?.58:.23)*gait;
-  const strideSway=stride*(.61*sin(fore-.45)+.39*sin(hind-.39));
-  const chest=-(.036+.018*gait)*cos(2*fore-1.05);
-  const rump=-(.033+.038*gait)*cos(2*hind-1.12-.95*gait);
-  const pitch=stride*(response*(chest-rump)/(foreX-hindX)-.009*gait);
-  const rise=stride*(response*(.57*chest+.43*rump)-.017-.028*gait);
-  body.rotation.z=pitch;
-  body.position.set(1.94*sin(pitch),rise+.003*sin(1.69*u),(.091-.041*gait)*strideSway);
+  const response=1-(young?.614:.23)*gait;
+  const strideSway=stride*(.61*sin(fore-.25)+.39*sin(hind-.31));
+  // Compression comes just after landing. The rump follows a different
+  // load cycle, so a forefoot does not bounce the entire animal.
+  // Alternate effort over two strides. A two-step turn hands the
+  // same phase to the forward walk, without a jolt in the shoulders.
+  const beat=sin(seed*2.73+.5*step);
+  const load=cos(2*fore-.95);
+  const chest=-(.036+.018*gait)*(load+.125*(2*load*load-1))*(1+.133*beat);
+  const rump=-(.033+.038*gait)*cos(2*hind-1.12-.95*gait)*(1-.116*beat);
+  let pitch=stride*(response*(chest-rump)/(foreX-hindX)-.009*gait);
+  let rise=stride*(response*(.57*chest+.43*rump)-.017-.028*gait);
+  let forward=stride*(.016-.012*gait)*cos(2*fore-.24);
+  let lateral=(.103-.058*gait)*strideSway,yaw=0;
+  if(track?.turn){
+    // Let one shoulder lead and the quarters catch up. Between the two
+    // sidesteps, slow the turn as both forefeet briefly carry weight.
+    const weight=ease(track.weight),at=tau*track.progress;
+    const transfer=ease(track.weight/.55),brace=cos(at+.71)*transfer;
+    yaw=Math.sign(track.turn)*weight*(.05-.034*sin(at));
+    lateral=(1-.29*weight)*lateral-.021*transfer*sin(at+.33);
+    forward=(1-.76*weight)*forward-.051*weight+.013*brace;
+    rise=(1-.46*weight)*rise-.027*weight-.017*brace;
+    pitch=(1-.53*weight)*pitch+.009*weight-.009*brace;
+  }
+  if(reunion?.small){
+    // Rock back onto the hocks, push off, then take the last short
+    // step under the chest. Momentum carries on after all four plants.
+    const age=reunion.age;
+    const coil=ease((age-9.72)/.43)*(1-ease((age-10.15)/.5));
+    const check=ease((age-12.31)/.94)*(1-ease((age-13.25)/.62));
+    forward+=.083*check-.087*coil;
+    rise-=.051*coil+.052*check;
+    pitch+=.023*coil-.024*check;
+  }else if(reunion){
+    // Carry the last turn through into the walk. Transfer onto the
+    // opposite foreleg while the trailing hindfoot is still grounded.
+    const depart=ease((reunion.age-17.18)/.82)*(1-ease((reunion.age-18)/1.08));
+    forward+=.091*depart;
+    lateral-=.042*depart;
+    rise-=.026*depart;
+    pitch-=.012*depart;
+  }
+  body.rotation.set(0,yaw,pitch,'YXZ');
+  body.position.set(1.94*sin(pitch)+forward,rise+.003*sin(1.69*u),lateral);
   head.position.y=2.382-(young?.047:.102)+.012*sin(.71*u)+.014*stride*response*cos(step*2.0-.36);
   head.rotation.y+=.041*strideSway;
   head.rotation.z+=.022*stride*response*cos(2*step+.18)-body.rotation.z*.77;
@@ -236,7 +340,7 @@ export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0,gait=rush
   });
   const fingers=.53*grasp-sniff*(.177+.083*sin(6.24*u));
   pinch[0].rotation.z=fingers;pinch[1].rotation.z=-fingers;
-  mouth.rotation.z=-.135*lift-.031*(1+sin(u*5.7))-.102*sniff;
+  mouth.rotation.z=-.135*lift-.023*(1+sin(u*5.7))-.061*sniff;
   for(let i=0;i<2;i++){
     const s=i?1:-1;
     // Flex and hold between flaps. Left and right have separate lag.
@@ -249,6 +353,12 @@ export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0,gait=rush
     f.ears[i].rotation.x=s*(.051*sin(lag*2.1)+.031*strideSway+.068*(1-flap));
     f.folds[i].rotation.y=s*(-.124+.304*(tail-flap)+.071*cos(lag*1.872)+.021*strideSway);
     f.folds[i].rotation.x=s*(.056*sin(lag*2.27)+.065*tail);
+    const hem=max(0,cos(beat-.718))**3;
+    f.fringes[i].rotation.set(
+      s*(.065*sin(lag*1.947-.76)+.072*hem+.091*rush*cos(step-1.64)),
+      s*(-.067+.169*(hem-tail)+.055*sin(lag*1.62)+.113*rush*sin(step-1.4)),
+      .045*cos(lag*2.21-.49)+.05*strideSway
+    );
     if(rush){
       // A soft rim trails the cartilage at the root as the weight shifts.
       const beat=step-.34-.17*s+.08*sin(seed);

@@ -58,6 +58,22 @@ function trail(animal,x,z,c,s,length,width,fall){
   const force=fall*T.MathUtils.smoothstep(speed,.36,1.9)*(91+speed*5+66*rush);
   press(x-reach*c,z+reach*s,c,s,reach,width*(.95+.08*rush),0,force,true);
 }
+// The outer fringe springs aside first. Stems in the centre of each
+// footprint stay pressed after the foot moves on, even as the calf brakes.
+function pressedPads({time,hits},fall){
+  for(const {x,z,angle,side,size,rush,at} of hits){
+    const age=time-at,c=cos(angle),s=sin(angle);
+    const load=fall*T.MathUtils.smoothstep(age,0,.084);
+    const flex=load*(1-T.MathUtils.smoothstep(age,.12,.63));
+    const held=load*(1-T.MathUtils.smoothstep(age,.28,1.8));
+    const r=.23+.49*size;
+    if(flex>0){
+      const out=side*r*(.51+.47*T.MathUtils.smoothstep(age,0,.38));
+      press(x+s*out,z+c*out,c,s,r*1.36,r*1.03,0,(101+61*rush)*flex,true);
+    }
+    press(x,z,c,s,r*1.15,r,39*held,(173+39*size+45*rush)*held);
+  }
+}
 let active=false;
 const visited=new Set();
 const tracks=new WeakMap();
@@ -124,7 +140,11 @@ export function groundContact(eye,items,light,zoom=1,lens=0,column=null){
     // the field too, as the viewer lifts the binoculars.
     const nearby=1-T.MathUtils.smoothstep(edge,28,35);
     const wake=nearby+(fall-nearby)*(target.animal?.rush||0);
-    if(wake)trail(target.animal,x,z,c,s,scale*length,scale*width,wake);
+    if(wake){
+      const pads=target.animal?.padTrail;
+      if(pads)pressedPads(pads,wake);
+      trail(target.animal,x,z,c,s,scale*length,scale*width,wake*(pads?.43:1));
+    }
     if(edge>35)continue;
     let feet=tracks.get(rig);
     if(!feet){

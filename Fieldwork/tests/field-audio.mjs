@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {PerspectiveCamera} from 'three';
-import {fieldMix,filmStep,familyCall} from '../../studio/src/field-listener.js';
-import {elephantCall,calfCall,elephantStep,elephantStamp,breath,heavyStep,hoofRoll} from '../../studio/src/field-audio.js';
+import {fieldMix,filmStep,familyCall,elephantImpact} from '../../studio/src/field-listener.js';
+import {elephantCall,calfCall,elephantStep,elephantStamp,trunkBreath,egretWings,breath,heavyStep,hoofRoll} from '../../studio/src/field-audio.js';
 import {gust} from '../../studio/src/gust.js';
 import {passage} from '../../studio/src/passage.js';
 import {first,seed,ford,herdIds} from '../../studio/src/river-take.js';
@@ -38,7 +38,7 @@ assert.equal(fieldMix(field).quiet,1);
 // The replay follows the named pair even with another family between
 // them and the road. Free play still uses the closest adult.
 const adult={kind:'Elephant',x:4,z:-40,id:'mother'};
-const calf={...adult,x:-4,young:true,id:'young'};
+const calf={...adult,x:-4,young:true,id:'young',size:.5,angle:0};
 const others=[{...adult,id:'near',z:-9},{...calf,id:'another',z:-10}];
 const family={...field,driver:{x:0,z:0,angle:0},creatures:[...others,adult,calf],
   log:{entry:{id:'family',actors:[adult.id,calf.id]}}};
@@ -49,6 +49,29 @@ assert.equal(fieldMix({...family,log:null}).elephant,others[0]);
 assert.equal(fieldMix({...family,creatures:others}).elephant,undefined);
 assert.equal(fieldMix({...family,creatures:others}).calf,undefined);
 assert(pair.windPan<0&&fieldMix(family,Math.PI).windPan>0);
+
+// Moving the ear into the hide brings a passing foot close without
+// moving the footprint. The named pair can still be farther away.
+const earAt=(sec,z=-30)=>fieldMix({...family,log:{...family.log,sec,eye:{x:0,z}}});
+const passing=earAt(2),summons=earAt(4.65),runUp=earAt(7.2),touch=earAt(10);
+assert(Math.abs(passing.elephantD-Math.hypot(4,10))<1e-8);
+assert(summons.quiet<passing.quiet*.35&&touch.quiet<runUp.quiet*.25);
+assert(touch.wind>runUp.wind*.58&&touch.wind<runUp.wind*.8);
+assert(summons.wind>summons.quiet&&film.wind===film.quiet);
+assert.equal(earAt(7.2).wind,runUp.wind,'The wind failed to return on a seek');
+const pad={dx:0,dz:-35,range:35,side:1,fore:true,elephant:{size:1,angle:0}};
+const impact=(mix,hit=pad)=>elephantImpact(hit,family.driver,mix);
+const foot=impact(passing);
+assert.deepEqual([foot.x,foot.z,foot.range,foot.front],[0,-35,5,true]);
+assert(foot.volume>3*impact(earAt(2,0)).volume);
+assert(foot.volume>impact(passing,{...pad,side:-1}).volume);
+assert(impact(touch).volume<foot.volume*.25);
+const small={...pad,elephant:calf};
+const walking=impact(runUp,small);
+const runningCalf={...calf,rush:1};
+assert(impact({...runUp,calf:runningCalf},{...small,elephant:runningCalf}).volume>walking.volume*2);
+assert(!walking.front&&walking.rate>foot.rate);
+assert.equal(impact(earAt(2,45)).volume,0);
 for(const fps of [24,30,48,60]){
   const calls=[];
   let sec=0;
@@ -61,7 +84,8 @@ for(const fps of [24,30,48,60]){
 }
 assert.equal(familyCall(4.65,0),undefined);
 assert.equal(familyCall(4.65,.02),'elephant');
-assert.equal(familyCall(10.5,.02),'calf');
+assert.equal(familyCall(10.08,.02),'calf');
+assert.equal(familyCall(10.08,0),undefined);
 
 // Bracket the first splash with the same herd clock used in the film.
 const run=passage(seed);
@@ -88,7 +112,7 @@ const ctx={createBuffer(channels,length,rate){
 }};
 const energy=sound=>sound.reduce((s,v)=>s+v*v,0);
 const levels=new Map();
-for(const make of [elephantCall,calfCall,elephantStep,elephantStamp,breath,heavyStep,hoofRoll]){
+for(const make of [elephantCall,calfCall,elephantStep,elephantStamp,trunkBreath,egretWings,breath,heavyStep,hoofRoll]){
   const sound=make(ctx).getChannelData(0);
   const peak=sound.reduce((p,v)=>Math.max(p,Math.abs(v)),0);
   assert(peak>.01&&peak<1);
@@ -105,7 +129,14 @@ for(const make of [elephantCall,calfCall,elephantStep,elephantStamp,breath,heavy
   if(make===elephantStamp||make===elephantStep){
     // A cushioned foot has very little energy in the first ten ms.
     assert(energy(sound.subarray(0,240))<.05*power);
+    assert(energy(sound.subarray(240,4320))>.52*power,'The settling pad lost its impact');
     assert(levels.get(make)<.06);
+  }
+  if(make===egretWings){
+    // The two downstrokes are about one third of a second apart.
+    const rest=energy(sound.subarray(6600,8800));
+    assert(energy(sound.subarray(2800,5200))>rest*4);
+    assert(energy(sound.subarray(10400,13200))>rest*2);
   }
   assert(Math.abs(sound[0])<.001&&Math.abs(sound.at(-1))<.001);
 }

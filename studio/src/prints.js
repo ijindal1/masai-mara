@@ -210,7 +210,7 @@ const landed=(before,after)=>after.u===1&&(before.u<1||before.k<after.k);
 // Sample the last few seconds of the actual family trail on a fixed
 // clock. The same support intervals and planted centres drive the rig,
 // even if the viewer arrives here by dragging the replay playhead.
-function familyDust(ctx,dust,ticks){
+function familyDust(ctx,dust,ticks,trails){
   const rate=32,t=ctx.log.sec,now=floor(t*rate+1e-7);
   const from=now-Math.ceil(dust.lifetime*rate);
   const herd=ctx.creatures.filter(a=>a.kind==='Elephant'&&a.trailAt);
@@ -219,6 +219,14 @@ function familyDust(ctx,dust,ticks){
   const calf=herd.find(a=>a.id===ctx.log.entry.actors[1]);
   const eye=ctx.log.eye??ctx.driver;
   dust.rewind(t,calf?hypot(calf.x-eye.x,calf.z-eye.z):0);
+  // Reuse the exact contact centres for the short-lived bend in the
+  // grass. The cache outlives individual snapshots of the animals.
+  for(const a of herd){
+    let trail=trails.get(a.id);
+    if(!trail)trails.set(a.id,trail={hits:[]});
+    trail.time=t;trail.hits.length=0;
+    a.padTrail=trail;
+  }
   for(const tick of ticks.keys())if(tick<from||tick>now)ticks.delete(tick);
   for(let tick=from;tick<=now;tick++){
     const at=tick/rate;
@@ -237,18 +245,22 @@ function familyDust(ctx,dust,ticks){
           const u=leg.restX+p.reach,v=leg.restZ+p.lateral;
           const c=cos(a.angle),s=sin(a.angle);
           const x=a.x+a.size*(u*c+v*s),z=a.z+a.size*(v*c-u*s);
-          hits.push([x,ctx.height(x,z),z,at,a.angle,side,a.size,a.speed,a.rush]);
+          hits.push({id:animal.id,x,y:ctx.height(x,z),z,at,angle:a.angle,side,size:a.size,speed:a.speed,rush:a.rush});
         }
       }
       ticks.set(tick,hits);
     }
-    for(const hit of ticks.get(tick))dust.landing(...hit);
+    for(const hit of ticks.get(tick)){
+      const {id,x,y,z,angle,side,size,speed,rush}=hit;
+      dust.landing(x,y,z,at,angle,side,size,speed,rush);
+      if(t-at<1.8)trails.get(id)?.hits.push(hit);
+    }
   }
 }
 
 export function stepMarks(root,ctx,dust){
   const ground=softGround(root,ctx);
-  const ticks=new Map();
+  const ticks=new Map(),trails=new Map();
   let previous=new Map(),active=new Map();
   return {
     begin:ground.advance,
@@ -312,8 +324,8 @@ export function stepMarks(root,ctx,dust){
     finish(){
       previous.clear();
       [active,previous]=[previous,active];
-      if(ctx.log?.entry.id==='family'&&!ctx.conditions.wet)familyDust(ctx,dust,ticks);
-      else ticks.clear();
+      if(ctx.log?.entry.id==='family'&&!ctx.conditions.wet)familyDust(ctx,dust,ticks,trails);
+      else {ticks.clear();trails.clear()}
       ground.update();
     }
   };

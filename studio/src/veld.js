@@ -92,6 +92,16 @@ export function cover(shader){
         a*=.16+.23*depth;
         b=fine.a;
       #endif
+      #ifdef MARA_FAMILY_GRASS
+        // At grazing angles the folded sides of a tuft should dissolve
+        // into fine strands instead of collapsing to a dark solid line.
+        vec3 plane=cross(dFdx(vViewPosition),dFdy(vViewPosition));
+        float facing=abs(dot(plane,vViewPosition))/max(1e-8,length(plane)*d);
+        border*=smoothstep(.019,.342,facing);
+        border*=1.-smoothstep(.21,.49,side+.113*at.y-.046*fringe);
+        a*=.49+.51*depth;
+        b=mix(.79,.93,shortGrass)*fine.a;
+      #endif
       // Let side strands fall away ahead of the crown. Features stay
       // attached as the camera moves through the real stems between them.
       a*=1.-.45*smoothstep(.575,.951,at.y)*smoothstep(.12,.432,side);

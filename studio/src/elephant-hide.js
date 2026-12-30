@@ -7,23 +7,27 @@ export const hideMethods=`
     float q=abs(sin(phase));
     return 1.-smoothstep(.026,.22+blur,q);
   }
-  vec2 pleats(vec2 q,vec2 warp,float blur){
+  vec3 pleats(vec2 q,vec2 warp,float blur){
     // Break up the conspicuous folds without losing their direction.
     vec2 p=q+warp*vec2(.051,.026);
     vec3 broad=texture2D(leather,p).rgb;
     vec3 fine=texture2D(leather,vec2(-p.x,p.y)*vec2(2.09,1.78)+.124*warp).rgb;
     vec2 dye=vec2(dot(broad,vec3(.27,.57,.16)),dot(fine,vec3(.27,.57,.16)));
     vec2 f=(dye-vec2(.244))*vec2(3.9,5.14);
-    return clamp(f,vec2(-.847),vec2(1.06))*vec2(1.-smoothstep(.039,.18,blur),1.-smoothstep(.012,.08,blur));
+    vec2 detail=clamp(f,vec2(-.91),vec2(1.06))*vec2(1.-smoothstep(.039,.18,blur),1.-smoothstep(.012,.08,blur));
+    // Filter the relief independently of the colour. At grazing angles
+    // the pitch of a single texel should never become a whole ridge.
+    float level=max(4.,log2(max(1.,blur*1470.)));
+    vec3 bed=textureLod(leather,p,level).rgb;
+    return vec3(detail,dot(bed,vec3(.27,.57,.16))-.244);
   }
 `;
 
 export const hideColour=`
   float z=abs(p.z),y=p.y,x=p.x;
-  vec2 pad=vec2(x+.38*z,y-.29*z)+region.y;
+  vec2 pad=vec2(x+.38*p.z,y-.29*p.z)+region.y;
   float scalePx=length(fwidth(p));
   float nearFold=1.-smoothstep(.014,.054,scalePx);
-  float sharp=1.-smoothstep(.002,.012,scalePx);
   grain*=1.-smoothstep(.003,.018,scalePx);
   vec2 warp=vec2(noiseHide(4.3*pad),noiseHide(5.8*pad+71.))-.5;
   float uneven=noiseHide(pad*11.+warp);
@@ -90,47 +94,46 @@ export const hideColour=`
   // folds pull forward under the shoulder and back over the hip.
   float pull=1.-smoothstep(.85,2.39,y);
   float tug=(smoothstep(-.48,.31,x)-.5)*pull;
-  vec2 flankUv=vec2(1.118*x+.24*y+.23*z+.573*tug,y+.085*x-.39*z-.226*tug);
-  flankUv+=.094*vec2(mass,.75*warp.x+warp.y)*smoothstep(.824,1.863,y);
+  vec2 flankUv=vec2(1.118*x+.24*y+.43*p.z+.573*tug,y+.085*x-.27*p.z-.226*tug);
+  flankUv+=.052*vec2(mass,.75*warp.x+warp.y)*smoothstep(.824,1.863,y);
+  flankUv*=vec2(.746,.841);
   vec2 gravity=vec2(y+.18*z+.154*x,-x+.24*y-.713*z);
   float creases=1.,grainWeight=1.;
   if(region.x>=.5&&region.x<1.5){
     float joint=max(1.-smoothstep(.02,.37,abs(y-.796)),1.-smoothstep(.038,.285,abs(y-.289)));
-    flankUv=mix(flankUv*1.183,gravity, .32*joint);
+    flankUv=mix(flankUv*1.121,gravity,.19*joint);
+    creases=.78;
   }else if(region.x>=1.5&&region.x<2.5){
-    flankUv=vec2(z+.59*x+.211*y,y-.348*x-.083*z);
+    flankUv=vec2(p.z-.54*x+.263*y,y-.218*x-.12*p.z);
     creases=.72;
   }else if(region.x>2.5&&region.x<3.5){
-    flankUv=vec2(y+.227*z+.04*x,-x+.349*y+.912*z)*vec2(1.631,1.372);
-    creases=.59;
+    flankUv=vec2(y+.131*p.z+.049*x,-x+.213*y+.912*p.z)*vec2(1.38,1.15);
+    creases=.94;
   }else if(region.x>3.5){
-    flankUv=vec2(z+.383*y-.25*x,y+.194*x);
-    creases=.672;grainWeight=.972;
+    flankUv=vec2(z-.468*y-.451*x,y+.076*x);
+    creases=.454;grainWeight=.7;
   }
-  vec2 pores=pleats(flankUv+vec2(.189,.376)*region.y,warp,scalePx);
-  float hides=.813*creases*pores.x+.59*grainWeight*pores.y;
+  vec3 pores=pleats(flankUv+vec2(.189,.376)*region.y,warp,scalePx);
+  float hides=(1.-.22*juvenile)*(1.03*creases*pores.x+.62*grainWeight*pores.y);
   float separation=fade*(veins-.28);
   float fracture=-hides;
   float fold=(pleat-.27)*nearFold;
   // The smallest pores affect colour. A gentler height field keeps
   // highlights on the broad sunlit flank stable at grazing angles.
-  float height=.0029*uneven+.0021*(mask-.5)*nearFold+.00046*grain*sharp
-     -.0061*separation+.0058*creases*pores.x+.00127*grainWeight*pores.y-.0024*fold;
-  wrinkle=height*mix(.361,.507,sharp);
+  wrinkle=.0028*uneven+.024*creases*pores.z*(1.-.29*juvenile);
   float dust=1.-smoothstep(.29,1.41,p.y+.54*mottled+.16*mask);
   float dusting=smoothstep(.46,.76,noiseHide(sheet*3.67+.29*mask));
   float gray=.923+.188*noiseHide(sheet*1.871+1.3)+.077*uneven+.078*dusting;
   // An irregular dust bath, including the dry patch above each eye.
   float pale=smoothstep(.47,.81,noiseHide(pad*4.3+.51*warp)+.144*uneven+.226*grain);
   float brow=smoothstep(2.41,2.91,y+.23*mottled);
-  float crest=smoothstep(1.53,2.13,x);
   diffuseColor.rgb*=mix(vec3(.873,.906,.913),vec3(1.13,1.063,.937),
     clamp(.219*pale+.228*brow+.176*dusting,0.,1.));
   if(region.x>1.49&&region.x<2.51){
      float forehead=exp(-pow(abs(x-2.119)*6.21,2.))*brow;
      float temple=smoothstep(.174,.38,z)*(1.-smoothstep(1.92,2.17,x))*brow;
      float tear=1.-smoothstep(.038,.169,length((p.xy-vec2(2.01,2.45))*vec2(1.,.79)));
-     gray*=1.+.19*forehead-.283*temple-.146*tear;
+     gray*=1.+.26*forehead-.312*temple-.168*tear;
      vec3 socket=p-vec3(2.03,2.505,.411);socket.z=z-.411;
      float u=.822*socket.x-.557*socket.z;
      float v=socket.y-.201*u;
@@ -143,21 +146,31 @@ export const hideColour=`
      vec3 socketSkin=texture2D(orbitHide,coord).rgb;
      float tone=dot(socketSkin,vec3(.317,.543,.14));
      gray*=1.+margin*clamp((tone-.221)*4.13,-.701,.774);
-     wrinkle+=margin*(tone-.221)*.009;
+     wrinkle+=margin*(tone-.221)*.004;
      float crow=1.-smoothstep(.013,.031,abs(x-2.074+.45*(y-2.402)+.017*mask));
      gray*=1.-.16*crow*(1.-smoothstep(.02,.128,abs(y-2.403)));
   }
-  if(region.x>3.51)gray*=.903+.147*pale;
+  if(region.x>3.51)gray*=.854+.122*pale+.058*smoothstep(2.89,3.11,y);
   // Deposits of pale, dry earth sit on upward planes. Leave a darker
   // skirt on the legs where they brushed against the wet grass.
   float chalk=smoothstep(.38,.68,.42*noiseHide(sheet*2.396)+.159*uneven+.3*mottled+.12*mask+.143*pale+.172*brow);
   float line=smoothstep(2.58,3.06,y+.273*warp.y+.089*uneven+.063*dusting);
   float powder=min(.85,.486*chalk+.228*line)*smoothstep(.324,1.74,y);
   gray+=.036*line+.116*powder;
-  gray*=1.-.164*brow-.093*line+.086*skirt;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.301,.26,.213),powder*.329);
+  gray*=1.-.063*brow-.044*line+.052*skirt;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.331,.269,.192),powder*.43);
+  // Fragments of dried soil cling to the upper folds. Leave a broken
+  // edge rather than an even coat, particularly on the thin ear.
+  float blanket=smoothstep(2.43,3.18,y+.18*warp.y);
+  if(region.x>3.51)blanket=max(blanket,smoothstep(.65,1.22,z+.17*warp.x));
+  float clump=blanket*(.63+.27*dusting+.17*mask)*(1.-.59*juvenile);
+  float cake=.58*uneven+.21*mask+.42*mottled+.082*grain+.15*pores.y;
+  float flakes=smoothstep(.693,.78,cake)*clump;
+  gray*=1.+clump*(.287*chalk+.33*powder)+.31*flakes;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.422,.321,.218),
+    clamp(.23*clump+.48*flakes,0.,.78)*(1.-shower));
   diffuseColor.rgb*=mix(vec3(.964,.981,1.023),vec3(1.066,.983,.907),dusting);
-  diffuseColor.rgb*=ao*gray*clamp(1.-.253*separation-.41*fracture-.134*fold,.225,1.82);
+  diffuseColor.rgb*=ao*gray*clamp(1.-.257*separation-.737*fracture-.143*fold,.213,1.83);
   float shelter=1.-smoothstep(.47,2.64,y+uneven*.128+mask*.09);
   diffuseColor.rgb*=mix(vec3(.989,.997,1.),vec3(.976,.961,.95),dust);
   diffuseColor.rgb*=1.-.117*shelter;
@@ -165,7 +178,7 @@ export const hideColour=`
      float saddle=1.-smoothstep(.14,.56,abs(x-.561+.26*(y-1.84)));
      float flank=1.-smoothstep(.16,.64,abs(x+.92+.215*(y-1.84)));
      float joint=smoothstep(.87,1.65,y)*(1.-smoothstep(1.84,2.74,y));
-     diffuseColor.rgb*=1.-joint*.187*(saddle+flank)-.181*shelter*(1.-smoothstep(.28,.64,z));
+     diffuseColor.rgb*=1.-joint*.187*(saddle+flank)-.233*shelter*(1.-smoothstep(.28,.64,z));
      // Long diagonal creases run down the flanks and bend around the
      // leading shoulder. Break the lower legs with mud and dusty cuffs.
      float flap=x-.557-.172*(y-1.56)+.11*(y-1.701)*(y-1.701)+.026*warp.x;
@@ -178,9 +191,12 @@ export const hideColour=`
      float stretch=1.-smoothstep(.55,.981,abs(x+.17));
      float scuff=smoothstep(.15,.41,y+.07*warp.x+.102*uneven)*(1.-smoothstep(.323,.91,y+.13*warp.y));
      float plane=smoothstep(1.085,1.45,y)*(1.-smoothstep(1.93,2.61,y));
-     wrinkle+=plane*fade*(-.00143*shear*stretch-.00427*slash+.00271*ridge);
+     wrinkle+=plane*fade*(-.0061*slash+.0034*ridge);
      diffuseColor.rgb*=1.+plane*(-.161*shear*stretch*fade-.376*slash+.134*ridge)-scuff*(.201*chalk+.092*mask);
   
+     float chest=smoothstep(.83,1.37,x)*(1.-smoothstep(.19,.58,z));
+     float underEar=smoothstep(.84,1.46,x)*smoothstep(.39,.69,z)*smoothstep(1.54,2.12,y);
+     diffuseColor.rgb*=1.-.27*underEar-.14*chest;
   }else if(region.x<3.5){
      float bar=foldLine(46.*y+3.17*z+2.8*warp.y+1.36*mottled,.34);
      diffuseColor.rgb*=1.-.094*bar*fade;
@@ -196,7 +212,7 @@ export const hideLight=`
   vec3 across=cross(axisV,normal),along=cross(normal,axisU);
   float det=dot(axisU,across);
   vec3 bump=(dFdx(wrinkle)*across+dFdy(wrinkle)*along)*sign(det)/max(1e-8,abs(det));
-  normal=normalize(normal-bump*min(.83,.23/(.001+length(bump))));
+  normal=normalize(normal-bump*.64*inversesqrt(1.+10.*dot(bump,bump)));
 `;
 
 // Pale sky on the dust and transmission at the edge of the thinner
@@ -207,10 +223,25 @@ export const hideHalo=`
     float rim=max(0.,1.-abs(dot(normal,normalize(vViewPosition))));
     vec3 dusk=sqrt(max(outgoingLight,vec3(0.)));
     float fan=step(3.51,region.x);
-    float cheek=smoothstep(.24,.46,abs(p.z))*step(1.5,region.x);
-    float scatter=(.046+.025*fan+.033*cheek)*smoothstep(.64,2.46,p.y);
+    float cheek=smoothstep(.24,.46,abs(p.z))*step(1.5,region.x)*(1.-fan);
+    float scatter=(.042+.025*cheek)*smoothstep(.64,2.46,p.y);
+    #if NUM_DIR_LIGHTS > 0
+      // Warm light wraps around the temple. A thinner ear transmits
+      // more of the light on its far side. The hinge stays in shade.
+      float facing=dot(normal,directionalLights[0].direction);
+      float edge=smoothstep(.62,1.27,abs(p.z));
+      float crown=smoothstep(2.34,3.09,p.y);
+      float light=smoothstep(-.62,.48,facing)*(.049+.052*crown+.027*cheek);
+      float thin=smoothstep(4.,4.46,region.x);
+      light+=thin*edge*.109*smoothstep(.08,.84,-facing)*(1.-.42*juvenile);
+      outgoingLight+=diffuseColor.rgb*directionalLights[0].color*light*
+        smoothstep(.99,2.22,p.y)*(.93-.57*shower);
+      outgoingLight+=reflectedLight.directDiffuse*(.123*crown+.112*edge);
+    #endif
     outgoingLight+=dusk*vec3(.932,.86,.743)*(
         (.109+.046*juvenile)*pow(rim,3.4)*smoothstep(.19,1.847,p.y)+scatter);
+  }else if(region.x< -2.5){
+    outgoingLight=vec3(1.,.951,.868)*min(.89,4.17*sqrt(max(0.,outgoingLight.g)));
   }
   #include <opaque_fragment>
 `;

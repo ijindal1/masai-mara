@@ -37,7 +37,8 @@
     let opened = false, entered = false, lastBody = '', version = 0;
     let active = 0, next = 15, timer, retry, retries = 0, stopped = false;
     let interacted = false, route = 'explore', glassesUp = false;
-    let riverEntries = false, huntEntry = false, pendingPhotos = 0;
+    const supported = new Set(['begin', 'resume', 'scene', 'explore']);
+    let pendingPhotos = 0;
     let lastInput = 0, lastFrame = null;
     function send() {
       clearTimeout(timer); timer = undefined;
@@ -62,8 +63,9 @@
         }).then(r => {
           // A previous Pages Function accepts only the original entry names.
           // Fall back to 'scene' until the endpoint acknowledges a new category.
-          if (r.ok && r.headers?.get('X-Mara-Hunt-Entry') === '1') huntEntry = true;
-          if (r.ok && r.headers?.get('X-Mara-River-Entries') === '1') riverEntries = true;
+          if (r.ok && r.headers?.get('X-Mara-Hunt-Entry') === '1') supported.add('hunt');
+          if (r.ok && r.headers?.get('X-Mara-Elephant-Entry') === '1') supported.add('elephants');
+          if (r.ok && r.headers?.get('X-Mara-River-Entries') === '1') supported.add('river-photo').add('river-link');
           if (sent !== version) return;
           if (r.status >= 500) lost();
           else if (!r.ok) stopped = true;
@@ -107,6 +109,9 @@
       hunt() {
         if (!entered) route = 'hunt';
       },
+      elephants() {
+        if (!entered) route = 'elephants';
+      },
       riverPhoto(fromLink) {
         if (!entered) route = fromLink === true ? 'river-link' : 'river-photo';
       },
@@ -122,8 +127,7 @@
         const start = !entered;
         if (start) {
           entered = true;
-          const supported = route === 'hunt' ? huntEntry : !route.startsWith('river-') || riverEntries;
-          data.entry = supported ? route : 'scene';
+          data.entry = supported.has(route) ? route : 'scene';
           data.photos = pendingPhotos;
         }
         // Called only from a rendered, in-game frame. Do not charge a player

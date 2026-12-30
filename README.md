@@ -16,6 +16,16 @@ Open **Menu → Wildlife replays** to watch an encounter. Drag the timeline to f
 
 Progress and journal photographs stay in the current browser. A visit saved in the offline file and a visit on the website use separate browser storage.
 
+## Elephants and calf
+
+Open [the herd](https://ishita.space/masai-mara/#elephants) and choose **Play**, or select **Elephants and calf** in Wildlife replays. Watch the calf’s ears when its mother calls. Listen for the smaller animal’s reply as their trunks meet.
+
+Choose **Orbit** or press **O** to pause. Drag sideways to circle the pair, drag vertically to change height, or use the arrow keys. Scrub the timeline from that angle. **Take photo** keeps the view in your field journal, where **Return to this moment** opens the same instant. **Copy link** lets someone explore that instant on their own screen. The link contains only the time and camera position in this encounter.
+
+Choose **Resume** to follow the pair again. Choose **Orbit** a second time or press **Escape** to return to the original angle while paused. **Drive here** takes you to this stretch of road on your own safari, with its own time of day and wildlife.
+
+Use `npm run test:elephants` and `npm run test:elephants -- --phone` after building the offline game to exercise the camera, journal, links and return to the drive.
+
 ## Step into a photograph
 
 Choose **Step into a photograph** on the opening screen. The camera follows the first wildebeest from the bank into the water in real time. Choose **Sunset** or press **L** to switch the light without changing the camera angle. Choose **Daylight** to return to the afternoon light of the river drive.
@@ -64,6 +74,6 @@ The production web build adds a first-party counter in `tools/website.mjs`. The 
 
 Each page opening has its own in-memory key. Reloading starts a new visit. A safari starts after input leads to a rendered play frame. The preview does not count. The clock excludes hidden tabs, blocking dialogs and inactivity after three minutes without input. A fresh action resumes the clock. It also records binocular raises, whether an animal came into focus, photos taken, night drives, balloon rides and river encounters. The source is a short category from a known campaign tag or the referring domain. No photos, notes, usernames or raw URLs are sent. Global Privacy Control, Do Not Track and `?analytics=off` disable collection.
 
-Interactive starts from the opening screen or a photo link use the entry categories `river-photo` and `river-link` when supported by the website. The hunt uses the `hunt` entry category when supported. The counter never reads the photo fragment, camera settings or animal selections. A restored photo counts only after interaction, and only a new capture increments the photo counter.
+Interactive starts from the opening screen or a photo link use the entry categories `river-photo` and `river-link` when supported by the website. The hunt uses `hunt` and direct links to the herd use `elephants`. The counter never reads the photo fragment, camera settings or animal selections. A restored photo counts only after interaction, and only a new capture increments the photo counter.
 
 Run `node tools/visit.test.mjs` with Node 24 or newer to verify the counter. Use `?mara_check=1` when testing a web build against the Pages Function. This flags the run for exclusion from all play reports. The server and SQL checks are in the website repository.

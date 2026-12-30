@@ -5,6 +5,7 @@ import {aimAt,guideDrive} from './signals.js';
 import {clamp,dist} from './reserve.js';
 import {wrap} from './wheel.js';
 import {beginMemory,sampleMemory} from './rewind.js';
+import {orbitView} from './replay-orbit.js';
 const {min,max,hypot,abs}=Math;
 const stories={
   stripes:['Paradise Plain','Zebra and foal','A distracted foal draws its mother back through the herd.',
@@ -172,21 +173,26 @@ export function reportFrame(ctx,aspect,camera=false){
   if(entry.id==='family'){
     // A stationary wildlife camera. The herd moves past the lens.
     // The visitor can still pan, use binoculars, and return to the jeep.
-    const x=entry.x-12.4,z=entry.z-29.3;
-    const eye={x,z,y:ctx.height(x,z)+1.28};
-    const near=ramp(6.55,10.34)*(1-ramp(11.97,15.98));
+    const x=entry.x-9.25,z=entry.z-26.6;
+    const eye={x,z,y:ctx.height(x,z)+1.09};
+    const near=ramp(6.04,10.01)*(1-ramp(10.85,14.88));
+    const leave=ramp(10.66,12.94);
+    const pass=1-ramp(.8,3.61);
     const spread=ramp(.98,4.3)*(1-ramp(5.9,9.35));
     const adult=.27+.24*spread;
-    const tx=b.x+(a.x-b.x)*adult+.52-.08*spread;
+    const tx=b.x+(a.x-b.x)*adult+.51-.08*spread+.773*leave-.144*near;
     const tz=b.z+(a.z-b.z)*adult;
     const d=hypot(tx-x,tz-z);
-    const target=ctx.height(tx,tz)+1.56-.09*near;
+    const target=ctx.height(tx,tz)+1.563+.135*pass;
     const base=(56+max(0,1.55-aspect)*25)*Math.PI/360;
-    const height=4.85+2.88*spread-1.12*near;
-    const width=7.05+7.04*spread-1.88*near;
+    // Clearance for both the raised tusks and the last forefoot.
+    // In portrait, hold both animals inside the sides of the lens.
+    const height=5.62+.39*pass+1.82*spread-1.46*near-.27*leave;
+    const width=8.72+5.14*spread-2.41*near-.57*leave;
     const zoom=2*d*Math.tan(base)/max(height,width/aspect);
-    return {eye,yaw:wrap(ctx.driver.angle+Math.atan2(tx-x,z-tz)),pitch:Math.atan2(target-eye.y,d),
-      zoom:clamp(zoom,.57,8),lift:1};
+    const pitch=Math.atan2(target-eye.y,d);
+    const offset=log.orbit&&orbitView(ctx,eye,tx,tz,target,d,pitch);
+    return {eye,yaw:wrap(ctx.driver.angle+Math.atan2(tx-x,z-tz)),pitch,offset,zoom:clamp(zoom,.57,8),lift:1};
   }
   const weight=fight?.701-.185*ramp(2.23,6.32):.53;
   const target={...a,x:a.x+weight*(b.x-a.x),z:a.z+weight*(b.z-a.z),size:1};
@@ -251,13 +257,23 @@ export function logPanel(log){
     $('returnTrip').title=log.home?'Back to '+log.home.title:'Return to my trip';
     $('returnTrip').setAttribute('aria-label','Return to my trip');
     $('replaySeek').max=entry.length;
-    $('moreReports').hidden=!!entry.personal;
     $('keepDrive').hidden=!entry.personal||!!log.kept;
+    $('reportOrbit').hidden=entry.id!=='family';
     $('reportLabel').textContent=title;
     $('reportTitle').textContent=entry.title;
   }
-  const action=log.done?'Replay':log.paused?'Resume':'Pause';
+  const action=log.done?'Replay':log.paused?(log.sec===0?'Play':'Resume'):'Pause';
+  const clear=entry.id==='family'&&log.sec>3.72&&!log.done;
+  if($('reportUI').hasAttribute('data-clear')!==clear)$('reportUI').toggleAttribute('data-clear',clear);
   if($('reportToggle').textContent!==action)$('reportToggle').textContent=action;
+  const orbit=!!log.orbit?.active;
+  if($('reportOrbit').getAttribute('aria-pressed')!==String(orbit)){
+    $('reportOrbit').setAttribute('aria-pressed',orbit);
+    $('reportOrbit').title=orbit?'Exit orbit (O)':'Pause and orbit the elephants (O)';
+    $('reportPhoto').hidden=$('reportCopy').hidden=!orbit;
+    $('reportDrive').hidden=orbit;
+  }
+  if($('moreReports').hidden!==(!!entry.personal||orbit))$('moreReports').hidden=!!entry.personal||orbit;
   $('replaySeek').value=log.sec;
   if(log.whole!==Math.floor(log.sec)){
     log.whole=Math.floor(log.sec);

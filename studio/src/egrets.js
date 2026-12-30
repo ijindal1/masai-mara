@@ -43,7 +43,7 @@ function dart(guide,i,k,n,phase,side){
     const duration=min(span*secs*.938,1.08+trail.length/n*.106);
     return {takeoff,duration};
   };
-  const {takeoff,duration}=motion(k);
+  let {takeoff,duration}=motion(k);
   const station=j=>{
     const p=followTrail(trail,j/n);
     // Endpoints must agree across successive walks, including an
@@ -77,6 +77,24 @@ function dart(guide,i,k,n,phase,side){
     return chosen;
   };
   const a=hops[k-1]?.b??station(k),b=hops[k+1]?.a??station(k+1);
+  // A waiting adult can pause between two foraging patches. Look for
+  // the calf running up behind the nearer bird. Solve once in trail time
+  // so rewinding and playing the approach give the same launch.
+  let flushed=false;
+  const pace=guide.escortPath.pace;
+  if(i===0&&pace?.cue&&k>0&&k===floor(n*pace.position(start+12))){
+    let previous=Infinity;
+    for(let u=start+10.5;u<min(takeoff,start+13.4);u+=.125){
+      let distance=Infinity;
+      for(const animal of trail.familyAt(u))if(animal.young)
+        distance=min(distance,hypot(a.x-animal.x,a.z-animal.z));
+      if(distance<2.92&&previous-distance>.18&&previous<Infinity){
+        takeoff=u;flushed=true;
+        break;
+      }
+      previous=distance;
+    }
+  }
   const flight=atan2(a.z-b.z,b.x-a.x);
   const shift=1.041*sin(phase*2.399+k*2.417);
   const next=1.041*sin(phase*2.399+(k+1===n?0:k+1)*2.417);
@@ -87,7 +105,7 @@ function dart(guide,i,k,n,phase,side){
     points.push({x:lerp(a.x,b.x,u),z:lerp(a.z,b.z,u),r:s**.742,
       company:trail.familyAt(takeoff+t*duration),drift:sin(u*PI*.917)*s});
   }
-  const normal=min(1,.129*trail.length/n)*(1.18+.83*(1+cos(phase*5+k*1.185)));
+  const normal=flushed?.642:min(1,.129*trail.length/n)*(1.18+.83*(1+cos(phase*5+k*1.185)));
   let best=Infinity,arc;
   for(const turn of [.53,-.46,1.37,-1.37,2.57,-2.57,3.89,-3.89]){
     const bank=turn*side;
@@ -132,7 +150,7 @@ export function amongFeet(guide,t,i){
   const peak=u<1?height*rising**.742:0;
   const peck=max(0,sin(4.733*t+phase+.627*cos(1.047*t+phase)))**6*(1-stretch)*ease(cos(1.52*t+phase),-.32,.3);
   const watch=(1-stretch)*cos(t*2.184+phase);
-  return {id:guide.id+'/egret/'+i,kind:'Cattle egret',x,z,angle,peck,beat,watch,stretch,
+  return {id:guide.id+'/egret/'+i,kind:'Cattle egret',x,z,angle,peck,beat,watch,stretch,airTime:time,
     size:.957+.07*sin(phase),u,peak,activity:stretch>.2?'flying':'feed'};
 }
 function wingtips(body,mat,s){
@@ -222,6 +240,7 @@ export function feedingParty(root,ctx){
   let mat;const pool=[];
   return (time,eye,targets,shadow)=>{
     let n=0;
+    ctx.egretLift=null;
     for(const bird of pool)bird.root.visible=false;
     const patch=ctx.flush=flightPatch(ctx,eye);
     if(ctx.conditions?.afterDark||ctx.conditions?.wet)return;
@@ -248,6 +267,8 @@ export function feedingParty(root,ctx){
       for(let i=0;i<count;i++){
         const a=amongFeet(guide,time,i);
         if(!a)continue;
+        if(!i&&guide.reunion&&a.airTime>=0&&a.airTime<.35)
+          ctx.egretLift={x:a.x,z:a.z,age:a.airTime};
         a.y=ctx.height(a.x,a.z);
         // When the bird flits across a narrow lens, lead the camera
         // by the change in its bearing rather than chasing the last frame.

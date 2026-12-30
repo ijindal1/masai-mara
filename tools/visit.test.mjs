@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const js=readFileSync(new URL('./visit.js', import.meta.url),'utf8');
-function load({search='',referrer='',navigator={},host='ishita.space',hidden=false,offline=false,riverEntries=false,huntEntry=false}={}){
+function load({search='',referrer='',navigator={},host='ishita.space',hidden=false,offline=false,riverEntries=false,huntEntry=false,elephantEntry=false}={}){
   const posts=[], window=new EventTarget(),document=new EventTarget();
   const timers=new Map();
   let ms=0,id=0;
@@ -21,6 +21,7 @@ function load({search='',referrer='',navigator={},host='ishita.space',hidden=fal
       posts.push(JSON.parse(options.body));
       const headers=new Headers(riverEntries?{'X-Mara-River-Entries':'1'}:{});
       if(huntEntry)headers.set('X-Mara-Hunt-Entry','1');
+      if(elephantEntry)headers.set('X-Mara-Elephant-Entry','1');
       return Promise.resolve({ok:true,status:204,headers});
     }
   });
@@ -86,6 +87,17 @@ for(const [riverEntries,fromLink,expected] of [
   r.api.riverPhoto(!fromLink);r.api.photo();r.flush();
   assert.equal(r.posts.at(-1).entry,expected);
   assert.equal(r.posts.at(-1).photos,2);
+}
+for(const elephantEntry of [false,true]){
+  const r=load({elephantEntry,huntEntry:true,search:'?mara_check=1'});
+  await Promise.resolve();
+  r.api.elephants();r.api.ready();r.time(1);r.flush();
+  assert.equal(r.posts.at(-1).entry,'none');
+  r.input();r.time(1);r.flush();
+  assert.equal(r.posts.at(-1).entry,elephantEntry?'elephants':'scene');
+  assert.equal(r.posts.at(-1).qa,1);
+  r.api.hunt();r.time(20);r.flush();
+  assert.equal(r.posts.at(-1).entry,elephantEntry?'elephants':'scene');
 }
 for(const huntEntry of [false,true]){
   const r=load({huntEntry,riverEntries:true,search:'?mara_check=1'});

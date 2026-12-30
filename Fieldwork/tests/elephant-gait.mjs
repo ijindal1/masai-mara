@@ -6,7 +6,9 @@ import {loadRelief} from '../../studio/src/reserve.js';
 import {newSafari} from '../../studio/src/roam.js';
 import {planting} from '../../studio/src/standing-cover.js';
 import {weather} from '../../studio/src/conditions.js';
-import {startReport,advanceReport,getReport,moveToFrame} from '../../studio/src/radio.js';
+import {startReport,advanceReport,getReport,moveToFrame,reportFrame} from '../../studio/src/radio.js';
+import {amongFeet} from '../../studio/src/egrets.js';
+import {toggleOrbit,steerOrbit,advanceOrbit,elephantHash,elephantFrame} from '../../studio/src/replay-orbit.js';
 import {newMammal} from '../../studio/src/herds-animals.js';
 import {plantAt} from '../../studio/src/field-steps.js';
 import {greetCalf} from '../../studio/src/family-gesture.js';
@@ -58,18 +60,34 @@ assert.equal(familyPass(leg,[pair[0]]),undefined);
 assert.equal(familyPass(leg,[pair[1]]),undefined);
 const world=b=>b.getWorldPosition(new Vector3());
 const mother=rigs.get(adult().id).rig,child=rigs.get(calf().id).rig;
-let previousTip;
+// Measure tapered cross sections between the actual skinned joints.
+// Leave the terminal fingers free to brush the other animal.
+const radii=[.124,.275,.292,.251,.205,.183,.165,.146,.131,.12,.108,.097,.085,.074,.069,.064,.05];
+function sections(rig){
+  const bones=rig.trunk.map(world),samples=[];
+  assert.equal(bones.length,radii.length);
+  for(let i=3;i<bones.length-1;i++)for(let j=0;j<(i===bones.length-2?5:4);j++){
+    const u=.25*j;
+    samples.push({point:bones[i].clone().lerp(bones[i+1],u),
+      radius:(radii[i]+(radii[i+1]-radii[i])*u)*rig.mesh.scale.x});
+  }
+  return samples;
+}
+let previousTip,previousBird,lift;
 for(let frame=0;frame<=entry.length*30;frame++){
   if(frame)advanceReport(ctx,1/30,()=>{});
   const t=frame/30;
   if(t>=2.1&&t<=5.4)assert.equal(calf().speed,0,'Calf did not pause');
   if(t===3)assert(adult().speed>.5&&gap()>7,'The calf never fell behind');
-  if(t>=4&&t<=12.7)assert.equal(adult().speed,0,'Mother did not wait');
+  if(t>=4&&t<=12.1)assert.equal(adult().speed,0,'Mother did not wait');
   if(t>=6.7&&t<=7.6){
     assert(heading-adult().angle>.9,'Mother failed to turn towards the calf');
     assert(calf().speed>2.7,'Calf failed to hurry');
   }
-  if(t>=9.3&&t<=12)assert(calf().speed===0&&gap()<3,'Pair did not settle together');
+  if(t>=9.3&&t<=11.4)assert(calf().speed===0&&gap()<3,'Pair did not settle together');
+  if(t>=12&&t<=12.1)assert(calf().speed>.3&&adult().speed===0,'The calf should lead them away');
+  if(t>=13&&t<=13.15)assert(adult().speed>.59&&adult().track.turn,'Mother stopped between turning and walking');
+  if(t>=13.3)assert(calf().speed>1.4&&adult().speed>.8,'The shared walk stalled');
   if(t===16)assert(adult().speed>1.5&&calf().speed>1.5&&Math.abs(adult().angle-heading)<.1);
   for(const a of family()){
     const {x,z,size,angle,track,rush}=a;
@@ -118,10 +136,28 @@ for(let frame=0;frame<=entry.length*30;frame++){
     model.pace=Math.max(model.pace,a.speed);
   }
   if(t>=7&&t<=12){
+    const bird=amongFeet(adult(),ctx.animalTime,0);
+    if(previousBird){
+      assert(Math.hypot(bird.x-previousBird.x,bird.z-previousBird.z)<.33,'Egret jumped between patches');
+      if(previousBird.airTime<0&&bird.airTime>=0){
+        assert(calf().speed>2&&Math.hypot(bird.x-calf().x,bird.z-calf().z)<3,'Egret left before the calf arrived');
+        lift=t;
+      }
+    }
+    previousBird=bird;
     greetCalf(mother,child,adult().reunion);
     const tip=mother.mesh.worldToLocal(world(mother.trunk.at(-1)));
     if(previousTip)assert(tip.distanceTo(previousTip)<.17,'The trunk snapped as the adult turned');
     previousTip=tip;
+    if(t>=8.2&&t<=11.45){
+      const a=sections(mother),b=sections(child);
+      let nearest=Infinity;
+      for(const p of a)for(const q of b)
+        nearest=Math.min(nearest,p.point.distanceTo(q.point)-p.radius-q.radius);
+      assert(nearest>=-.004,'The two trunks passed through one another');
+      if(t>=9.6&&t<=10.6)assert(nearest<.026,'The calf failed to reach the adult');
+      if(t>=11.2)assert(nearest>.1,'The calf never let go');
+    }
     if(t>=9.8&&t<=10.5&&frame%3===0){
       // The inner curl should brush the ear without entering the skull.
       const bend=world(mother.trunk.at(-4));
@@ -137,6 +173,7 @@ for(let frame=0;frame<=entry.length*30;frame++){
   }
 }
 const young=rigs.get(calf().id);
+assert(lift>7.3&&lift<8);
 assert(young.pace>2.7&&young.pace<3.35,'Unexpected peak speed');
 assert(young.lift>.22,'Swinging foot stayed too low');
 assert(gap()<beside-.9,'Calf did not catch up');
@@ -146,4 +183,40 @@ for(const a of family()){
   assert(Math.hypot(a.x-p.x,a.z-p.z,a.angle-p.angle,a.rush-p.rush,a.track.progress-p.phase)<1e-6,
     'Seeking changed the stride');
 }
-console.log('Elephant family passed pace, pad contact, trunk, arrival and rewind checks.');
+// Move the lens, never the recording or the jeep. Return without any
+// accumulated offset, even after crossing the arc and scrubbing back.
+const here=()=>reportFrame(ctx,16/9),seat={...ctx.driver};
+const initial=here(),still=amongFeet(adult(),ctx.animalTime,0);
+toggleOrbit(ctx.log,true);
+steerOrbit(ctx.log.orbit,-2,2);
+advanceOrbit(ctx.log,.1,true);
+assert.equal(ctx.log.sec,8);
+assert.equal(here().offset.turn,.45);
+assert(Math.abs(here().eye.y-initial.eye.y-3.8)<.001);
+const saved=elephantHash(ctx.log);
+assert.deepEqual(elephantFrame(saved,entry.length).orbit,ctx.log.orbit);
+for(const hash of ['#elephants=NaN,0,0','#elephants=16001,0,0','#elephants=100,451,0','#elephants=100,0,-421','#elephants=1,0,0/']){
+  assert.equal(elephantFrame(hash,entry.length),undefined);
+}
+moveToFrame(ctx,12);moveToFrame(ctx,8);
+assert.deepEqual(amongFeet(adult(),ctx.animalTime,0),still);
+assert.deepEqual(ctx.driver,seat);
+ctx.log.paused=false;
+for(let i=0;i<120;i++)advanceOrbit(ctx.log,1/60,false);
+assert.deepEqual(here(),initial);
+// Park an ordinary jeep on the same road. The mother waiting and the
+// two animals rejoining the herd are part of the population simulation.
+const drive=newSafari({...entry,id:'view'},entry.seed,entry.start);
+planting(drive);drive.hour=entry.minutes/60;
+assert(!drive.log);
+for(const sec of [0,4.3,6.92,8.2,9.82,10.3,12.9,15.8]){
+  drive.advance(.03,0,0,true,entry.start+sec);
+  moveToFrame(ctx,sec);
+  for(const observed of [adult(),calf()]){
+    const animal=drive.creatures.find(a=>a.id===observed.id);
+    assert(animal);
+    for(const key of ['x','z','angle','speed','step','rush','reunion'])
+      assert.deepEqual(animal[key],observed[key],'Ordinary drive diverged at '+sec+'s for '+key);
+  }
+}
+console.log('Elephant family passed gait, pad contact, greeting, egret, orbit and rewind checks.');

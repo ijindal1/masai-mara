@@ -136,10 +136,16 @@
     <div id="reportTag">Ranger’s log &nbsp; / &nbsp; Replay</div>
     <strong id="reportTitle"></strong><small id="reportLabel"></small>
     <div id="runningTime"><i id="reportProgress"></i><input type="range" min="0" value="0" max="15" step=".01" id="replaySeek" aria-label="Move through this replay"></div>
+    <button class="glass" id="reportOrbit" hidden aria-pressed="false" title="Pause and orbit the elephants (O)" aria-keyshortcuts="O">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="3"/><path d="M6 7C3.6 7.8 1.6 9 1.6 11.1c0 2.9 4.7 5.2 10.4 5.2s10.4-2.3 10.4-5.2C22.4 9 20.6 7.8 18 7M9 13.2l3 3.1-3 3.3"/></svg>
+      Orbit
+    </button>
     <div class="row">
       <button class="glass" id="reportToggle">Pause</button>
       <button class="glass" id="followReport" hidden title="Follow the action (R)">Follow</button>
+      <button class="glass" id="reportPhoto" hidden title="Save this view in the field journal (P)" aria-keyshortcuts="P">Take photo</button>
       <button class="glass" id="moreReports">Ranger’s log</button>
+      <button class="glass" id="reportCopy" hidden title="Copy a link to this angle and instant">Copy link</button>
       <button class="glass" id="keepDrive" hidden>Keep this moment</button>
       <button class="glass" id="reportDrive">Drive here</button>
       <button class="glass" id="returnTrip" hidden><svg><use href="#back"/></svg><span>My trip</span></button>

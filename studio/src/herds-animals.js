@@ -350,12 +350,12 @@ export function newMammal(species,seed,mat,variant,cub=false){
       flickTail(chain,body,spine.hips,a,step,stride,run,stalk,state);
     }
     const track=E?state.track:null;
-    const effort=track?.turn?.71*track.weight:stride;
+    const effort=track?.turn?max(.71*track.weight,stride):stride;
     const ground=height&&track?{c:cos(mesh.rotation.y),s:sin(mesh.rotation.y),cp:cos(mesh.rotation.z),
       sp:sin(mesh.rotation.z),at:mesh.position,size:mesh.scale.x,height}:null;
     if(E){
       const rush=state.rush||0;
-      elephantPose({body,head},f,step,effort,graze,t,seed,variant,rush,track?.gait,state.reunion);
+      elephantPose({body,head},f,step,effort,graze,t,seed,variant,rush,track?.gait,state.reunion,track);
       if(state.reunion)familyGesture(state.reunion,head,f);
       swat(chain,t,seed,step,effort,variant,rush);
     }

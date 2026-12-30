@@ -51,9 +51,22 @@ export function fieldSteps(trip,motion,member,t,rate){
     if(padded&&motion.pace){
       const pivot=motion.pace.turn?.(t);
       if(pivot){
-        const {base,change,u}=pivot,turn=u*change;
-        return {turn:change,angle:tangent+base+turn,steps:2,progress:2*u,
-          at:{x:0,z:0,c:cos(turn),s:sin(turn)},size,long,weight:4*u*(1-u)};
+        const {base,change,u,exit,phase=u}=pivot;
+        let angle=tangent+base,rotation=change,travel;
+        if(exit){
+          // The front of the next plant is down the trail, including
+          // any bend. Express both stations in the current body frame.
+          const a=onArc(arc,exit.start),b=onArc(arc,exit.end);
+          angle=axis+atan2(a.s,a.c)+base;
+          rotation+=atan2(b.s*a.c-b.c*a.s,b.c*a.c+b.s*a.s);
+          const heading=angle+u*rotation-axis;
+          const c=cos(heading)/size,s=sin(heading)/size;
+          const station=p=>({x:(p.x-at.x)*c-(p.z-at.z)*s,z:(p.x-at.x)*s+(p.z-at.z)*c});
+          travel={from:station(a),to:station(b),bearing:2*u};
+        }
+        const turn=u*rotation;
+        return {turn:rotation,angle:angle+turn,travel,steps:2,progress:2*phase,
+          at:{x:0,z:0,c:cos(turn),s:sin(turn)},size,long,weight:4*phase*(1-phase)};
       }
       return {arc,at,angle:tangent,size,long,weight:1,...motion.pace.steps(t,f,length)};
     }

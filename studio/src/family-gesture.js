@@ -8,14 +8,18 @@ export function familyGesture({age,small,side},head,face){
   const listen=pulse(9.16,9.77,10.08,11.64);
   const nose=pulse(4.91,6.38,8.99,9.7);
   const call=pulse(7.31,9.41,11.74,13.68);
-  const touch=pulse(11.82,13.83,15.5,17.44);
-  const bow=pulse(9.59,12.53,14.85,16.67);
+  const touch=pulse(11.82,13.83,14.89,18.02);
+  const release=pulse(14.88,15.19,15.54,16.23);
+  const bow=pulse(10.14,13.52,14.62,16.28);
   if(small){
     head.rotation.z+=.192*listen-.096*nose+.12*touch;
-    head.rotation.y+=side*(.26*listen-.21*nose+.29*touch);
+    head.rotation.y+=side*(.26*listen-.21*nose+.012*touch-.19*release);
   }else{
-    head.rotation.y-=side*(.85*call+.8*touch+.128*bow);
-    head.rotation.z+=.078*call-.043*touch-.106*bow;
+    const answer=pulse(13.74,14.57,15.04,15.84);
+    head.rotation.y-=side*(.921*call+.936*touch+.084*bow);
+    head.position.y-=.054*answer;
+    head.rotation.z+=.065*bow-.044*answer;
+    head.rotation.z+=.093*call-.015*touch-.043*bow;
     // Roll the near tusk clear as the calf lifts its forehead.
     head.rotateX(-side*.057*bow);
   }
@@ -23,12 +27,21 @@ export function familyGesture({age,small,side},head,face){
     const s=i?1:-1;
     face.ears[i].rotation.y+=s*(small?.32*listen:.32*call-.28*bow);
     face.folds[i].rotation.y-=s*(small?.12*listen:.13*call+.22*bow);
+    if(!small){
+      const near=s*side<0;
+      const relax=pulse(11.29,13.61,15.33,17.59);
+      face.ears[i].rotation.y+=s*(near?-.231:.492)*relax;
+      face.folds[i].rotation.y+=s*(near?-.101:.423)*relax;
+      face.fringes[i].rotation.y-=side*.078*pulse(11.69,14.07,15.45,17.92);
+    }
   }
   face.joints.forEach((j,i)=>{
     const k=i/(face.joints.length-1);
     if(small){
       j.rotation.z+=listen*(.028+.066*k*k);
     }else{
+      // Extend the middle section as the shortened walking curl opens.
+      if(i>=5&&i<13)j.position.multiplyScalar(1+.141*touch);
       j.rotation.z+=call*(.029+.08*k*k);
       j.rotation.z+=touch*(.03+.058*k*k);
       j.rotation.x-=side*touch*.035;
@@ -36,32 +49,87 @@ export function familyGesture({age,small,side},head,face){
   });
 }
 
-// A brief brush against the calf's temple. Both animals may be on
-// sloping ground, with different head heights and breathing phases.
-// Steer the existing curl from the wrist, keeping every segment's length.
-const goal=new Vector3(),tip=new Vector3(),toward=new Vector3(),from=new Vector3();
-const rotation=new Quaternion(),rest=[];
-export function greetCalf(mother,calf,{age,side}){
-  const reach=smooth((age-12.02)/1.84)*(1-smooth((age-14.81)/1.47));
-  if(!reach)return;
-  const joints=mother.trunk,end=joints.at(-1);
-  // Use head separation for the falloff. Measuring from a curling
-  // tip would accelerate the release as the mother turns away.
-  const gap=mother.head.getWorldPosition(tip).distanceTo(calf.head.getWorldPosition(goal));
-  const weight=reach*(1-smooth((gap-2.54)/1.27));
-  if(!weight)return;
-  const offset=1.11-.26*smooth((age-13.61)/.53)+2.27*(1-reach);
-  calf.head.localToWorld(goal.set(.66,.52,-side*offset));
-  for(let i=4;i<joints.length-1;i++)(rest[i]??=new Quaternion()).copy(joints[i].quaternion);
-  for(let sweep=0;sweep<8;sweep++){
-    for(let i=4;i<joints.length-1;i++){
-      const joint=joints[i];
-      end.getWorldPosition(tip);
-      joint.worldToLocal(from.copy(tip)).normalize();
-      joint.worldToLocal(toward.copy(goal)).normalize();
-      rotation.setFromUnitVectors(from,toward).premultiply(joint.quaternion);
-      joint.quaternion.rotateTowards(rotation,.065);
+// Sweep down from the root and back up to the other animal. Fit the
+// hanging arc to the available length, then lay out the original bone
+// lengths on it. Both animals keep their footing on uneven ground.
+const goal=new Vector3(),start=new Vector3(),delta=new Vector3(),axis=new Vector3();
+const parent=new Quaternion(),rotation=new Quaternion(),inverse=new Quaternion();
+const from=new Vector3(),toward=new Vector3(),arc=[],lengths=[],weights=[];
+function cradle(rig,first,last,target,strength,cheek,side){
+  const {trunk:joints,mesh}=rig;
+  const length=mesh.scale.x;
+  joints[first].getWorldPosition(start);
+  delta.subVectors(target,start);
+  const span=Math.hypot(delta.x,delta.z);
+  let total=0;
+  for(let i=first;i<last;i++){
+    total+=lengths[i]=joints[i+1].position.length()*length;
+    weights[i+1]=total;
+  }
+  // The middle sections turn slowly. Place the sharper part of the
+  // bend towards the tip on the adult and towards the root on the calf.
+  for(let i=first;i<last;i++){
+    const u=(weights[i+1]-.5*lengths[i])/total;
+    weights[i]=cheek?u**1.77:1-(1-u)**1.47;
+  }
+  // A straight trunk has the greatest reach. Increase the bend until
+  // the chord matches the gap and turn the whole arc onto its target.
+  const chord=delta.lengthSq();
+  let lo=0,hi=4.49,turn,tilt;
+  for(let pass=0;pass<13;pass++){
+    turn=(lo+hi)*.5;
+    let x=0,y=0;
+    for(let i=first;i<last;i++){
+      const angle=turn*weights[i];
+      x+=lengths[i]*Math.cos(angle);y+=lengths[i]*Math.sin(angle);
+    }
+    if(x*x+y*y<chord)hi=turn;else lo=turn;
+    if(pass===12)tilt=Math.atan2(delta.y,span)-Math.atan2(y,x);
+  }
+  axis.set(delta.x,0,delta.z).normalize();
+  (arc[first]??=new Vector3()).copy(start);
+  for(let i=first;i<last;i++){
+    const q=arc[i+1]??=new Vector3();
+    const angle=turn*weights[i]+tilt;
+    q.copy(arc[i]).addScaledVector(axis,lengths[i]*Math.cos(angle));
+    q.y+=lengths[i]*Math.sin(angle);
+  }
+  if(cheek){
+    // Roll the last few centimetres up and across the forehead.
+    const tip=arc[last+3]??=new Vector3();
+    cheek.localToWorld(tip.set(.717+2*(1-strength),.421,side*(.537+3.44*strength*(1-strength))));
+    for(let i=1;i<=3;i++){
+      const q=arc[last+i]??=new Vector3();
+      q.lerpVectors(target,tip,i/3);
+      if(i<3)q.addScaledVector(delta,-.052);
     }
   }
-  for(let i=4;i<joints.length-1;i++)joints[i].quaternion.slerp(rest[i],1-weight);
+  joints[first].parent.getWorldQuaternion(parent);
+  for(let i=first;i<joints.length-1;i++){
+    const joint=joints[i];
+    inverse.copy(parent).invert();
+    toward.subVectors(arc[i+1],arc[i]).normalize().applyQuaternion(inverse);
+    from.copy(joints[i+1].position).normalize().applyQuaternion(joint.quaternion);
+    rotation.setFromUnitVectors(from,toward).multiply(joint.quaternion);
+    parent.multiply(rotation);
+    joint.quaternion.slerp(rotation,strength);
+  }
+}
+
+export function greetCalf(mother,calf,{age,side}){
+  const reach=smooth((age-12.15)/1.69)*(1-smooth((age-14.887)/1.604));
+  if(!reach)return;
+  const gap=mother.head.getWorldPosition(start).distanceTo(calf.head.getWorldPosition(goal));
+  const weight=reach*(1-smooth((gap-3)/1.1));
+  if(!weight)return;
+  const stroke=smooth((age-13.68)/1.05);
+  calf.head.localToWorld(goal.set(.991-.043*stroke+2*(1-weight),-.243+.172*stroke,-side*(.436+.028*stroke+3.44*weight*(1-weight))));
+  cradle(mother,4,13,goal,weight,calf.head,-side);
+  const reply=weight*smooth((age-13.12)/1.412)*(1-smooth((age-14.99)/.64));
+  if(reply){
+    mother.trunk[4].getWorldPosition(goal);
+    calf.head.getWorldQuaternion(rotation);
+    goal.add(axis.set(-.072,-.166,side*.221).applyQuaternion(rotation));
+    cradle(calf,2,16,goal,reply);
+  }
 }

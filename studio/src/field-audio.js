@@ -184,65 +184,110 @@ function whoop(ctx,round){
 export const risingWhoop=ctx=>whoop(ctx,false);
 export const roundWhoop=ctx=>whoop(ctx,true);
 
-// A nearly level call to a wandering calf, followed by the shorter
-// rising and falling voice of the youngster. Reinforce the low harmonics
-// so the call carries even on speakers that cannot play its fundamental.
+// A low, open rumble from the adult. The calf's reply briefly catches
+// higher in the trunk before falling back to a breath. Keep the resonant
+// bands audible on small speakers that roll off the fundamental.
 function contactCall(ctx,young){
-  const f=young?29+.6*noise():20.3+.38*noise();
-  const chest=formant(young?66:40,young?22:15),nose=formant(young?164:116,young?23:13);
-  const throat=formant(young?249:184,young?33:21),airway=formant(young?369:267,62);
-  const rasp=formant(young?642:418,young?218:129),breath=formant(young?1130:845,360);
-  const duration=young?1.26+.06*noise():1.86+.11*noise();
-  let phase=0,air=0,flow=0,jitter=0,pressure=0,drift=0,low=0;
+  const base=young?42+4*noise():22.5+1.38*noise();
+  const chest=formant(young?83:47,young?36:22),nose=formant(young?203:108,young?60:37);
+  const throat=formant(young?355:181,young?102:72),trunk=formant(young?706:383,159);
+  const airBand=formant(young?703:491,270),rasp=formant(young?1207:661,288);
+  const duration=young?1.12+.071*noise():1.86+.081*noise();
+  const tilt=noise(),catchAt=young?.44+.06*noise():.55+.04*noise();
+  let phase=0,air=0,soft=0,drift=0,reed=0,low=0;
   return sample(ctx,duration,(t,u)=>{
-    air+=.069*(noise()-air);
-    low+=.034*(air-low);
-    jitter+=.0042*(air-jitter);
-    pressure+=.00049*(jitter-pressure);
-    drift+=.0003*(pressure-drift);
-    // Air pressure wanders independently of individual vocal fold cycles.
-    const swell=sin(PI*(.54*u+.46*Math.sqrt(u)))**.85;
-    const contour=young?.90+.219*sin(u*PI)-.049*u:1-.048*u+.042*sin(PI*u);
-    phase+=tau*f*(contour+1.36*jitter+3.18*drift)/rate;
-    // Differentiate glottal flow before resonating it in the trunk.
-    const open=max(0,cos(phase+.6*sin(phase-.81)))**(12+3*swell);
-    const pulse=open*(1+low+11*pressure)+(.47-.31*swell)*low+.014*air;
-    const source=pulse-flow;
-    flow=pulse;
-    const body=1.24*chest(source)+(4.35-.68*swell)*nose(source)
-      +(1.4+2.55*swell)*throat(source)+(.72+3.7*swell**3)*airway(source);
-    // A little air escapes at each opening and roughens the release.
-    const texture=(air-low)*(.21+.33*u+1.17*open);
-    const grain=.41*rasp(texture)+.37*breath(texture)+.048*air;
-    return (young?.36:.77)*swell*(body+(young?1.98:.92)*grain);
+    const r=noise();
+    air+=.31*(r-air);soft+=.081*(air-soft);
+    low+=.02*(soft-low);drift+=.0019*(low-drift);
+    const wave=sin(PI*u),rise=sin(PI*u**.73),catching=exp(-abs(u-catchAt)*13);
+    const power=rise*(1-.27*catching);
+    const slope=young?.82+.42*rise-.11*u:.97+.116*rise-.088*u+.044*catching;
+    phase+=tau*base*(slope+.17*low+2.41*drift+.035*sin(19*t+tilt))/rate;
+    const folds=max(0,cos(phase+.41*sin(phase-.8)));
+    const pulse=folds**(7+7*power)*(1+.54*soft+1.42*low);
+    const body=(young?.014:.0058)*chest(pulse-.2)+(young?.057:.011)*nose(pulse)
+      +(young?.047:.024)*throat(pulse)+.081*trunk(pulse);
+    // Air leaking past the tip gives a shorter voiced syllable. The
+    // narrow opening closes before the lower vibration dies away.
+    const pressure=young?sin(PI*min(1,u*1.46)):min(1,3*u,2.83*(1-u))*(1-.22*catching);
+    const bend=sin(t*21+tilt)*.012+.15*low+1.42*drift;
+    const pitch=young?191+36*pressure-37*u+34*catching:181+11*wave-28*u*u-12*catching+6*tilt;
+    reed+=tau*pitch*(1+bend)/rate;
+    const tone=sin(reed+.22*sin(reed*2+.4)+.24*soft);
+    const cry=young?exp(-12*abs(u-.31))*(sin(2*reed+.31*sin(4*reed))+.14*sin(4*reed+.12*air)):0;
+    const edge=.61*cry+pressure**2*(tone+.204*sin(2*reed+.91)+.18*sin(3*reed+.36))*(.93+.45*pulse+1.83*low);
+    const flutter=wave*(.36+.85*pulse+.71*catching);
+    const grain=flutter*(.087*airBand(air)+.052*rasp(air)+.004*air);
+    return (young?.51:.70)*power*(body+(young?.225:.203)*edge)+grain;
   });
 }
 export const elephantCall=ctx=>contactCall(ctx,false);
 export const calfCall=ctx=>contactCall(ctx,true);
 
-// The broad pad takes weight gradually, with a little extra pressure
-// under the shoulders. Stems scrape and release at different moments.
+// The pad meets the soil gently, loads it under the animal's weight,
+// then the displaced grass springs back. A second, lower resonance
+// carries the shoulder, with a brief scrape as the pad settles.
 function padStep(ctx,front){
-  const earth=formant(73+noise()*15,68),pad=formant(154+noise()*31,124);
-  const settle=.079+.025*noise(),release=.16+random()*.18;
-  const rustle=.068+random()**2*.186;
-  const stems=Array.from({length:6},()=>[.02+random()*.44,48+random()*215,random()]);
+  const earth=formant(60+noise()*12,48),pad=formant(167+noise()*33,101);
+  const load=.025+.007*noise(),settle=.068+.016*noise();
+  const release=.142+random()*.091,rustle=.10+random()*.08;
+  const grain=51+noise()*9,ring=128+noise()*26;
+  const stems=Array.from({length:4},()=>[.036+random()*.23,88+random()*275,random()]);
   let air=0,soil=0,straw=0;
-  return sample(ctx,.57+.072*noise(),t=>{
-    const n=noise();
-    straw+=.44*(n-straw);
-    air+=.22*(straw-air);
-    soil+=.056*(air-soil);
-    const load=min(1,t/settle)*exp(-7*t)+.39*exp(-24*abs(t-settle));
-    const body=(front?1:.63)*load*(.031*earth(soil)+.066*pad(soil)+.19*soil);
-    const brush=exp(-9*abs(t-release))+.43*exp(-15*abs(t-settle));
+  const sound=sample(ctx,.49+.049*noise(),t=>{
+    straw+=.59*(noise()-straw);
+    air+=.24*(straw-air);soil+=.11*(air-soil);
+    const press=min(1,t/load)**1.6*exp(-13*t);
+    const heel=exp(-29*abs(t-settle));
+    const weight=(.9*press+.28*heel)*(.036*earth(soil)+.105*pad(air)+.235*soil);
+    const deep=.156*press*sin(tau*t*(grain+26*exp(-32*t)));
+    const knock=.078*heel*sin(tau*t*(ring+19*exp(-14*t)));
+    const brush=exp(-15*abs(t-release))+.5*exp(-19*abs(t-settle));
     let crackle=0;
     for(const [at,width,level] of stems)crackle+=level*exp(-width*abs(t-at));
-    return body+rustle*(.34*brush*(air-soil)+(.13*brush+.53*crackle)*(straw-air));
+    const scrape=rustle*((.48*brush+.46*heel)*(air-soil)+(.09*brush+.33*crackle)*(straw-air));
+    return min(1,t*68)*((front?1:.74)*(weight+deep+knock)+scrape);
   });
+  // A narrow soil resonance occasionally reinforces the whole strike.
+  // Cap those outliers without evening out ordinary differences in weight.
+  const data=sound.getChannelData(0);
+  let power=0;
+  for(let i=0;i<data.length;i++)power+=data[i]*data[i];
+  const ceiling=.052*Math.sqrt(data.length/power);
+  if(ceiling<1)for(let i=0;i<data.length;i++)data[i]*=ceiling;
+  return sound;
 }
 export const elephantStep=ctx=>padStep(ctx,false);
 export const elephantStamp=ctx=>padStep(ctx,true);
+
+export function trunkBreath(ctx){
+  const trunk=formant(215+noise()*48,155),airway=formant(693+noise()*118,422);
+  const catchAt=.52+.17*noise(),finish=.66+.15*noise();
+  let wind=0,low=0,air=0;
+  return sample(ctx,.98+.11*noise(),(t,u)=>{
+    const r=noise();
+    wind+=.55*(r-wind);air+=.089*(wind-air);low+=.039*(air-low);
+    const draw=sin(PI*min(1,u/finish))**1.2;
+    const puff=exp(-22*abs(t-.125))+.67*exp(-14*abs(u-catchAt));
+    const flow=(draw+.57*puff)*(.86+.126*sin(t*49)+1.62*low);
+    return flow*(.078*trunk(air)+.081*airway(wind)+.092*(air-low)+.056*(wind-air));
+  });
+}
+
+// Two downstrokes at the egret's three beats a second. A shorter
+// flutter from the tips comes through as the wing folds on the return.
+export function egretWings(ctx){
+  const wing=formant(247+noise()*26,170);
+  let air=0,edge=0;
+  return sample(ctx,.68,t=>{
+    edge+=.61*(noise()-edge);air+=.18*(edge-air);
+    const beat=t*3.0335;
+    const push=max(0,-cos(tau*beat))**2;
+    const tips=max(0,sin(tau*(beat-.45)))**3;
+    const fold=(.78+.22*cos(181*t))*tips;
+    return exp(-1.9*t)*(.156*push*wing(air)+.17*push*air+.078*fold*(edge-air));
+  });
+}
 
 // The same turbulent air sounds shorter and higher through the lioness's
 // muzzle. There is a little catch at the end of the longer elephant breath.

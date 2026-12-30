@@ -9,13 +9,17 @@ const near=(d,lo,hi)=>1-smooth((d-lo)/(hi-lo));
 
 export function fieldMix(field,yaw=0,camera,playing=true){
   const driver=field.flight?.ground||field.driver;
+  const log=field.log,sec=log?.sec??0;
+  const pair=log?.entry?.id==='family'?log.entry.actors:null;
+  // The family hide can be thirty metres from the jeep. Measure the
+  // passing shoulder, the caller and the pad contacts from the same ear.
+  const hide=pair&&log.eye||driver;
   const e=camera?.matrixWorld.elements;
-  const x=e?e[12]:driver.x,z=e?e[14]:driver.z;
+  const x=e?e[12]:hide.x,z=e?e[14]:hide.z;
   const height=e?max(0,e[13]-field.height(x,z)-1.5):0;
   const angle=e?Math.atan2(-e[2],e[0]):driver.angle-yaw;
   const ear={x,z,height,angle,speed:driver.speed};
   const co=cos(angle),si=sin(angle);
-  const pair=field.log?.entry?.id==='family'?field.log.entry.actors:null;
   const t=field.animalTime,alarm=t-field.hunt?.alarm,entry=field.passage?.age;
   const gusts=gust(t);
   // Let the plain go quiet before the first zebra calls. The bank dips
@@ -25,10 +29,12 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   const lip=entry!=null?smooth((entry+1.12)/.86)*near(entry,0,.84):0;
   // Leave room in the canopy for the near sounds. Let it carry on
   // through the cut, then return as the animals settle.
-  const log=field.log,sec=log?.sec;
   const hush=(from,to)=>smooth((sec-from)/1.15)*near(sec,to,to+1.85);
   let focus=0;
   switch(log?.entry?.id){
+    // Let the wind through as the calf runs. Leave the second pause
+    // long enough to hear both the touch and the quieter reply.
+    case 'family':focus=.23+.58*hush(3.28,4.69)+.65*hush(8.31,10.86);break;
     case 'spotted':focus=.76*hush(1.26,7.55);break;
     case 'pod':focus=.63*hush(.65,10.22);break;
     case 'cubs':focus=.58*hush(3.74,11.41);break;
@@ -74,6 +80,9 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   }
   return {scene:field,time:t,ear,playing,quiet,gusts,elephant,elephantD,cat,catD,hit,
     family:!!pair,calf,surge,
+    // Let the distant herd recede more than the grass under the hide.
+    // Keep a continuous wind bed underneath both ends of the exchange.
+    wind:pair?.43+.44*quiet:quiet,
     hoofRush:hooves/(hooves+4.5)*(1-.73*release),hoofSide:.71*hoofSide/(1+hooves),
     // Listen upwind along the same (1, .34) vector that bends the grass.
     windPan:pair?(-co+.34*si)*(.19+.16*gusts):(co+.34*si)*.22*gusts,
@@ -82,12 +91,33 @@ export function fieldMix(field,yaw=0,camera,playing=true){
     rush:mass/(mass+4.5)*(1-.73*release),side:.71*side/(1+mass)};
 }
 
+// The footprint is relative to the jeep, even when the listener has
+// moved. Keep a footfall in the ground while the caller moves on.
+export function elephantImpact(hit,driver,mix){
+  const a=hit.elephant,{size,young,rush=0}=a;
+  const x=driver.x+hit.dx,z=driver.z+hit.dz;
+  const dx=x-mix.ear.x,dz=z-mix.ear.z;
+  const range=Math.hypot(dx,dz,mix.ear.height);
+  const close=near(range,5,16);
+  const facing=hit.side*(dx*sin(a.angle)+dz*cos(a.angle))<0;
+  const grain=sin(2.17*x+1.81*z);
+  const pressure=.35+.25*rush+.23*close;
+  let weight=pressure;
+  if(mix.family){
+    if(a===mix.calf)weight=1.23+1.82*rush;
+    else if(a===mix.elephant)weight=1.09+.4*rush;
+    else weight=(.36+1.96*close)*mix.quiet;
+  }
+  const volume=weight*size*(facing?1:.69)*(1+.23*grain)*near(range,51,72)*min(1,29/(range+9));
+  return {x,z,range,volume,front:hit.fore&&!young,rate:(young?1.31:.93)-.055*grain};
+}
+
 // Test the interval crossed on this frame. Allow for roundoff when the
 // replay clock lands exactly on a cue, especially on a 48 fps export.
 export function familyCall(sec,dt){
   const crossed=t=>sec+1e-7>=t&&sec+1e-7-dt<t;
   if(crossed(4.65))return 'elephant';
-  if(crossed(10.5))return 'calf';
+  if(crossed(10.08))return 'calf';
 }
 
 // Film mode skips ground prints. Follow the same gait phases as the leg

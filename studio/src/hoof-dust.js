@@ -52,12 +52,14 @@ export function hoofDust(root){
       attribute vec4 plant,kick;
       attribute vec3 pad;
       varying vec2 uvLocal,drift;
-      varying float opacity,incident,amber;
+      varying float opacity,incident,amber,grit;
       void main(){
         float t=clock-plant.w,r=kick.z;
-        float size=pad.x,hurry=pad.y,fine=pad.z;
-        float f=t/(1.85+min(1.,kick.w)*2.33+r*1.18);
-        if(size>0.)f=t/(1.17+.81*r+3.31*fine);
+        float size=pad.x,hurry=pad.y,fine=max(0.,pad.z);
+        grit=pad.z<0.?1.:0.;
+        float life=1.85+min(1.,kick.w)*2.33+r*1.18;
+        if(size>0.)life=grit>.5?.26+.18*r+.055*hurry:1.17+.81*r+3.31*fine;
+        float f=t/life;
         if(f<0.||f>=1.||amount<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
         float root=sqrt(f);
         // The heaviest grains stay low while fine dust peels away.
@@ -73,11 +75,27 @@ export function hoofDust(root){
           // the wind, rolls over and settles.
           float energy=mix(size,sqrt(size),.55*hurry)*(.62+.38*hurry);
           spread=1.-exp(-8.6*t);
-          travel*=.37+.83*fine;
           float roll=sin(3.14159*pow(f,.72));
-          rise=energy*((.22+.19*r)*spread+(.11+fine*(.69+.51*r))*roll);
-          width=energy*(.18+(.44+.36*r+fine*.87)*root+f*(.37+.58*fine));
-          height=.51+.18*r+.26*fine;
+          if(grit>.5){
+            // Grit follows a short ballistic arc from the rim of the pad.
+            spread=.33+.67*f;
+            rise=4.905*t*(life-t)-.044;
+            travel*=.13*t;
+            width=(.006+.009*r)*sqrt(size);
+            height=.73+.42*r;
+          }else if(calfRange>0.){
+            // Low lobes roll off the pad. Silt slips downwind in a
+            // shallow ribbon, settling even as it continues to spread.
+            travel*=.19+.63*fine;
+            rise=energy*((.14+.10*r)*spread*(1.-f)+(.12+fine*(.24+.18*r))*roll);
+            width=energy*(.17+(.44+.37*r)*root+(.23+.62*fine)*spread+f*.47*fine);
+            height=.34+.13*r-.09*f;
+          }else{
+            travel*=.37+.83*fine;
+            rise=energy*((.22+.19*r)*spread+(.11+fine*(.69+.51*r))*roll);
+            width=energy*(.18+(.44+.36*r+fine*.87)*root+f*(.37+.58*fine));
+            height=.51+.18*r+.26*fine;
+          }
           soil=mix(amount,min(1.,1.53*sqrt(amount)),hurry);
           amber=hurry*(.76+.24*fine);
         }
@@ -86,32 +104,42 @@ export function hoofDust(root){
         vec4 eye=modelViewMatrix*vec4(p,1.);
         float backscatter=pow(max(dot(normalize(p-cameraPosition),sun),0.),4.);
         vec2 slip=(viewMatrix*vec4(travel.x,0.,travel.y,0.)).xy;
-        eye.xy+=position.xy*vec2(1.32,height)*width+slip*position.y*.21;
+        eye.xy+=position.xy*vec2(1.32,height)*width+slip*position.y*(grit>.5?0.:.21);
         uvLocal=position.xy;
         drift=vec2(r*12.+kick.x-t*.051,kick.y+r*.917-t*.127);
         float visibility=smoothstep(.28,2.1,-eye.z)*(1.-smoothstep(82.,185.,-eye.z));
-        // Thin the nearer veil in the long-lens family shot. Keep the
-        // low kicks and the light behind the calf at full strength.
-        visibility*=1.-.59*fine*smoothstep(.3,3.9,calfRange+eye.z);
+        // Feather the layer passing through the legs, where a flat
+        // particle can otherwise cut a hard line across a moving shin.
+        if(calfRange>0.&&grit<.5){
+          float gap=calfRange+eye.z;
+          visibility*=.69+.31*smoothstep(.05,.66,abs(gap));
+          visibility*=1.-.81*fine*smoothstep(-1.,2.4,gap);
+        }
         float sustain=1.-f;
         opacity=visibility*soil*kick.w*(.312+.233*backscatter)*smoothstep(.003,.034,f)*sustain*sustain;
+        if(grit>.5)opacity=visibility*sqrt(soil)*kick.w*smoothstep(0.,.09,f)*(1.-smoothstep(.73,1.,f));
         incident=daylight*(.76+.32*r+.67*backscatter);
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`
       uniform sampler2D eddy;
       varying vec2 uvLocal,drift;
-      varying float opacity,incident,amber;
+      varying float opacity,incident,amber,grit;
       void main(){
         float d=dot(uvLocal,uvLocal);
         if(d>1.)discard;
-        vec2 noise=texture2D(eddy,.33*uvLocal+drift).rg;
-        float detail=texture2D(eddy,.76*uvLocal-.5*drift+.1*noise).r;
-        float falloff=clamp(1.-d+d*(noise.g-.51)*.79,0.,1.);
-        float density=falloff*falloff*(.12+1.15*noise.r+.54*detail)*(.74+.58*noise.g);
-        vec3 soil=mix(vec3(.683,.473,.286),vec3(1.09,.685,.326),amber);
-        vec3 colour=soil*incident*(.88+.24*noise.g+.19*uvLocal.y);
-        gl_FragColor=vec4(colour,min(1.-.57*amber,opacity*density));
+        if(grit>.5){
+          vec3 earth=vec3(.34,.179,.071)*incident*(.89+.66*uvLocal.y);
+          gl_FragColor=vec4(earth,opacity*(1.-smoothstep(.21,1.,d)));
+        }else{
+          vec2 noise=texture2D(eddy,.33*uvLocal+drift).rg;
+          float detail=texture2D(eddy,.76*uvLocal-.5*drift+.1*noise).r;
+          float falloff=clamp(1.-d+d*(noise.g-.51)*.79,0.,1.);
+          float density=falloff*falloff*(.12+1.15*noise.r+.54*detail)*(.74+.58*noise.g);
+          vec3 soil=mix(vec3(.683,.473,.286),vec3(1.09,.685,.326),amber);
+          vec3 colour=soil*incident*(.88+.24*noise.g+.19*uvLocal.y);
+          gl_FragColor=vec4(colour,min(1.-.57*amber,opacity*density));
+        }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -139,8 +167,22 @@ export function hoofDust(root){
     const sample=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
     const push=(.23+.27*T.MathUtils.smoothstep(speed,.65,2.7)+.82*rush)*Math.sqrt(size);
     const back=(.14+.39*sample())*size,fan=(.14+.32*sample())*size*side;
-    deposit(x,y,z,t,angle,back,fan,sample(),push*(.81+.41*sample()),size,rush);
+    // Replays reconstruct several seconds at once. Skip settled soil
+    // without changing the random samples that drive the finer cloud.
+    const family=calfRange.value>0,age=family?Math.fround(clock.value)-t:0;
+    const r=sample(),force=push*(.81+.41*sample());
+    if(age<2)deposit(x,y,z,t,angle,back,fan,r,force,size,rush);
     if(rush>.01)deposit(x,y,z,t,angle,back*1.42,fan*.62,sample(),(.55+.49*sample())*rush*(.5+.5*size),size,rush,1);
+    if(family&&age<2){
+      // The pad also shoves soil out to the side as it spreads under
+      // load. Only retain the short-lived grains while they can be seen.
+      deposit(x,y,z,t,angle,-back*.6,fan*1.33,sample(),.72*push,size,rush);
+      if(age<.5)for(let i=0,n=1+Math.round(5*rush);i<n;i++){
+        const radius=(.4+.49*sample())*Math.sqrt(size)+.19*rush;
+        const a=.32+2.25*sample();
+        deposit(x,y,z,t,angle,radius*cos(a),side*radius*sin(a),sample(),.58+.38*sample(),size,rush,-1);
+      }
+    }
   }
   // A photograph can be opened at a different frame rate or run in
   // reverse. Sample the last few seconds on a fixed grid in herd time,
