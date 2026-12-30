@@ -1,6 +1,6 @@
 import {locationAudio} from './location-audio.js';
 import {wildlifeCues} from './wildlife-cues.js';
-import {riverBlow} from './field-audio.js';
+import {riverBlow,podLead,podReply,podHuff} from './field-audio.js';
 import {fieldMix,filmStep,familyCall,elephantImpact} from './field-listener.js';
 import {closestWarning} from './warnings.js';
 import {bytes} from './inline-bytes.js';
@@ -592,9 +592,9 @@ export function makeSound() {
   function orient(points,x,z,angle,now){
     if(!points.length)return;
     const rightX=Math.cos(angle),rightZ=-Math.sin(angle);
-    // Widen the narrow angle between mother and calf in the long lens.
-    // A nearby adult can still pass beyond the frame on either side.
-    const lens=mix?.family&&points===wild?Math.min(2.8,mix.scene.log?.lens||1):1;
+    // A long lens compresses the angle between two nearby animals.
+    // Preserve their left and right positions in the frame.
+    const lens=mix?.scene.log?.eye&&points===wild?Math.min(2.8,mix.scene.log.lens||1):1;
     for(let i=points.length-1;i>=0;i--){
       const s=points[i];
       if(now>=s.until){points.splice(i,1);continue}
@@ -1028,7 +1028,12 @@ export function makeSound() {
       // underlying roll carries the weight of the rest of the runners.
       const scale=view.riverPhoto?.94:.77/Math.sqrt(Math.max(1,impacts.length*.48));
       impacts.sort((a,b)=>a.range-b.range);
-      for(const hit of impacts.slice(0,view.riverPhoto?2:8))impact(hit,family?view.driver:driver,now,scale);
+      // Step marks are offsets from the parked jeep. Film-only impacts
+      // above were already computed in the observer's coordinates.
+      const origin=log?.eye&&!view.riverPhoto?view.driver:driver;
+      for(const hit of impacts.slice(0,view.riverPhoto?2:8)){
+        impact(hit,origin,now,scale*(hit.featured?1:mix.backgroundFeet));
+      }
       if(view.riverPhoto)nextStrike=now+.041;
     }
     if(!family&&!wet&&mix.quiet>.75&&(night||hour>=17)&&now>=insectsAt){
@@ -1095,12 +1100,26 @@ export function makeSound() {
     const voice=creatures.find(a=>a.kind==='Hippo'&&a.call>=0&&a.call<dt&&distance(a)<115);
     if(voice&&voice.id!==podVoice){
       const d=Math.hypot(voice.x-ear.x,voice.z-ear.z),at=now+d/343;
-      if(voice.blow!=null){
-        const x=voice.x+1.83*voice.size*Math.cos(voice.angle),z=voice.z-1.83*voice.size*Math.sin(voice.angle);
-        locate(fieldSound(riverBlow),wild,field,x,z,32/(18+d),at,random(.9,1.03));
-        locate(fieldSound(waterHit),wild,field,x,z,15/(16+d),at+.24,random(.99,1.28));
+      if(log?.entry?.id==='pod'&&voice.blow!=null){
+        // Keep the two callers distinct on every seek, even if the
+        // listener arrives for the reply. The rest break water quietly.
+        const role=log.entry.actors.indexOf(voice.id);
+        const x=voice.x+1.76*voice.size*Math.cos(voice.angle),z=voice.z-1.76*voice.size*Math.sin(voice.angle);
+        const near=role===0||role===1;
+        const weight=role===0?27:role===1?21:12;
+        const pace=role===0?.93:role===1?1.09:random(.79,1.26);
+        locate(fieldSound(podHuff),wild,field,x,z,weight/(18+d),at,pace);
+        locate(fieldSound(waterHit),wild,field,x,z,(near?17:11)/(16+d),at+.22/pace,random(.92,1.22));
+        if(near)locate(fieldSound(role===0?podLead:podReply,2),wild,field,x,z,
+          (role===0?37:33)/(19+d),at+.04);
+      }else{
+        if(voice.blow!=null){
+          const x=voice.x+1.83*voice.size*Math.cos(voice.angle),z=voice.z-1.83*voice.size*Math.sin(voice.angle);
+          locate(fieldSound(riverBlow),wild,field,x,z,32/(18+d),at,random(.9,1.03));
+          locate(fieldSound(waterHit),wild,field,x,z,15/(16+d),at+.24,random(.99,1.28));
+        }
+        locate(fieldSound(hippoVoice),wild,field,voice.x,voice.z,24/(19+d),at+.026,voice.young?1.14:random(.955,1.04));
       }
-      locate(fieldSound(hippoVoice),wild,field,voice.x,voice.z,24/(19+d),at+.026,voice.young?1.14:random(.955,1.04));
     }
     podVoice=voice?.id;
     const source=camera?closestWarning(view,driver):cue&&heard;

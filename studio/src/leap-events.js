@@ -1,7 +1,7 @@
 // The tree and wildlife share a clock. Skipping along a route or opening
 // the log partway through a sighting must not discharge earlier sounds.
 import * as T from 'three';
-import {branches,branchEnds,down,up,localSpot,forkHeight} from './leopard.js';
+import {branches,branchEnds,down,up,localSpot,landingSpot,forkHeight,rearContact} from './leopard.js';
 const {cos,sin,min,max}=Math;
 export function pawHits(cat,now,dt){
   if(!cat.trip||dt<=0||dt>.55)return [];
@@ -28,13 +28,36 @@ export function leapEvents(root,ctx,dust){
   for(let i=0;i<number;i++){
     leaves.setColorAt(i,new T.Color([0x988246,0xd5b476,0x776752,0x936239,0x575529,0x9b7237][i%6]));
   }
+  let previous=-Infinity;
   return {
     begin(){ctx.pawHits=[];leaves.visible=false},
     near(a,time,dt,t,range){
       if(!a.trip||range>92)return;
+      const replay=ctx.log?.entry.id==='spotted'&&ctx.log.entry.actors[0]===a.id;
+      if(replay){
+        // The four small puffs stay where the cat landed, even on a
+        // direct seek into the prowl. Sound still requires a live hit.
+        const at=a.launch+down-ctx.log.entry.start;
+        if(t<previous)dust.rewind(t,0);
+        if(t>=at&&t<at+rearContact+2&&(previous<at+rearContact||t<previous)&&!ctx.conditions.wet){
+          const p=landingSpot(branches[a.tree]),c=cos(p.angle),s=sin(p.angle);
+          // At touchdown the catLeg stride is zero. Recover the same
+          // staggered stance without posing a second skeleton on a seek.
+          const shift=.011*sin(a.phase*3.41);
+          for(let i=0;i<4;i++){
+            const fore=i<2,side=i%2?1:-1;
+            const contact=fore?at:at+rearContact;
+            if(t<contact||t>=contact+2||previous>=contact&&t>=previous)continue;
+            const u=a.size*(shift+(fore?.48+.042*side:-.597+.053*side)),v=a.size*side*(fore?.108:.125);
+            const x=p.x+u*c+v*s,z=p.z-u*s+v*c;
+            dust.landing(x,ctx.height(x,z),z,contact,p.angle,side,a.size*(fore?.89:.66),3);
+          }
+        }
+        previous=t;
+      }
       for(const hit of pawHits(a,time,dt)){
         ctx.pawHits.push(hit);
-        if(hit.sound==='pad'&&!ctx.conditions.wet){
+        if(hit.sound==='pad'&&!replay&&!ctx.conditions.wet){
           for(let j=0;j<6;j++){
             const u=.36-.15*j,v=.09*(j%2?1:-1);
             const x=hit.x+u*cos(a.angle)+v*sin(a.angle),z=hit.z-u*sin(a.angle)+v*cos(a.angle);

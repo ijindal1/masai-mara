@@ -88,7 +88,10 @@ function wakes(root,ctx){
         state=crest;st=uv;
         vec3 ray=normalize(instanceMatrix[3].xyz-cameraPosition);
         gold=(1.-smoothstep(.06,.54,riverSun.y))*smoothstep(.16,.95,dot(ray,riverSun));
-        gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);
+        // The crossing is 34 km from the world origin. Apply projection
+        // last to resolve the few centimetres between foam and water.
+        vec4 eye=(viewMatrix*instanceMatrix)*vec4(position,1.);
+        gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`
       varying vec4 state;
@@ -125,21 +128,28 @@ function wakes(root,ctx){
         float t=state.x;
         vec2 p=vec2(st.x-.76,(st.y-.5)*.58);
         float s=length(p*vec2(1.,1.27));
-        float v=field(76.*p+vec2(t*5.,.2*t));
-        float froth=field(p*vec2(27.,41.)+vec2(t*1.97,6.14));
-        float spread=.065+.288*max(.0,-p.x);
+        // Follow the two shoulders out onto the flat water. Older
+        // pulses spread and break up as they pass behind the animal.
+        bool swimming=state.w<0.;
+        float d=max(0.,-5.25*p.x);
+        float pull=swimming?.5+.5*cos(state.z-1.52-3.28*d+(p.y>0.?3.14159:0.)):0.;
+        float slide=.045*state.z;
+        float v=field(76.*p+vec2(swimming?76.*slide:5.*t,.2*t));
+        float froth=field(p*vec2(27.,41.)+vec2(swimming?27.*slide:1.97*t,6.14));
+        float spread=.065+.288*max(.0,-p.x)+.019*pull;
         float side=abs(p.y)-spread+.033*(v-.5);
-        float trail=(1.-smoothstep(.001,.04+.032*froth,abs(side)))*(1.-smoothstep(.01,.10,p.x))*smoothstep(-.76,.0,p.x);
+        float trail=(1.-smoothstep(.001,.04+.032*froth+.031*pull,abs(side)))*(1.-smoothstep(.01,.10,p.x))*smoothstep(-.76,swimming?-.35:.0,p.x);
         float arc=(1.-smoothstep(.0,.046,abs(s-.073+.017*v)))*smoothstep(-.04,.07,p.x);
         float ring=1.-smoothstep(.0,.024,abs(s-.24+.033*froth));
         float sideWave=(1.-smoothstep(.001,.032,abs(side-.058+.029*froth)))*smoothstep(-.768,-.165,p.x)*(1.-smoothstep(-.1,.061,p.x));
-        float bubbles=field(169.*p+vec2(t*6.8,-.5*t));
+        float bubbles=field(169.*p+vec2(swimming?slide*163.:t*6.8,-.5*t));
         float frothy=smoothstep(.306,.85,v*.6+froth*.52+.37*(bubbles-.42));
-        float foam=max(max(trail,arc),max(ring*state.z,.58*sideWave))*frothy;
+        float foam=max(max(trail,arc),max(swimming?0.:ring*state.z,(.58+.31*pull)*sideWave))*frothy;
         float eddy=1.-smoothstep(.025,.294,length((p+vec2(.095,0.))*vec2(.65,1.63)));
         float wash=smoothstep(.6,.82,.64*froth+.52*bubbles)*(1.-smoothstep(.024,.085,abs(side+.04)));
         foam=clamp(foam+.43*wash*eddy+.31*eddy*max(0.,bubbles-.38),0.,1.);
-        float alpha=clamp((.532*eddy+.96*foam+.143*sideWave)*state.y,0.,.93);
+        float life=swimming?(1.-smoothstep(-state.w-.62,-state.w,d))*(1.-smoothstep(.24,.289,abs(p.y))):1.;
+        float alpha=clamp((.532*eddy+.96*foam+.143*sideWave)*state.y*life,0.,.93);
         vec3 lit=mix(vec3(.76,.70,.57),vec3(1.34,.82,.41),gold);
         return vec4(mix(vec3(.032,.023,.017),lit,clamp(foam*1.42,0.,1.)),alpha);
       }
@@ -158,8 +168,11 @@ function wakes(root,ctx){
   return {
     begin(){mesh.count=0},
     add(a,f,time,light=1){
-      spray.add(a,f,time);
       const h=a.splash;
+      // Grow the wake only as far as the swimmer has travelled since
+      // impact. A seek uses the same point on the bank as live playback.
+      const reach=h?.54+Math.hypot(a.x-h.x,a.z-h.z)/a.size:4.62;
+      spray.add(a,f,reach);
       if(h&&h.age>0&&h.age<1.58&&mesh.count<count){
         const i=mesh.count++,u=.59*a.size;
         obj.position.set(h.x+h.c*u,f.stage+.029,h.z+h.s*u);
@@ -170,13 +183,12 @@ function wakes(root,ctx){
       }
       const depth=smoothstep(f.soak,.005,.36);
       if(!depth||mesh.count>=count)return;
-      const impact=a.passage?0:a.impact||0;
       const i=mesh.count++,size=a.size;
       const c=cos(a.angle),s=-sin(a.angle);
       obj.position.set(a.x-c*size*.79,f.stage+.022+(i%5)*.002,a.z-s*size*.79);
       obj.rotation.y=a.angle;
       obj.scale.set(5.25*size,1,3.14*size);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
-      params.setXYZW(i,time%1024+a.phase,depth*light,impact,0);
+      params.setXYZW(i,time%1024+a.phase,depth*light,a.passage?a.step:a.impact||0,a.passage?-reach:0);
     },
     end(){
       mesh.visible=mesh.count>0;

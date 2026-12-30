@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {testGame} from '../Fieldwork/Retest/run/harness.mjs';
-import {elephantFrame} from '../studio/src/replay-orbit.js';
+import {getReport} from '../studio/src/radio.js';
+import {wildlifeFrame} from '../studio/src/replay-orbit.js';
 const touch=process.argv.includes('--phone'),live=process.argv.includes('--live');
 const prefix=touch?'elephants-phone':'elephants-desktop',path=live?'?mara_check=1':'';
 await testGame(async({page,$,advance,shot,open,click,press,go})=>{
@@ -9,6 +10,15 @@ await testGame(async({page,$,advance,shot,open,click,press,go})=>{
   const active=async value=>assert.equal(await button.getAttribute('aria-pressed'),String(value));
   const phase=async at=>assert.equal(Number(await seek.inputValue()),at);
   const tap=async id=>touch?$(id).tap():click(id);
+  // A visitor can meet the pair before choosing a route. Neither the
+  // opening card nor its Back button may start or replace a stay.
+  const initial=await saved();
+  await tap('elephantStart');await button.waitFor();await advance(.75);
+  await phase(.75);assert.equal(await saved(),initial);
+  assert.equal(await $('returnTrip').getAttribute('aria-label'),'Return to the opening screen');
+  await tap('returnTrip');await advance(.5);
+  assert(await $('arrival').isVisible()&&await $('reportUI').isHidden());
+  assert.equal(await saved(),initial);
   await tap('arrival');await advance(2);
   await go('report-family');
   await button.waitFor();
@@ -30,7 +40,7 @@ await testGame(async({page,$,advance,shot,open,click,press,go})=>{
     assert.match(result,/^https:\/\/ishita\.space\/masai-mara\/#elephants=/);
     return new URL(result).hash;
   };
-  const hash=await copy(),frame=elephantFrame(hash,16);
+  const hash=await copy(),frame=wildlifeFrame(hash,getReport);
   assert.equal(frame.sec,10.3);
   assert(frame.orbit.turn<0&&frame.orbit.height>1);
   await shot('orbit');
@@ -57,12 +67,18 @@ await testGame(async({page,$,advance,shot,open,click,press,go})=>{
   assert(await $('reportUI').isHidden());
   assert(await $('arrival').isHidden());
   await page.emulateMedia({reducedMotion:'reduce'});
+  await open((live?path+'&':'?')+'return=1');
+  assert(await $('continueStay').isVisible());
+  const resumed=await saved();assert(resumed);
+  await tap('elephantStart');await button.waitFor();await advance(.75);
+  await phase(0);await press('Escape');await advance(.5);
+  assert(await $('continueStay').isVisible());assert.equal(await saved(),resumed);
   await open((live?path+'&':'?')+'start=1#elephants');
   await phase(0);await active(false);assert.equal(await $('reportToggle').innerText(),'Play');
   await tap('reportToggle');await advance(.75);await phase(.75);
   await press('o');await advance(.25);await active(true);await phase(.75);
   await page.keyboard.down('ArrowLeft');await advance(.25);await page.keyboard.up('ArrowLeft');
-  await advance(.25);assert(elephantFrame(await copy(),16).orbit.turn>0);
+  await advance(.25);assert(wildlifeFrame(await copy(),getReport).orbit.turn>0);
   await tap('reportOrbit');await active(false);
   await tap('reportDrive');await $('reportUI').waitFor({state:'hidden'});await advance(1);
   assert.equal(await page.locator('body').getAttribute('data-self'),'true');

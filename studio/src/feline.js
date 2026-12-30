@@ -138,27 +138,39 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
     const {first,k,u}=placements(track,fore,side,support,-.234*tau);
     const from=k===0?0:k+first-.5,to=k+1===track.steps?track.steps:k+first+.5;
     reach=(lerp(from,to,ease(u))-track.progress)*track.arc.len/(track.steps*track.size);
-    raise=sin(PI*u)**2;
+    raise=sin(PI*u)**2*(track.steps===1?.52:1);
   }
   const jump=state.jump||0;
   // A descending leopard reaches with one forepaw first. Open the
   // folded wrists in the last third as the hind legs swing under.
   const dive=state.descent||0,open=dive?ease(clamp((dive-.42)/.46)):0;
   const launch=jump*(fore?.366:-.313);
-  const extension=(fore?.086:-.045)*braced+launch+(dive?
+  const extension=(fore?.086:-.045)*braced+launch+(fore&&state.landing?state.landing.reach:0)+(dive?
     jump*(fore?.061-.103*side+.113*open:.246*open-.068*side):0);
-  const tuck=dive?jump*(fore?.051+.035*side+.038*(1-open):.049-.074*open):0;
+  const tuck=(dive?jump*(fore?.051+.035*side+.038*(1-open):.049-.074*open):0)
+    +(!fore&&state.landing ? .249*state.landing.lift : 0);
   const lift=invitation&&state.young?raise:arc*arc*stride+.65*raise;
   const bat=invitation&&state.young&&fore&&side>0;
-  const tap=bat?invitation.tap:0,ask=bat?invitation.ask:0;
+  const tap=bat?invitation.pair.tap:0,ask=bat?invitation.pair.ask:0,arcUp=bat?invitation.pair.arc:0;
+  // Draw the hind paws in one after the other, then reach forward with
+  // each forepaw. The cub's chest falls between two planted wrists.
+  let place=rest,pad=0;
+  if(invitation&&state.young&&rest>0&&rest<1){
+    const start=fore?(side<0?.13:.38):(side<0?.01:.22);
+    place=ease(clamp((rest-start)/(fore?.36:.19)));
+    pad=sin(PI*place)**2;
+  }
   const lounge=spine.blades?1:0;
-  const targetX=lerp(px+reach+(invitation?0:idle*(dive?1-jump:1))+.623*tap+.621*ask+extension+(fore?.294:-.175)*leap,fore?.827+.047*side+.041*lounge:spine.blades?-.424+.028*side:-.402+.054*side,rest);
-  const targetY=footY+tuck+.157*tap+.296*ask+(lift*((fore?.112:.125)+run*(fore?.184:.141)-stalk*.048)
+  const targetX=lerp(px+reach+(invitation?0:idle*(dive?1-jump:1))+.621*tap+.626*ask+extension+(fore?.294:-.175)*leap,fore?.827+.047*side+.041*lounge:spine.blades?-.424+.028*side:-.402+.054*side,place);
+  const targetY=footY+tuck+.379*tap+.522*ask+.125*arcUp+(fore?.056:.035)*pad+(lift*((fore?.112:.125)+run*(fore?.184:.141)-stalk*.048)
     +leap*(fore?.38:.184)+jump*(fore?.085:.213))*(1-rest);
   const flex=dive?jump*(fore?-.61+.71*open:.41-.43*open):0;
+  // Lower the hock with the pelvis. Leaving the heel high here would
+  // force the stifle up through the flank as the paw comes underneath.
+  const heel=!fore&&invitation?.fold?rest+.48*place*invitation.fold:rest;
   const angle=lerp(baseC+flex+.976*tap+1.124*ask+reach*(fore?.71:.94)
     -lift*(fore?1.52+.52*run:.26)+stalk*(fore?-.39:.58)
-    +braced*(fore?.065:.47),fore?1.443:1.366,rest);
+    +braced*(fore?.065:.47),fore?1.443:1.366,heel);
   const endX=targetX-pastern*sin(angle),endY=targetY+pastern*cos(angle);
   const frame=fore?spine.chest:spine.hips;
   const angleRoot=body.rotation.z,turn=frame.rotation.z;
@@ -187,7 +199,7 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
   const a=atan2(dx,dy)-atan2(lower*sin(bend),upper+lower*cos(bend));
   const b=a+bend;
   hip.position.set(rc*originX+rs*(originY-body.position.y),rc*(originY-body.position.y)-rs*originX,
-    (z-body.position.z+side*(.034*rest+bed*(-.029+.042*side)+.034*lift*run+.021*braced-.042*(state.gather||0)))/body.scale.z);
+    (z-body.position.z+side*(.034*place+bed*(-.029+.042*side)+.034*lift*run+.021*braced-.042*(state.gather||0)))/body.scale.z);
   hip.rotation.set(0,0,a-angleRoot-baseA);
   if(bed){
     const roll=.076*bed;
@@ -199,7 +211,7 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
   if(plantZ)hip.rotation.x=-atan2(plantZ,max(.27,originY-targetY));
   elbow.rotation.set(0,0,b-baseB-a+baseA);
   ankle.rotation.set(0,0,angle-baseC-b+baseB);
-  paw.rotation.set(0,0,baseC-angle-lift*(.53+.26*cos(PI*recover)));
+  paw.rotation.set(0,0,baseC-angle-lift*(.53+.26*cos(PI*recover))-.38*arcUp-.12*(tap+ask+pad));
   if(bed) {
     parent.copy(body.quaternion).multiply(hip.quaternion).multiply(elbow.quaternion).multiply(ankle.quaternion);
     paw.quaternion.slerp(parent.invert(),bed);

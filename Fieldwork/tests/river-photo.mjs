@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import {PerspectiveCamera,Vector3} from 'three';
+import {readFileSync} from 'node:fs';
+import {Group,PerspectiveCamera,Vector3} from 'three';
+import {loadRelief} from '../../studio/src/reserve.js';
+import {newSafari} from '../../studio/src/roam.js';
+import {riverLife} from '../../studio/src/river-life.js';
 import {passage} from '../../studio/src/passage.js';
 import {compose,pickHerd,serialize,deserialize,first,herdIds,seed,ford,start,end,leap,lens} from '../../studio/src/river-take.js';
 
@@ -97,4 +101,42 @@ for(const [time,animals] of [...samples].reverse()){
     }
   }
 }
-console.log(samples.size+' complete herd snapshots and '+views+' camera round trips passed');
+// Exercise the real crossing in a normal drive and on a reverse seek.
+// The hoof crown stays where the animal landed. The bow follows its
+// shoulders and the two wake arms carry the same stroke downriver.
+globalThis.__MARA_ASSETS__=Object.fromEntries(['hollows','relief','cover'].map(k=>
+  [k,readFileSync('studio/public/land/'+k+'.bin').toString('base64')]));
+await loadRelief();
+const safari=newSafari(ford.stop,seed,first),scene=new Group(),river=riverLife(scene,safari);
+const bow=scene.getObjectByName('Bow wash').geometry;
+const jets=scene.getObjectByName('Water thrown up on entry').geometry;
+const foam=scene.getObjectByName('Pressure waves and swirling surface foam');
+function wash(t){
+  safari.advance(0,0,0,true,first+t);
+  river.begin();river.end();
+  const a=safari.creatures.find(a=>a.id===herdIds[0]);
+  const {entry,drive}=bow.attributes;
+  if(bow.instanceCount){
+    assert(Math.hypot(a.x-entry.getX(0),a.z-entry.getZ(0))<.004,'Bow left the chest');
+    assert.equal(drive.getX(0),Math.fround(a.step));
+    assert(foam.geometry.attributes.crest.array.some((v,i)=>i<4*foam.count&&i%4===2&&v===drive.getX(0)));
+  }
+  const read=attribute=>attribute.array.slice(0,bow.instanceCount*4);
+  return {origin:read(entry),strokes:read(drive),foam:foam.geometry.attributes.crest.array.slice(0,4*foam.count)};
+}
+assert.equal(wash(-.1).origin.length,0);
+assert.equal(wash(.04).origin.length,0);
+assert.equal(jets.instanceCount,1);
+const hit=()=>[jets.attributes.entry.getX(0),jets.attributes.entry.getZ(0)];
+const impact=hit();
+const rise=wash(.16),peak=wash(.29);
+assert(rise.strokes[2]>0&&rise.strokes[2]<peak.strokes[2]);
+assert(peak.origin[3]>rise.origin[3],'Wake did not grow from the impact');
+assert.deepEqual(hit(),impact);
+assert.equal(wash(.9).strokes[2],0);
+const swimming=wash(6.2);
+assert(bow.instanceCount>10&&bow.instanceCount<=bow.attributes.drive.count);
+wash(9);
+assert.deepEqual(wash(6.2),swimming);
+assert.deepEqual(wash(.29),peak);
+console.log(samples.size+' complete herd snapshots, '+views+' camera round trips and stroke-linked wakes passed');

@@ -8,9 +8,9 @@ export function flightPatch(ctx,eye){
   if(ctx.conditions?.wet||ctx.conditions?.afterDark)return;
   const p=ctx.passage;
   if(p?.age!=null&&p.age<10&&hypot(p.r.x-eye.x,p.r.z-eye.z)<180){
-    // The first animal is about nine metres inland when it disturbs
-    // the birds. Skim out over the channel, off the line of the jump.
-    const {r}=p,at=riverPoint(r,-bankWidth(r,3.2)-3.45,3.2);
+    // The birds feed on the damp margin beyond the leader's nose.
+    // Skim out over the channel, off the line of the jump.
+    const {r}=p,at=riverPoint(r,-bankWidth(r,3.2)-1.25,3.2);
     return {...at,age:p.age+1.94,count:3,key:p.group,bank:r,
       angle:atan2(-r.nz,r.nx),level:ctx.bank(r.x,r.z).level};
   }

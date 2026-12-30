@@ -92,7 +92,7 @@ export function cover(shader){
         a*=.16+.23*depth;
         b=fine.a;
       #endif
-      #ifdef MARA_FAMILY_GRASS
+      #ifdef MARA_HIDE_GRASS
         // At grazing angles the folded sides of a tuft should dissolve
         // into fine strands instead of collapsing to a dark solid line.
         vec3 plane=cross(dFdx(vViewPosition),dFdy(vViewPosition));

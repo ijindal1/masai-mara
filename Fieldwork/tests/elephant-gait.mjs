@@ -8,7 +8,7 @@ import {planting} from '../../studio/src/standing-cover.js';
 import {weather} from '../../studio/src/conditions.js';
 import {startReport,advanceReport,getReport,moveToFrame,reportFrame} from '../../studio/src/radio.js';
 import {amongFeet} from '../../studio/src/egrets.js';
-import {toggleOrbit,steerOrbit,advanceOrbit,elephantHash,elephantFrame} from '../../studio/src/replay-orbit.js';
+import {toggleOrbit,steerOrbit,advanceOrbit,wildlifeHash,wildlifeFrame} from '../../studio/src/replay-orbit.js';
 import {newMammal} from '../../studio/src/herds-animals.js';
 import {plantAt} from '../../studio/src/field-steps.js';
 import {greetCalf} from '../../studio/src/family-gesture.js';
@@ -188,15 +188,15 @@ for(const a of family()){
 const here=()=>reportFrame(ctx,16/9),seat={...ctx.driver};
 const initial=here(),still=amongFeet(adult(),ctx.animalTime,0);
 toggleOrbit(ctx.log,true);
-steerOrbit(ctx.log.orbit,-2,2);
+steerOrbit(ctx.log,-2,2);
 advanceOrbit(ctx.log,.1,true);
 assert.equal(ctx.log.sec,8);
 assert.equal(here().offset.turn,.45);
 assert(Math.abs(here().eye.y-initial.eye.y-3.8)<.001);
-const saved=elephantHash(ctx.log);
-assert.deepEqual(elephantFrame(saved,entry.length).orbit,ctx.log.orbit);
+const saved=wildlifeHash(ctx.log);
+assert.deepEqual(wildlifeFrame(saved,getReport).orbit,ctx.log.orbit);
 for(const hash of ['#elephants=NaN,0,0','#elephants=16001,0,0','#elephants=100,451,0','#elephants=100,0,-421','#elephants=1,0,0/']){
-  assert.equal(elephantFrame(hash,entry.length),undefined);
+  assert.equal(wildlifeFrame(hash,getReport),undefined);
 }
 moveToFrame(ctx,12);moveToFrame(ctx,8);
 assert.deepEqual(amongFeet(adult(),ctx.animalTime,0),still);

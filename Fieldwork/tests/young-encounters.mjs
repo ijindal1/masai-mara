@@ -1,7 +1,9 @@
 // Test the replayed positions and the actual posed heads and feet.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MeshBasicMaterial,Vector3} from 'three';
+import {Group,MeshBasicMaterial,Vector3} from 'three';
+import {stepMarks} from '../../studio/src/prints.js';
+import {fieldMix} from '../../studio/src/field-listener.js';
 import {loadRelief} from '../../studio/src/reserve.js';
 import {newSafari} from '../../studio/src/roam.js';
 import {planting} from '../../studio/src/standing-cover.js';
@@ -26,7 +28,7 @@ for(const id of ['cubs','stripes']){
   const feet=rigs.map(({mesh})=>mesh.skeleton.bones.filter(b=>b.name===(cats?'paw':'pastern')));
   const planted=new Map();
   function checkSteps(a,i,t){
-    if(!a.track||a.speed===0){for(const f of feet[i])planted.delete(f);return}
+    if(!a.track||(cats&&a.speed===0)){for(const f of feet[i])planted.delete(f);return}
     for(const [k,foot] of feet[i].entries()){
       const front=cats?k%2===0:k>=2,side=cats?k<2?-1:1:k%2===0?-1:1;
       const duty=cats?contactTime(front,0):.57,phase=cats?-.234*2*Math.PI:hoofLead('Zebra');
@@ -64,9 +66,26 @@ for(const id of ['cubs','stripes']){
       }
       if(t>=15.5)assert(a.rest===1&&b.rest===1,'The pair failed to settle');
     }else{
-      if(t===4)assert(a.listen>.7&&b.graze>.7,'The foal must keep feeding when the mare looks up');
-      if(t===6)assert(a.speed>1&&b.speed===0,'The adult should move first');
-      if(t===10.5)assert(a.speed===0&&b.speed>.5,'The foal should follow independently');
+      if(t===1.7)assert(a.listen>.7&&a.graze<.05&&a.speed===0&&a.angle>1.98,'The mare should listen before moving');
+      if(t===2.5)assert(a.speed>.4&&b.speed===0,'The mare should act on the sound promptly');
+      if(t===4)assert(a.speed>1&&b.graze>.7&&b.speed===0,'The foal must keep feeding as the mare crosses');
+      if(t===6.5)assert(a.speed===0&&a.angle<1.54&&b.graze<.1&&b.speed===0,'The mare must turn into cover before the foal steps');
+      if(t===8.5)assert(positions[0].y-positions[1].y>.33,'The foal must clear the mare’s chin before she reaches down');
+      if(t===9.5)assert(a.speed===0&&b.speed>.5,'The foal should follow independently');
+      if(t>=10.6&&t<=11.7){
+        // Measure the mare's outer lip against the posed foal in world space.
+        const lip=rigs[0].head.localToWorld(new Vector3(.517,-.282,-.066));
+        const {mesh}=rigs[1],point=new Vector3();
+        const jaw=mesh.skeleton.bones.find(b=>b.name==='jaw');
+        if(t>=11.2&&t<=11.5)assert(jaw.rotation.z>.08,'The foal opened its mouth during the cheek brush');
+        let gap=Infinity;
+        for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+          mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
+          gap=Math.min(gap,point.distanceTo(lip));
+        }
+        assert(gap>.007&&gap<.055,'The mare missed or crossed the foal’s cheek');
+        if(t>=11.2&&t<=11.5)assert(gap<.034,'The foal should lean into the greeting');
+      }
       if(t>=12){
         const gap=Math.hypot(a.x-b.x,a.z-b.z);
         assert(gap>1.3&&gap<2.1,'The pair must finish together');
@@ -76,7 +95,31 @@ for(const id of ['cubs','stripes']){
     return {positions,frame};
   }
   const key=sample(9.5);
-  for(let i=0;i<=entry.length*10;i++)sample(i/10);
+  const marks=stepMarks(new Group(),ctx,{emit(){}}),heard=[[],[]];
+  for(let n=0;n<=entry.length*10;n++){
+    const t=n/10,{frame}=sample(t);
+    ctx.log.eye=frame.eye;
+    const ear=fieldMix(ctx).ear;
+    assert.equal(ear.x,frame.eye.x);
+    assert.equal(ear.z,frame.eye.z);
+    marks.begin();
+    actors().forEach((a,i)=>{
+      if(!a.track)return;
+      const driver=ctx.driver,range=Math.hypot(driver.x-a.x,driver.z-a.z);
+      ctx.impacts=[];
+      marks.step(rigs[i],a,driver,t,.1,a.angle,range);
+      for(const hit of ctx.impacts){
+        const d=Math.hypot(driver.x+hit.dx-ear.x,driver.z+hit.dz-ear.z);
+        assert(Math.abs(hit.range-d)<.001&&d<14&&hit.volume>0,'Impact misplaced in the long lens');
+        heard[i].push(t);
+      }
+    });
+    marks.finish();
+  }
+  if(!cats){
+    assert.deepEqual(heard.map(steps=>steps.length),[16,8]);
+    assert(heard[0].at(-1)>=6.3&&heard[1].at(-1)>=10.8,'Last steps were lost as the pair slowed');
+  }else assert(heard[1].length>6,'Cub approach was silent');
   assert.deepEqual(sample(9.5),key,'Seeking changed the pose');
 }
 console.log('Cub approach, paw lifts, greeting, mare and foal timing and replay passed.');

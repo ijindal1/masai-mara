@@ -88,24 +88,88 @@ export function hippoVoice(ctx){
   });
 }
 
+// In the close view the first two muzzles are only a few metres apart.
+// The first animal takes a long, rasping breath and barks twice. A
+// smaller, higher voice answers with a short catch and a single honk.
+function wheeze(ctx,reply){
+  const chest=formant(reply?151:108,72),throat=formant(reply?341:234,103);
+  const nose=formant(reply?683:513,195),airway=formant(reply?1278:997,486);
+  const whistle=formant(reply?411:279,reply?46:35);
+  const pitch=reply?103+6*noise():68+4*noise();
+  const gap=(reply?.958:1.019)+.024*noise(),end=reply?1.51:2.34;
+  let soft=0,low=0,drift=0,phase=0,folds=0;
+  // Leave air between the chin pulses on the surface.
+  const bark=(age,fall,attack=32)=>age>0?(1-exp(-attack*age))*exp(-fall*age):0;
+  return sample(ctx,end,t=>{
+    const air=noise();
+    soft+=.29*(air-soft);low+=.074*(soft-low);drift+=.0023*(low-drift);
+    const intake=sin(PI*min(1,t/(reply?.51:.734)));
+    // A brief catch in the intake, then the wet nasal opening flutters.
+    // Drive its resonance with turbulent air instead of a sustained note.
+    const strain=reply?1-.68*exp(-800*(t-.212)**2):
+      1-.71*exp(-579*(t-.309)**2)-.4*exp(-21*abs(t-.472));
+    const draw=intake*strain*(1+.17*sin(67*t+sin(31*t))+2.36*drift+.54*low);
+    const open=reply?.17*bark(t-.62,12)+1.18*bark(t-gap,6.7):
+      .51*bark(t-.637,9)+.92*bark(t-gap,6,18)+.69*bark(t-1.56,7);
+    phase+=tau*pitch*(1+.148*draw+.15*open+2.48*drift+.24*low+.041*sin(38*t))/rate;
+    const fold=max(0,sin(phase+.33*sin(.5*phase+.28)+.11*soft))**6;
+    const voice=(fold-.135)*.38+.82*soft;
+    const body=(reply?.025:.009)*chest(voice)+.101*throat(voice)+.12*nose(voice)+.045*voice;
+    const rasp=airway(air)*(.229*draw+.134*open)+(reply?.222:.159)*whistle(soft)*draw;
+    // The narrow wheeze breaks down to a low grunt as the jaw drops.
+    const high=reply?388-178*t+47*draw:226-28*t+37*draw,base=reply?158:117;
+    const f=base+(high-base)*min(1,5.7*intake)+93*open;
+    folds+=tau*f*(1+1.49*drift+.078*low+.028*sin(39*t))/rate;
+    const tone=sin(folds+.1*sin(2*folds+.49)+.08*soft)+.16*sin(2*folds+.4)+.05*sin(3*folds+.17);
+    const cry=tone*((reply?.056:.048)*draw+.117*open)*(1+.25*soft+.79*low);
+    return min(1,(end-t)*7)*(body*(.316*draw+.44*open)+rasp+cry);
+  });
+}
+// Wet snort for the quieter members of the pod. A small second push
+// shakes water from the nostrils after the first breath breaks through.
+export function podHuff(ctx){
+  const nose=formant(742+113*noise(),388),chest=formant(223+32*noise(),116);
+  const gap=.247+.076*noise();
+  let air=0,wet=0;
+  return sample(ctx,.845,t=>{
+    air+=.37*(noise()-air);wet+=.106*(air-wet);
+    const puff=min(1,t*15)*exp(-6.7*t)+.24*exp(-23*abs(t-gap));
+    const flutter=.9+.16*sin(t*73+.97*sin(t*44))+.4*wet;
+    return puff*flutter*(.132*chest(wet)+.283*nose(air)+.31*air+.248*wet);
+  });
+}
+export const podLead=ctx=>wheeze(ctx,false);
+export const podReply=ctx=>wheeze(ctx,true);
+
 // A voiced call with a rising onset, broken, falling pulses and a noisy
 // breath. Pulse timing and resonance drift separately between individuals.
 export function whinny(ctx){
-  const tone=.91+random()*.15;
-  const nose=formant(1460,662),high=formant(2640,1170);
-  let phase=0,shiver=0;
-  return sample(ctx,1.26,(t,u)=>{
-    const fast=min(1,t/.15),breaks=max(0,min(1,(t-.25)*12));
-    shiver+=tau*(7.6-2.27*u+.34*sin(31*t))/rate;
-    const trem=.5+.5*sin(shiver);
-    const fundamental=(438+197*fast-327*u+35*sin(8.32*t)+breaks*(59*trem-17)+4.8*noise())*tone;
-    phase+=tau*fundamental/rate;
-    const opening=min(t*32,1)*min(1,(1-u)*3.1);
-    const pulses=1-breaks*(.87-.87*trem**.66);
-    const rasp=noise();
-    const chord=.65*sin(phase)+.29*sin(phase*2.01)+.15*sin(phase*3+.4*sin(t*17))+.06*sin(phase*5);
-    const hiss=(nose(rasp)*.39+high(rasp)*.74);
-    return (.162*chord*pulses+.17*hiss*(.31+.69*pulses))*opening*(1-.29*u);
+  // A short push of air, one strained cry, then two broken pulses that
+  // fall back into the breath. The larynx slows as pressure drops.
+  const tone=1+noise()*.057;
+  const chest=formant(344+36*noise(),160),nose=formant(917+73*noise(),214);
+  const throat=formant(1590+125*noise(),545),spray=formant(2730,1230);
+  const gap=.282+.025*noise();
+  let phase=0,rumble=0,air=0,drift=0;
+  return sample(ctx,1.01,(t,u)=>{
+    const r=noise();
+    air+=.27*(r-air);drift+=.006*(air-drift);
+    const burst=exp(-31*abs(t-.063));
+    const drive=min(1,max(0,(t-.041)*17))*min(1,max(0,(gap+.065-t)*14));
+    const catchAir=max(0,t-gap);
+    const break1=exp(-430*(catchAir-.122)**2),break2=exp(-284*(catchAir-.294)**2);
+    const open=drive+.69*break1+.42*break2;
+    const pressure=(.45*burst+.94*open+1.12*exp(-8*abs(t-gap-.486)))*(1-u**3);
+    const pitch=249+164*drive+92*break1+31*break2+139*min(t*5.1,1)-165*t;
+    phase+=tau*tone*pitch*(1+1.06*drift+.092*air+.029*sin(58*t))/rate;
+    rumble+=tau*(119-47*u+24*open+12*sin(52*t))/rate;
+    const split=sin(.5*phase+.65*sin(rumble));
+    const throatPulse=max(0,sin(phase+.24*split))**4-.187;
+    const voice=open*(throatPulse*(.67+.25*split+1.71*drift)+.09*split);
+    const effort=pressure*(.66+.18*sin(rumble))*(.48*r+.69*air);
+    const grain=voice+effort;
+    return .067*chest(grain)+.088*nose(grain)+.12*throat(grain)+.19*spray(effort)+
+      .096*voice+.044*effort;
   });
 }
 export function alarmSnort(ctx){

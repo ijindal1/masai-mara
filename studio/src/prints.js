@@ -274,7 +274,8 @@ export function stepMarks(root,ctx,dust){
         active.set(a.id,trace);return;
       }
       const soft=ctx.conditions?.wet;
-      const lead=hoofLead(kind);
+      // Match the cub's planted hind paws in feline.catLeg.
+      const lead=a.invitation&&a.young?-.234*tau:hoofLead(kind);
       let road;
       for(let i=0;i<legs.length;i++){
         const {foot,fore,side,feline,heavy}=legs[i];
@@ -306,10 +307,17 @@ export function stepMarks(root,ctx,dust){
           if(land&&jumping&&!soft&&fore&&a.variant){
             dust.emit(x,ctx.height(x,z),z,t,false,.41*a.size,angle);
           }
-          if(range<38||kind==='Elephant'&&range<72){
+          // The recorded lens may watch from the far side of the road.
+          // Keep the ground print relative to the jeep for suspension,
+          // but measure what we can hear from the actual viewing place.
+          const eye=ctx.log?.eye;
+          const distance=eye?hypot(x-eye.x,z-eye.z):range;
+          if(distance<38||kind==='Elephant'&&distance<72){
             const level=(a.landings!=null?(jumping&&a.variant?.58:.223):kind==='Elephant'?1.48:kind==='Hippo'?1.24:kind==='Giraffe'?1.12:feline?.27:.81)*a.size*(.7+.46*a.run);
-            ctx.impacts.push({pad:feline||heavy,cat:feline,fore,side,elephant:kind==='Elephant'?a:null,dx:x-driver.x,dz:z-driver.z,range,
-              volume:level*min(1,8/max(1,range))*(1-T.MathUtils.smoothstep(range,19,38)),grass:road>3});
+            const featured=eye&&ctx.log.entry.actors.includes(a.id);
+            const accent=featured?(feline?1.8:1.43):1;
+            ctx.impacts.push({pad:feline||heavy,cat:feline,fore,side,featured,elephant:kind==='Elephant'?a:null,dx:x-driver.x,dz:z-driver.z,range:distance,
+              volume:accent*level*min(1,8/max(1,distance))*(1-T.MathUtils.smoothstep(distance,19,38)),grass:road>3});
           }
         }
         if(lift&&!soft&&kind!=='Elephant'&&(a.run>.18||road<3.08)){

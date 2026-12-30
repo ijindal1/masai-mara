@@ -7,6 +7,7 @@ export function invitation(done,state){
     if(previous)return card('Naserian','Welcome back','Let’s pick up where we left off.','Continue my stay','resume');
     return card('Naserian','Sekenani Gate','Sit up front with me. If you see anything, just say the word and I’ll pull over.','Ride to camp','start');
   }
+  if(state.reportHome?.kind==='intro')return card('Naserian',state.report.land,'Shall we choose another place to start?','Back to the opening screen','back-to-trip');
   if(state.reportHome)return card('Naserian',state.report.land,'Let’s go back to where we left off.','Back to my trip','back-to-trip');
   if(state.report)return card('Naserian',state.report.land,'You can return to your own safari whenever you like.',state.report.personal?'Return to my stay':'Drive here live','back-to-road');
   if(w.active&&w.night&&w.moment==='fireside'&&!w.hasKey)return card('Peter','Fire circle','I’ll walk you to the front desk.','Walk to reception','peter');

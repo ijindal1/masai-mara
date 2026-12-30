@@ -20,11 +20,15 @@ export function surfacing(a,t){
   const exhale=max(0,cos(inhale))**10;
   const flinch=max(0,sin(inhale+.132))**8;
   const age=a.blow;
+  // Reach for air with the muzzle first. The submerged rump follows
+  // as the animal rolls level into its exhalation.
+  const reach=age==null?0:ramp(-1.53,-.83,age)*(1-ramp(-.69,-.03,age));
   const push=age==null?0:ramp(-.76,-.09,age)*(1-ramp(.05,.88,age));
   const settle=age==null?0:ramp(.13,.54,age)*(1-ramp(.54,1.13,age));
   return {
-    immersion:1.141+.024*sin(phase*.477)+swell*.734+.79*dive+low-.094*sound-.132*push+.053*settle,
-    tilt:.74*low+.069*push-.015*settle+.023*sin(.623*t+.17*phase),
+    immersion:1.141+.024*sin(phase*.477)+swell*.734+.79*dive+low-.094*sound-.132*push+.053*settle+.032*reach,
+    tilt:.74*low+.069*push-.015*settle+.023*sin(.623*t+.17*phase)+.105*reach,
+    reach,
     gesture:callOpen,ear:Math.max(flinch,.91*sound,push),
     breath:max(exhale,callOpen,push)
   };

@@ -20,6 +20,8 @@ export function firstLight({reduce,enter,returning}){
   const intro=$('intro'), kicker=intro.querySelector('.gateTag'),copy=intro.querySelector('p');
   const photograph=$('riverPhotoStart');
   photograph.querySelector('img').src=placeFrames['visit-river'];
+  const elephants=$('elephantStart');
+  elephants.querySelector('img').src=placeFrames['replay-family'];
   const hunt=$('huntStart');
   hunt.querySelector('img').src=placeFrames.hunt;
   const row=intro.querySelector('.row'),answer=returning&&copy.textContent;
@@ -87,7 +89,7 @@ export function firstLight({reduce,enter,returning}){
   const stay=()=>{if(frame)enter(frame)};
   toggle.onclick=()=>pause(!paused);
   join.onclick=stay;
-  const actions=[join,arrival,photograph,hunt,$('continueStay')];
+  const actions=[join,arrival,photograph,elephants,hunt,$('continueStay')];
   for(const button of actions){
     button.onpointerenter=()=>held=true;
     button.onpointerleave=()=>held=false;

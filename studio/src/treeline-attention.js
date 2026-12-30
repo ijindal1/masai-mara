@@ -112,6 +112,17 @@ function pair(rig,a,ctx){
   head.rotation.y+=.47*amount;
   head.rotation.z+=(index?.08:-.033)*turn;
   ears[yaw>0?0:1].rotation.y+=.59*Math.sign(yaw)*perk;
+  if(index){
+    // The near ear swivels first. Lift the chin on the next breath,
+    // letting the poll follow the neck back into the walking rhythm.
+    const listen=pulse(sec,6.21,6.53,6.81,7.26);
+    const lift=pulse(sec,6.4,6.94,7.08,7.73);
+    ears[0].rotation.y+=.58*listen;
+    ears[0].rotation.z-=.46*listen;
+    lower.rotation.z+=.065*lift;
+    upper.rotation.z+=.072*lift;
+    head.rotation.z+=.14*pulse(sec,6.53,6.99,7.14,7.58);
+  }
 }
 
 export function treelineAttention(rig,a,ctx){

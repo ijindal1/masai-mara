@@ -690,7 +690,7 @@ function grove(seed,{wood,leaves,form=null}) {
       }
     }
   }
-  function feedingShoot(){
+  function feedingShoot(whole=true){
     palettes(true);
     const end=V(-1.14,-.19,0);
     const p=V(-.47,-.031,.088),q=V(-.883,-.138,.009);
@@ -706,7 +706,12 @@ function grove(seed,{wood,leaves,form=null}) {
       }
       if(i%3===0)limb([start,start.clone().add(V(-.049,.062,0))],[.0036,.0002],4,.001,.001);
     }
-    for(let j=0;j<7;j++)fan(end,r(0,TAU),.097,.113,r(-.7,.79),1.15,.01);
+    if(whole)feedingTip(end);
+  }
+  function feedingTip(end){
+    const bud=end??V(0,0,0);
+    if(!end)leaf=new THREE.Color(0x87a84f);
+    for(let j=0;j<7;j++)fan(bud,r(0,TAU),end?.097:.116,end?.113:.138,r(-.7,.79),1.15,.01);
   }
   // A wandering lateral limb at the lower edge of a fig canopy. Each
   // spray hangs from a real fork so the silhouette works looking up too.
@@ -732,7 +737,7 @@ function grove(seed,{wood,leaves,form=null}) {
     }
     for(let n=0;n<13;n++)fan(path.at(-1),n*2.4,.39,.291,r(-.79,.74),1.38,.12,true);
   }
-  return {acacia,reducedTree,distant,scrub,thorn,riverside,overWater,feedingShoot,figBough};
+  return {acacia,reducedTree,distant,scrub,thorn,riverside,overWater,feedingShoot,feedingTip,figBough};
 }
 
 // A clump of succulents. The tightly rolled new leaves stand upright at the

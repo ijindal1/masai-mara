@@ -79,7 +79,7 @@ const visited=new Set();
 const tracks=new WeakMap();
 const aim=new T.Vector3(),delta=new T.Vector3();
 export const closePatch={x:0,z:0,strength:0};
-export function groundContact(eye,items,light,zoom=1,lens=0,column=null){
+export function groundContact(eye,items,light,zoom=1,lens=0,column=null,report){
   eye.getWorldPosition(world);
   closePatch.strength=0;
   let focus=0;
@@ -122,28 +122,48 @@ export function groundContact(eye,items,light,zoom=1,lens=0,column=null){
     // distance rule when the binoculars are lowered.
     if(closePatch.strength>.43&&edge<35)rig.castShadow=true;
     const turn=rig.rotation.y,c=cos(turn),s=sin(turn),scale=rig.scale.x;
-    const fall=1-T.MathUtils.smoothstep(edge,35,46);
+    let fall=1-T.MathUtils.smoothstep(edge,35,46);
     const [length,width,toe]=base;
     active=true;
-    if(target.animal?.perch||target.animal?.jump)continue;
-    press(x,z,c,s,scale*length,scale*width,183*fall,93*fall);
+    const a=target.animal;
+    if(a?.perch||a?.jump)continue;
+    const cubs=report==='cubs'&&a?.invitation,foal=report==='stripes'&&a?.shelter;
+    const gazelle=report==='gazelle'&&a?.landings!=null;
+    const leap=gazelle&&a.stot;
+    const leopard=report==='spotted'&&target.species==='Leopard';
+    if(leap){
+      // The tuft left at take-off springs up *there*, not under the
+      // airborne gazelle. Invert the same parabola used by its legs.
+      const f=a.flight,air=T.MathUtils.smoothstep(a.lift,.004,.093);
+      if(f>0&&f<.5){
+        const age=Math.sqrt(a.lift*f/(4.905*(1-f)));
+        const release=1-T.MathUtils.smoothstep(age,.02,.26);
+        if(release)press(x-a.vx*age,z-a.vz*age,c,s,.72*scale,.42*scale,0,157*air*release*fall,true);
+      }
+      fall*=1-air;
+      if(!fall)continue;
+    }
+    const fine=cubs||foal||gazelle||leopard;
+    const load=leap?a.spring/.068:leopard?a.land:0;
+    press(x,z,c,s,scale*length,scale*width,183*fall,(fine?43+105*load:93)*fall);
     // A resting cat presses a longer bed beneath the ribs and forepaws.
-    const settle=target.animal?.rest||0;
+    const settle=a?.rest||0;
     if(settle>.015&&target.species==='Lion'){
       const head=scale*.396;
-      press(x+head*c,z-head*s,c,s,scale*2.136,scale*1.486,211*fall*settle,244*fall*settle);
+      const bed=cubs?.73:1;
+      press(x+head*c,z-head*s,c,s,scale*2.136*bed,scale*1.486*bed,211*fall*settle,244*fall*settle);
       // A cat lying down has rolled and turned before settling. Blades on
       // that wider patch bend further than the animal's actual shadow.
-      press(x+head*c,z-head*s,c,s,scale*2.87,scale*2.383,51*fall*settle,181*fall*settle);
+      press(x+head*c,z-head*s,c,s,scale*2.87*bed,scale*2.383*bed,51*fall*settle,181*fall*settle);
     }
     // Keep a rushing family's flattened wake visible at the edge of
     // the field too, as the viewer lifts the binoculars.
     const nearby=1-T.MathUtils.smoothstep(edge,28,35);
-    const wake=nearby+(fall-nearby)*(target.animal?.rush||0);
-    if(wake){
-      const pads=target.animal?.padTrail;
+    const wake=nearby+(fall-nearby)*(a?.rush||0);
+    if(wake&&!leap){
+      const pads=a?.padTrail;
       if(pads)pressedPads(pads,wake);
-      trail(target.animal,x,z,c,s,scale*length,scale*width,wake*(pads?.43:1));
+      trail(a,x,z,c,s,scale*length,scale*width,wake*(pads?.43:1));
     }
     if(edge>35)continue;
     let feet=tracks.get(rig);
@@ -151,11 +171,21 @@ export function groundContact(eye,items,light,zoom=1,lens=0,column=null){
       feet=rig.skeleton.bones.filter(b=>['pad','pastern','paw'].includes(b.name));
       tracks.set(rig,feet);
     }
+    const grade=fine?Math.tan(rig.rotation.z):0;
+    const planted=gazelle?.048:fine?.084:.12,lifted=gazelle?.106:fine?.159:.49;
+    const r=fine?.117+.58*toe*scale:toe*scale+.146;
     for(const f of feet){
       f.getWorldPosition(foot);
-      const pressure=fall*(1-T.MathUtils.smoothstep((foot.y-y)/scale,.12,.49));
+      // Short paws and slender pasterns clear the ground sooner than
+      // an elephant's pad. Measure them above the tilted ground plane.
+      const along=fine?(foot.x-x)*c-(foot.z-z)*s:0;
+      const height=(foot.y-y-grade*along)/scale;
+      const pressure=fall*(1-T.MathUtils.smoothstep(height,planted,lifted));
       if(pressure<.02)continue;
-      const r=toe*scale+.146;
+      // The mare leans on her hind legs to set off, then brakes on her
+      // forelegs. Only broaden the bend under a loaded, planted hoof.
+      const push=foal?(along>0?foal.brake:foal.load)*.65:load;
+      if(push)press(foot.x,foot.z,c,s,r*1.94,r*1.66,0,215*push*pressure);
       press(foot.x,foot.z,c,s,r*1.17,r,244*pressure,231*pressure);
     }
   }

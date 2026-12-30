@@ -4,9 +4,31 @@ import {bytes} from './inline-bytes.js';
 const sources=import.meta.glob('./tracks/*.mp3',{query:'?inline',import:'default',eager:true});
 const smooth=x=>(x=Math.max(0,Math.min(x,1)),x*x*(3-2*x));
 const near=(d,lo,hi)=>1-smooth((d-lo)/(hi-lo));
+// Leave different patches of birdsong between the near sounds in
+// consecutive sightings. The recorded canopy has its own 29 s loop.
+const canopyEntry={cubs:8.6,stripes:18.32,browse:12.47,giraffe:2.4,
+  spotted:21.3,gazelle:6.95,pod:16.12};
+
 export function locationAudio(ctx,master){
   const loops={};
   let gas,wasHot=false,lastAt=-5;
+  function startLoop(c,buffer,offset=0){
+    const at=ctx.currentTime,change=!!c.source;
+    if(change){
+      c.fade.gain.setTargetAtTime(0,at,.031);
+      c.source.stop(at+.21);
+    }
+    const source=c.source=ctx.createBufferSource();
+    source.buffer=buffer;source.loop=true;
+    source.playbackRate.value=c.rate;
+    const fade=c.fade=ctx.createGain();
+    if(change){
+      fade.gain.value=0;
+      fade.gain.setTargetAtTime(1,at,.069);
+    }
+    source.connect(fade);fade.connect(c.bus);
+    source.start(at,offset%buffer.duration);
+  }
   for(const [path,data] of Object.entries(sources)){
     const name=path.split('/').at(-1).split('.')[0];
     const bus=ctx.createGain();
@@ -18,11 +40,7 @@ export function locationAudio(ctx,master){
     // then, and never issues a network request, including in a file:// tab.
     ctx.decodeAudioData(bytes(data.slice(data.indexOf(',')+1)).buffer,buffer=>{
       if(name==='aloft'){gas=buffer;return}
-      const source=c.source=ctx.createBufferSource();
-      source.buffer=buffer;source.loop=true;
-      source.playbackRate.value=c.rate;
-      source.connect(bus);
-      source.start();
+      startLoop(c,buffer,c.offset);
     },()=>{ /* The existing positional sounds can play on their own. */ });
   }
   function set(name,level,balance=0,attack=.22,rate=1){
@@ -53,8 +71,14 @@ export function locationAudio(ctx,master){
     set('gravel',pace*(.315+.17*smooth(speed/10)),0,.086,.915+.22*smooth(speed/10));
     const airLevel=mix?(mix.playing?.56+.69*mix.gusts:0)*mix.quiet:1;
     // Keep the canopy quiet through the call and the calf's approach.
-    const sec=field?.log?.sec;
-    const canopy=mix?.family?.3-.17*smooth((sec-3.42)/1.04)*near(sec,11.81,13.45):1-.64*(mix?.surge||0);
+    const log=field?.log,sec=log?.sec,trees=loops.acacia;
+    const offset=log&&!log.entry.personal&&Object.hasOwn(canopyEntry,log.entry.id)?canopyEntry[log.entry.id]:null;
+    if(trees&&offset!=null&&trees.offset!==offset){
+      trees.offset=offset;
+      if(trees.source)startLoop(trees,trees.source.buffer,offset);
+    }
+    const canopy=mix?.family?.3-.17*smooth((sec-3.42)/1.04)*near(sec,11.81,13.45):
+      (offset!=null?.61:1)*(1-.64*(mix?.surge||0));
     set('acacia',night?0:outside*(ride?.244-.091*pace:.218)*high*garden*far*airLevel*canopy,mix?.windPan,.21);
     let water=0,stream=0,herd=0,group=0;
     if(mix?.playing){

@@ -113,28 +113,29 @@ function span(t,a,b){
   if(t>b)return t-(a+b)*.5;
   return (t-a)**2/(2*(b-a));
 }
-// One animal walks out ahead of the line, checks the water, then
-// commits. Integrating the braking and release ramps leaves its final
-// approach, take-off point and first contact time exactly as before.
-const checkAt=-2.96;
+// One animal walks out ahead of the line and waits near the drop.
+// Its last steps are shorter than the followers' galloping approach.
+const checkAt=-2.96,checkSpeed=1.22,drive=-1.22,flightTime=.68,runSpeed=5.46;
 function scout(age,pause){
   if(age>=-2.57)return age;
   return hold(age+1.62,pause)-span(age,-4.91,-4.25)+span(age,-3.35,-2.57);
 }
-function checkingSteps(m,dt){
-  // Settle all four hooves before the head swings back. Keep the same
-  // stance when the first step forward starts on the other side.
-  const d=(dt-checkAt)*1.55*m.pace;
-  const plant=smooth(-1.95,-.98,d)*(1-smooth(.68,1.54,d));
+function checkingSteps(m,t,cadence){
+  // Two walking strides after the pause, then let the gallop take
+  // over. The hoof clock and the planted footprints travel together.
+  const d=(t-checkAt*m.pace)*checkSpeed+(runSpeed-checkSpeed)*span(t,drive,-flightTime);
+  const plant=smooth(-2.24,-1.69,d)*(1-smooth(drive,-1,t));
   if(!plant)return;
-  const length=1.31*m.size,steps=2;
+  const length=2*Math.PI*checkSpeed/cadence,steps=d<0?2:3;
   const x=d<0?steps*length+d:d;
-  return {steps,progress:x/length,size:m.size,long:false,plant,
+  // Lengthen the last swing to carry the hind hoof forward into the
+  // push. Without this it comes down while the animal is still walking.
+  const progress=x/length-(d>0?.27*smooth(1.22,1.88,x/length):0);
+  return {steps,progress,size:m.size,long:false,plant,
     at:{x,z:0,c:1,s:0},arc:{len:length*steps,bend:0,forward:0,side:0}};
 }
 // The last stride ends at the lip. The column clock marks the first
 // contact of the forefeet with the water, never the apex of the jump.
-const flightTime=.68;
 function path(r,m,t){
   const w=bankWidth(r,m.lane),p=m.phase;
   // u goes from the far bank to the observer's bank. The current adds a
@@ -143,10 +144,14 @@ function path(r,m,t){
   // Maintain running speed through flight. Brake in the water, losing
   // the longer stride over the first few strokes to rejoin the old track.
   const settle=smooth(.44,4.2,t);
-  const track=-w+1.14+1.55*t
-    +3.91*(span(t,-2.6,-1.1)-1.85)
-    +.91*(smooth(-2.9,-.86,t)-settle)
-    -3.39*(span(t,0,.44)-.0875+.22*settle)
+  // Measure back from first contact. End the run with the chest over
+  // the edge and the last rear hoof still planted in the damp bank.
+  const brake=3.39;
+  const approachRun=(runSpeed-1.55)*span(-t,1.1,2.6)-.91*(1-smooth(-2.9,-.86,t));
+  const leader=m.entry===0?smooth(-16,-6,t):0;
+  const finalSteps=(runSpeed-checkSpeed)*span(-t,flightTime,-drive);
+  const track=-w+1.14+brake*.0875+runSpeed*t+mix(approachRun,finalSteps,leader)
+    +1.91*(1-settle)-brake*(span(t,0,.44)+.22*settle)
     +3.32*span(t,end-1.7,end+.07)-3.64*span(t,end+2,end+5);
   // Stagger the followers. Use one increasing delay per file so neighbours
   // can't overtake each other. Leave the final run to the bank unchanged.
@@ -186,7 +191,7 @@ function stridePhase(m,t){
 }
 function sample(wave,m,dt,age,time,x,z){
   const {r}=wave;
-  const leader=m.entry===0&&age< -1.68;
+  const leader=m.entry===0&&age<0;
   if(leader)dt=scout(age,wave.pause);
   const t=(dt-m.entry)*m.pace;
   if(t< -226||t>216)return;
@@ -227,11 +232,24 @@ function sample(wave,m,dt,age,time,x,z){
     const correction=-1.36-stridePhase(m,-flightTime);
     step+=atan2(sin(correction),cos(correction))*smooth(-3.2,-.94,t)*(1-smooth(.18,1.2,t));
   }
+  let track;
+  if(leader&&t< -flightTime&&t> -16){
+    // Work backwards from the same hind-foot push as the rest of the
+    // column. Acceleration lasts half a stride. At the check the phase
+    // must be .41 of a full walk cycle (restingPhase in pasture-loop).
+    const beat=9.6/size,ramp=(-flightTime-drive)*.5;
+    const swing=2*Math.PI*(3-.41)-1.36;
+    const cadence=(swing-beat*ramp)/(-flightTime-checkAt*m.pace-ramp);
+    const push=stridePhase(m,-flightTime),delta=-1.36-push;
+    const stance=push+atan2(sin(delta),cos(delta))-swing;
+    const walk=stance+cadence*(t-checkAt*m.pace)+(beat-cadence)*span(t,drive,-flightTime);
+    step=mix(step,walk,smooth(-16,-6,t));
+    track=checkingSteps(m,t,cadence);
+  }
   const check=leader?smooth(-4.64,-4.06,age)*(1-smooth(-3.78,-3.13,age)):0;
-  const graze=leader?.464*smooth(-5.76,-4.69,age)*(1-smooth(-4.55,-3.98,age)):0;
+  const graze=leader?.55*smooth(-5.76,-4.78,age)*(1-smooth(-4.51,-3.94,age)):0;
   const brace=leader?.82*smooth(-3.84,-3.35,age)*(1-smooth(-3.28,-2.62,age)):0;
-  const look=.13*cos(.85*time+phase)-.91*check*(r.nz*r.dx-r.nx*r.dz);
-  const track=leader?checkingSteps(m,dt):undefined;
+  const look=.13*cos(.85*time+phase)-1.18*check*(r.nz*r.dx-r.nx*r.dz);
   return {id,group:wave.id,x:p.x,z:p.z,angle,speed,vx,vz,size,phase,variant,kind:'Wildebeest',young:size<.8,
     run,stride:smooth(.04,.68,speed),step,look,graze,listen:check,brace,track,stalk:0,coat,range,passage:true,
     launch,splash,crossing:t>=-1.72&&t<p.end+3.8,swim,lift,leap,impact,head,shore,submerged:swim>.35,inRiver:swim>.04,

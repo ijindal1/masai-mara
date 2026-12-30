@@ -184,13 +184,38 @@ export function hoofDust(root){
       }
     }
   }
+  // The outside hoof shears soil across the slope. The pursuing paws
+  // still have forward momentum, so their scuffs travel ahead of them.
+  // Anchor both to the planted feet even when scrubbing backwards.
+  function scuff(ctx,h,age){
+    const dt=age-h.t;
+    if(dt<0||dt>1.98)return;
+    const turn=h.kind==='cut',brake=h.kind==='check'||h.kind==='brace';
+    const weight=turn?1:brake?.84:.75;
+    const y=ctx.height(h.x,h.z);
+    const forward=brake?-.56:turn?.19:.69;
+    const side=turn?.49:0;
+    random=Math.round(h.t*1000)*7919+1783;
+    for(let i=0;i<2;i++){
+      const r=roll(),fan=side+(roll()-.5)*.53;
+      deposit(h.x,y,h.z,h.t,h.angle,forward*(.52+.44*roll()),fan,r,weight*(i?.49:.85),.78,.67);
+    }
+    if(dt<.5)for(let i=0;i<7;i++){
+      const fan=side+(roll()-.5)*.93;
+      deposit(h.x,y,h.z,h.t,h.angle,forward*(.41+.68*roll()),fan,roll(),.72*weight,.79,.74,-1);
+    }
+  }
   // A photograph can be opened at a different frame rate or run in
   // reverse. Sample the last few seconds on a fixed grid in herd time,
   // keeping only the running animals' dry contacts, not a frame history.
   const contacts=new Map();
-  let crossing;
+  let crossing,recording;
   function photograph(ctx){
     const {r,age,group}=ctx.hunt?{age:ctx.huntTime}:ctx.passage;
+    // Time zero on the river and the hunt are different patches of
+    // earth. A return to the title can reuse the same renderer.
+    const story=ctx.hunt??r;
+    if(recording!==story){contacts.clear();recording=story}
     if(!ctx.hunt)crossing??=passage(ctx.wildlifeSeed);
     clear();
     const rate=ctx.hunt?8:4;
@@ -211,8 +236,16 @@ export function hoofDust(root){
         contacts.set(tick,here);
       }
       random=Math.imul(tick,7919)+12821;
-      for(const h of contacts.get(tick))puff(h.x,h.y,h.z,t,h.angle,.79,h.force);
+      for(const h of contacts.get(tick)){
+        // Let some of the herd's displaced earth tumble at ankle height.
+        // Only the finer fraction crosses the path of the pursuing cat.
+        if(ctx.hunt&&(tick&1)){
+          deposit(h.x,h.y,h.z,t,h.angle,.23+.49*roll(),(roll()-.5)*.68,
+            roll(),1.05*h.force,.84,.57);
+        }else puff(h.x,h.y,h.z,t,h.angle,.79,h.force);
+      }
     }
+    if(ctx.hunt?.contacts)for(const hit of ctx.hunt.contacts)scuff(ctx,hit,age);
     clock.value=age;
   }
   return {
@@ -228,7 +261,7 @@ export function hoofDust(root){
       if(photo&&Number.isFinite(photo.huntTime??photo.passage?.age)){
         t=photo.huntTime??photo.passage.age;
         photograph(photo);
-      }else if(crossing){clear();contacts.clear();crossing=null}
+      }else if(crossing||recording){clear();contacts.clear();crossing=recording=null}
       if(t<clock.value||!day.dust||t-latest>lifetime)clear();
       clock.value=t;amount.value=day.dust;
       dust.visible=geo.instanceCount>0;

@@ -6,31 +6,31 @@
 #reportProgress{display:block;height:100%;width:100%;background:#ffdf98;transform-origin:left}
 #reportUI button{height:42px;width:auto;padding-inline:17px;font-size:14px}
 #reportUI .row{gap:8px}
-#reportUI[data-current=family]{position:relative}
+#reportUI[data-orbit]{position:relative}
 #game #reportUI #reportOrbit{position:absolute;bottom:0;left:calc(100% + 8px);gap:7px}
 #game #reportUI #reportOrbit[aria-pressed=true]{background:var(--canvas);color:var(--ink)}
 #game #reportUI #reportOrbit svg{width:21px;height:21px;flex:none}
 [data-report]:not([data-mode=camera]) #game:has(#reportOrbit[aria-pressed=true]) #view{cursor:grab}
 [data-report]:not([data-mode=camera]) #game:has(#reportOrbit[aria-pressed=true]) #view:active{cursor:grabbing}
 @media (min-aspect-ratio:1) {
-  /* Keep the navigation in the open sky to the left of the mother. */
-  [data-report] #game:has(#reportUI[data-current=family]) header{justify-content:flex-start}
-  [data-report] #game:has(#reportUI[data-current=family]) nav :is(#plans,#atlasOpen,#studyLens) span{display:none}
+  /* Keep the navigation together in the sky above the action. */
+  [data-report] #game:has(#reportUI[data-orbit]) header{justify-content:flex-start}
+  [data-report] #game:has(#reportUI[data-orbit]) nav :is(#plans,#atlasOpen,#studyLens) span{display:none}
 }
 @media (max-width:780px) {
-  #game #reportUI[data-current=family]{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:13px;max-width:100%}
-  #game #reportUI[data-current=family] :is(#reportTag,#reportTitle,#reportLabel,.row){grid-column:1/-1}
-  #game #reportUI[data-current=family] #runningTime{margin-block:28px}
+  #game #reportUI[data-orbit]{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:13px;max-width:100%}
+  #game #reportUI[data-orbit] :is(#reportTag,#reportTitle,#reportLabel,.row){grid-column:1/-1}
+  #game #reportUI[data-orbit] #runningTime{margin-block:28px}
   #game #reportUI #reportOrbit{position:static;width:86px;justify-content:center}
 }
-/* Leave the grass clear around the little one's feet as it runs.
+/* Let the scene title recede as the action starts.
    Keep the transport controls and timeline in the same place. */
 @media (min-aspect-ratio: 1) {
-  #reportUI[data-current=family] :is(#reportTitle,#reportTag,#reportLabel){transition:opacity .62s}
+  #reportUI[data-orbit] :is(#reportTitle,#reportTag,#reportLabel){transition:opacity .62s}
   #reportUI[data-clear] :is(#reportTitle,#reportTag,#reportLabel){opacity:0}
 }
 @media (prefers-reduced-motion:reduce) {
-  #reportUI[data-current=family] :is(#reportTitle,#reportTag,#reportLabel){transition:none}
+  #reportUI[data-orbit] :is(#reportTitle,#reportTag,#reportLabel){transition:none}
 }
 #reportToggle{min-width:83px}
 [data-report] :is(#dashboard,#company,#uturn,#aerial,#pedals,#lightButton,#watchNight){display:none!important}

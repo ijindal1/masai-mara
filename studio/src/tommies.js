@@ -53,12 +53,16 @@ export function stotClock(n,m){
 
 // Rather than stretching a leap to fill the length of the pasture,
 // brake after the last landing. Resume the walk on the same trail.
-function afterDisplay(n,stop,duration){
-  const coast=1.21,rest=3.62;
+const coast=1.21,rest=3.62,lastStep=.26,gatherTime=.82;
+function afterDisplay(n,stop,duration,gather){
   if(n<=stop||duration<stop+rest+8)return n;
   const t=n-stop;
-  if(t<coast)return stop+t-t*t/(2*coast);
-  const at=stop+coast*.5;
+  if(t<coast-(gather?lastStep:0))return stop+t-t*t/(2*coast);
+  // Let one doe take a shorter gathering step before she stands.
+  // Match the incoming speed and rejoin the same route after the pause.
+  const at=stop+coast*.5+(gather?lastStep*(gatherTime-lastStep)/(2*coast):0);
+  const left=coast-lastStep+gatherTime-t;
+  if(gather&&left>0)return at-lastStep*left*left/(2*coast*gatherTime);
   if(t<=coast+rest)return at;
   const u=t-coast-rest,ramp=1.83;
   const rate=(duration-at)/(duration-stop-coast-rest-ramp*.5);
@@ -101,6 +105,7 @@ export function gazelles(h,age,time,active,x,z,ctx){
     for(const m of h.gazelles)breakAway(l,from,to,l.refuge,m,age,time,active,x,z);
     return;
   }
+  const view=ctx?.log?.entry.id==='gazelle'?ctx.log.entry.actors:null;
   for(const m of h.gazelles){
     const warned=close?c.alarm+m.delay:Infinity;
     const stot=close&&cos(away)<.24&&len>24&&m.phase<5.59;
@@ -111,12 +116,27 @@ export function gazelles(h,age,time,active,x,z,ctx){
     const f={start,duration,ease,len};
     const n=age-start;
     const {end,landings,launches}=stotClock(n,m);
-    const distance=u=>path(f,stot?start+afterDisplay(u,end+.26+.055*m.phase,duration):start+u);
+    const stop=end+.26+.055*m.phase,gather=stot&&view?.[1]===m.id&&duration>=stop+rest+8;
+    const distance=u=>path(f,stot?start+afterDisplay(u,stop,duration,gather):start+u);
     const d=distance(n),speed=(distance(n+.024)-distance(n-.024))/.048;
     const u=from.x+m.x+d*fx,v=from.z+m.z+d*fz;
     if(hypot(u-x,v-z)>202)continue;
     const b=stot?bound(n,m):{lift:0,sink:0,stiff:0};
+    // For the close view, load the hocks while the four hooves are
+    // still planted. The first acceleration ramp travels half as far
+    // as a full-speed stride. Match it exactly until the feet lift.
     const moving=smooth(.035,.54,speed);
+    let coil=0,brace=(b.sweep||0)*speed/m.size,turnAway=moving;
+    if(stot&&view&&n>-.15&&n<ease+.11){
+      const release=smooth(ease,ease+.11,n);
+      coil=smooth(-.15,-.024,n)*(1-release);
+      // Bring the gaze around before the push. The speed ramp alone
+      // would swing the head from alarm to departure in two frames.
+      turnAway=smooth(-.15,ease,n);
+      if(n<ease)b.sink=.05*m.size*smooth(-.15,0,n)*(1-smooth(0,ease,n));
+      b.stiff=max(b.stiff,coil);
+      brace+=(-min(d,.5*ease*len/(duration-ease))/m.size-brace)*(1-release);
+    }
     const attention=close?smooth(warned,warned+.32,age)*(1-smooth(start,start+1.31,age)):0;
     const scan=smooth(.59,.93,sin(.486*time+m.phase*5.6)+.19*sin(.89*time+m.phase));
     const gaze=max(attention,scan);
@@ -137,11 +157,20 @@ export function gazelles(h,age,time,active,x,z,ctx){
     const still=stot?smooth(end+1.36,end+2.08,n)*(1-smooth(end+4.46,end+5.1,n)):0;
     const cruise=len/(duration-ease);
     const metres=1.014+.806*smooth(1.58,3.74,cruise);
+    const since=n-stop-coast,ageStep=since+lastStep;
+    // The buck brakes on the opposite diagonal. Leave the last forefoot
+    // out in front until the hind legs have caught up with the body.
+    const brake=stot&&view?.[0]===m.id&&duration>=stop+rest+8&&since>=-.48&&since<.64;
+    const collect=brake||gather&&ageStep>=0&&ageStep<gatherTime?
+      {age:brake?since+.48:ageStep,remaining:(distance(stop+coast+1)-d)/m.size,brake}:null;
+    // The nearer ear catches a sound before the buck checks across
+    // the herd. Keep the doe watching where the alarm came from.
+    const check=stot&&view?.[0]===m.id&&since>.5&&since<3.1?since:0;
     active.push({
       id:m.id,kind:tommy,variant:m.buck,group:'t'+h.id,phase:m.phase,young:m.young,size:m.size,
       x:u,z:v,speed,vx:speed*fx,vz:speed*fz,angle,graze:(1-gaze)*(1-still)*(1-moving)*(1-stepping)*(1-shuffle)*(.958+.042*cos(.7*time+m.phase)),
-      stride:moving,shuffle,look:head*attention*(1-moving)+.34*scan*sin(.47*time+m.phase)-.71*still,run,stalk:0,
-      listen,still,flight:b.flight,brace:(b.sweep||0)*speed/m.size,
+      stride:moving,shuffle,look:head*attention*(1-turnAway)+.34*scan*sin(.47*time+m.phase)-.71*still,run,stalk:0,
+      listen,still,flight:b.flight,brace,coil,collect,check,
       metres,landings:stot?landings:0,launches:stot?launches:0,step:m.phase+pivotSteps+d*tau/(metres*m.size),stot:!!b.stiff,stiff:b.stiff,spring:b.sink,lift:b.lift,
       threat:attention>.17||b.stiff>.02,alarm:false,rest:0,
       activity:b.stiff>.03?'stot':attention>.21?'alert':moving>.2?'travel':scan>.7?'watch':'feed'

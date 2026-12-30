@@ -6,11 +6,12 @@ const count=7,waders=6,impulses=12;
 export function poolRings(){
   const centres=Array.from({length:count},()=>new Vector4());
   const motion=Array.from({length:count},()=>new Vector4());
+  const breath=new Float32Array(count);
   const used={value:0},bodyCount={value:0},wakeCount={value:0};
   const bodies=Array.from({length:waders},()=>new Vector4());
   const toes=Array.from({length:4*waders},()=>new Vector4());
   const traces=Array.from({length:impulses},()=>new Vector4());
-  return {uniforms:{podPoses:{value:centres},podPace:{value:motion},podCount:used,
+  return {uniforms:{podPoses:{value:centres},podPace:{value:motion},podBreath:{value:breath},podCount:used,
       wadeBodies:{value:bodies},wadeToes:{value:toes},wadeCount:bodyCount,impactSites:{value:traces},impactCount:wakeCount},
     begin(){used.value=bodyCount.value=wakeCount.value=0},
     ankles(a,time){
@@ -25,12 +26,14 @@ export function poolRings(){
     add(a,angle,time,dip){
       if(used.value===count)return;
       const i=used.value++,k=1/a.size;
+      breath[i]=a.blow??-5;
       centres[i].set(a.x,a.z,Math.cos(angle)*k,-Math.sin(angle)*k);
       motion[i].set(time%500+a.phase,dip,a.stride,a.dive||a.submerge||0);
     }};
 }
 export const ringUniforms=`
   uniform vec4 podPoses[${count}],podPace[${count}];
+  uniform float podBreath[${count}];
   uniform int podCount,wadeCount,impactCount;
   uniform vec4 wadeBodies[${waders}],wadeToes[${4*waders}],impactSites[${impulses}];
 `;
@@ -111,6 +114,27 @@ export const ringSurface=`
     }else{
       wake+=direction*fall*(.103*ripple+.153*meniscus);
       wakeLight=max(wakeLight,.216*max(0.,churn)*rise*fall*(.58+.42*cycle.z));
+      // A submerged animal displaces the surface a little ahead of its
+      // nose. The patches of air widen, break, then give way to the snout.
+      float age=podBreath[j];
+      if(age> -3.74 && age< -.16){
+        float lift=smoothstep(-3.74,-.62,age);
+        float rise=smoothstep(-3.74,-2.98,age)*(1.-smoothstep(-.81,-.16,age));
+        vec2 b=local-vec2(1.02+.72*lift,.15*sin(4.8*age+t*.06));
+        b+=.06*wind+.048*tiny;
+        float dist=length(b*vec2(.81,1.));
+        float rim=.125+.19*lift+.038*sin(10.6*age);
+        float swell=rise*(1.-smoothstep(rim*.28,rim+.24,dist));
+        float boil=swell*(.48+.52*lift);
+        float ridge=exp(-16.*abs(dist-rim));
+        vec2 air=texture2D(currentNoise,.86*b+.09*wind+vec2(.128,-.169)*age).rg-.5;
+        float bubbles=smoothstep(.09,.36,1.26*air.x+.71*air.y+.24*tiny.x+.23*wind.y);
+        vec2 radial=(u*b.x+v*b.y)/(.046+dist);
+        wake+=boil*(.27*radial*ridge+.39*tiny+.17*wind+.48*air);
+        wakeLight=max(wakeLight,boil*(.105*ridge+.55*bubbles));
+        rimFoam=max(rimFoam,boil*(.13*ridge+.42*bubbles));
+        waterShade=max(waterShade,.45*boil*(1.-bubbles));
+      }
     }
     float flecks=smoothstep(.12,.568,tiny.x+.56*wind.y-.46*tiny.y);
     rimFoam=max(rimFoam,(croc?.14:.24+.56*cycle.z)*flecks*(.6*meniscus+.28*wave*puff)*depth);

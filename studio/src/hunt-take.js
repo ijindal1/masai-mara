@@ -135,12 +135,15 @@ export function composeHunt(ctx,camera,aspect,state,hunt,sample){
     const turn=ease(hunt.switchTime-.64,hunt.switchTime+.74,t);
     const dx=mix(prior.x,next.x,turn)-cat.x,dz=mix(prior.z,next.z,turn)-cat.z;
     const arc=mix(.26+u*.97,.074+u*.26,portrait);
-    const yaw=arc-PI/2-atan2(dz,dx);
-    const gap=hypot(dx,dz);
-    const along=gap*cos(arc),across=gap*sin(arc);
+    // Settle onto the original line of travel. Following the changing
+    // bearing here would pan away the very swerve that saves the zebra.
+    const peel=hunt.escape?ease(hunt.escape.t-2.09,hunt.escape.t-.04,t):0;
+    const yaw=mix(arc-PI/2-atan2(dz,dx),(hunt.escape?.angle??0)-.86-.56*portrait,peel);
+    const along=-dx*sin(yaw)-dz*cos(yaw),across=dx*cos(yaw)-dz*sin(yaw);
     const distance=8.9+along*.56+4.8*u+portrait*4;
-    const pitch=.067+.053*sin(PI*u)+.071*portrait;
-    const gate=max(4.92,(across+3.6-portrait*1.3+sin(arc)*1.7)/aspect/.89,along*pitch+4.3);
+    const pitch=mix(.067+.053*sin(PI*u)+.071*portrait,.366+.092*portrait,peel);
+    const room=3.6-portrait*1.3+sin(arc)*1.7-(1.19-.71*portrait)*peel;
+    const gate=max(4.92+(.49+5.86*portrait)*peel,(Math.abs(across)+room)/aspect/.89,along*pitch+4.3);
     const weight=.47-.11*along/distance;
     const x=cat.x+dx*weight,z=cat.z+dz*weight;
     frame(x,ctx.height(x,z)+.8,z,yaw,pitch,distance,gate);

@@ -95,6 +95,71 @@ assert(gap(byId(switchTime,finalId))<gap(byId(switchTime,originalId)));
 assert.equal(byId(duration,lionId).speed,0);
 assert(sample(duration).distance>40);
 
+// Use the same ground plane as the field renderer. Check the actual
+// wrists and pasterns, including while the body turns over a planted leg.
+function feet(rig,a,t){
+  const {mesh}=rig,{size,angle,x,z}=a,w=.57*size;
+  const dx=w*Math.cos(angle),dz=-w*Math.sin(angle);
+  const front=ctx.height(x+dx,z+dz),rear=ctx.height(x-dx,z-dz);
+  mesh.position.set(x,(front+rear)*.5-.009,z);
+  mesh.scale.setScalar(size);
+  mesh.rotation.set(0,angle,Math.atan((front-rear)/(2*w)),'YXZ');
+  rig.pose(t,a.graze,a.stride,a.step,a.look,a.run,a.stalk,a,ctx.height);
+  mesh.updateMatrixWorld();
+  return mesh.skeleton.bones.filter(b=>b.name===(a.kind==='Lion'?'paw':'pastern'))
+    .map(b=>b.getWorldPosition(new Vector3()));
+}
+let last;
+for(let tick=0;tick/90<first.fleeAt-alarm;tick++){
+  const t=alarm+tick/90,hooves=feet(preyRig,byId(t,firstId),t);
+  if(last){
+    const travel=hooves.map((p,i)=>p.distanceTo(last[i]));
+    assert(Math.max(...travel)*90<7,'A hoof whipped around the standing zebra');
+    if(t<first.fleeAt-.09)assert(Math.min(...travel)<.001,'No foot took the load');
+    assert(hooves[0].distanceTo(hooves[1])>.2&&hooves[2].distanceTo(hooves[3])>.2,'Hooves crossed');
+  }
+  last=hooves;
+}
+assert(distance(first,byId(first.fleeAt,firstId))>.15,'The shoulders must travel through the turn');
+
+const {contacts}=hunt,[cut,pushOff,check,brace]=contacts;
+assert.deepEqual(contacts.map(c=>c.kind),['cut','push','check','brace']);
+assert(switchTime<cut.t&&cut.t<pushOff.t&&pushOff.t<check.t&&check.t<brace.t);
+const runner=mammal('Zebra',byId(0,finalId).phase,new MeshBasicMaterial());
+for(const hit of contacts){
+  const a=byId(hit.t,hit.id),rig=hit.id===lionId?catRig:runner;
+  const foot=feet(rig,a,hit.t)[{cut:3,push:1,check:0,brace:2}[hit.kind]];
+  assert(distance(foot,hit)<.015&&foot.y-ctx.height(foot.x,foot.z)<.08,'The dust missed a planted foot');
+  assert((a.brace??a.lock)>.25,'The strike needs to carry weight');
+}
+const enter=byId(cut.t,finalId),out=byId(check.t,finalId);
+assert(out.angle-enter.angle>.4&&Math.abs(out.speed-enter.speed)<.1,'The runner must change line without a speed boost');
+assert(ctx.height(out.x,out.z)<ctx.height(out.x,enter.z),'The opening should take the zebra downhill');
+const committed=byId(check.t,lionId);
+assert(Math.abs(committed.angle-byId(cut.t,lionId).angle)<.04&&committed.look>.3,'The eyes follow before the shoulders');
+assert(byId(brace.t,lionId).speed<committed.speed-1,'The second landing must check the chase');
+
+// Keep both paths in frame without following the zebra's change of yaw.
+for(const aspect of [.46,1.78]){
+  const camera=new PerspectiveCamera(30,aspect);
+  let lastBearing;
+  for(let t=cut.t-.25;t<finish+1.94;t+=1/60){
+    const state={time:t,mode:'film',spin:0,tilt:0,zoom:1};
+    composeHunt(ctx,camera,aspect,state,hunt,sample(t));
+    camera.updateMatrixWorld();camera.updateProjectionMatrix();
+    if(lastBearing)assert(lastBearing.angleTo(camera.quaternion)<.01,'The camera chased the swerve');
+    lastBearing=camera.quaternion.clone();
+    for(const id of [lionId,finalId]){
+      const a=byId(t,id),reach=id===lionId?1.1:1.5;
+      for(const d of [-reach,reach]){
+        const p=new Vector3(a.x+d*Math.cos(a.angle),ctx.height(a.x,a.z)+(d>0?1.8:0),a.z-d*Math.sin(a.angle));
+        p.project(camera);
+        assert(Math.max(Math.abs(p.x),Math.abs(p.y))<.92,'The chase was cropped on the escape');
+      }
+    }
+  }
+}
+
 // Check each step, including the turn, top speed and braking. Reconstruct
 // the encounter in a fresh simulation and compare in reverse order.
 let margin=Infinity,previous;
@@ -126,6 +191,7 @@ for(let tick=0;tick<=duration*60;tick++){
 assert.equal(margin,hunt.margin);
 assert(margin>3&&margin<6);
 const replay=createHunt(ctx);
+assert.deepEqual(replay.contacts,contacts,'The ground strikes changed on replay');
 for(let i=frames.length-1;i>=0;i--)assert.deepEqual(replay.sample(i/4),frames[i]);
 const changed=other=>herd.some(m=>distance(byId(14,m.id),other.sample(14).animals.find(a=>a.id===m.id))>1);
 assert(changed(createHunt({...ctx,height:()=>0})),'Elevation must influence escape routes');

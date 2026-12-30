@@ -4,6 +4,9 @@ import {loadRelief,dist} from '../../studio/src/reserve.js';
 import {newSafari} from '../../studio/src/roam.js';
 import {weather} from '../../studio/src/conditions.js';
 import {startReport,getReport,moveToFrame} from '../../studio/src/radio.js';
+import {Vector3,MeshBasicMaterial} from 'three';
+import {newMammal} from '../../studio/src/herds-animals.js';
+import {makeGazelle} from '../../studio/src/gazelle.js';
 import {surfacing} from '../../studio/src/surfacing.js';
 import {wildlifeCues} from '../../studio/src/wildlife-cues.js';
 
@@ -50,6 +53,33 @@ for(let frame=6*24+1;frame<=15*24;frame++){
 for(const a of gazelles(25))assert(a.speed===0&&a.landings===2);
 assert.deepEqual(gazelles(10),waiting,'Seeking changed the resting pose');
 
+// A final half-step under the buck comes after the doe has gathered
+// her forefeet. Sample the posed joints so sliding cannot be hidden
+// behind a smooth body path, a stationary root or the grass.
+const pair=gazelles(8.55),startTime=getReport('gazelle').start;
+const gazelleRigs=pair.map(a=>makeGazelle(a.phase,new MeshBasicMaterial(),a.variant));
+function toes(t,i=0){
+  const a=gazelles(t)[i],{mesh,pose,legs}=gazelleRigs[i];
+  pose(startTime+t,a.graze,a.stride,a.step,a.look,a.run,0,a);
+  mesh.position.set(a.x,0,a.z);
+  mesh.rotation.y=a.angle;
+  mesh.scale.setScalar(a.size);
+  mesh.updateMatrixWorld();
+  return legs.map(({foot})=>foot.getWorldPosition(new Vector3()));
+}
+const planted=toes(8.7),standing=toes(9.7);
+for(const t of [8.8,8.95,9.1,9.2,9.29]){
+  const feet=toes(t);
+  assert(feet[1].distanceTo(planted[1])<.002,'Buck slid on its extended forefoot');
+  if(t<9)assert(feet[3].distanceTo(planted[3])<.002,'Buck dragged the resting hind hoof');
+}
+const gather=toes(9.44);
+assert(gather[1].y-standing[1].y>.044&&planted[1].distanceTo(standing[1])>.1);
+assert(gather[0].distanceTo(standing[0])<.002&&gather[2].distanceTo(standing[2])<.002);
+assert(toes(9.15)[3].y-standing[3].y>.038,'Missing hind leg swing');
+assert(toes(9.44,1)[1].distanceTo(toes(9.7,1)[1])<.002,'Doe matched the buck’s last step');
+assert.deepEqual(toes(9.44),gather,'Seeking changed the supporting diagonal');
+
 // Compare the breath with the same water level, swell and call but no blow.
 const pod=replay('pod',15),start=getReport('pod').start;
 const calls=pod(5).map(a=>5-a.blow);
@@ -57,6 +87,24 @@ assert(calls[1]>calls[0]+2.34,'The second hippo answered before the first finish
 for(const [i,at] of calls.entries()){
   const below=pod(at-1.4)[i];
   assert(below.waterborne&&below.submerge>.95&&below.call<0);
+  // Sample the deformed skin at the waterline. A rising head should
+  // break the surface before the back, even on the smaller responder.
+  const t=at-.74,a=pod(t)[i];
+  const {mesh,pose}=newMammal('Hippo',a.phase,new MeshBasicMaterial(),a.variant,false);
+  const s=a.surfacing=surfacing(a,start+t);
+  a.inWater=1;
+  mesh.position.set(0,.025-s.immersion*a.size,0);
+  mesh.scale.setScalar(a.size);
+  pose(start+t,0,a.stride,a.step,a.look,a.run,0,a);
+  mesh.updateMatrixWorld();
+  const point=new Vector3();
+  let face=-Infinity,back=-Infinity;
+  for(let v=0;v<mesh.geometry.attributes.position.count;v++){
+    mesh.getVertexPosition(v,point).applyMatrix4(mesh.matrixWorld);
+    if(point.x<.85*a.size)back=Math.max(back,point.y);
+    else face=Math.max(face,point.y);
+  }
+  assert(face>.005&&back<-.01&&s.reach>.95,'Hippo surfaced flat or back first');
   for(const offset of [0,.65,1.3]){
     const t=at+offset,a=pod(t)[i];
     const response=surfacing(a,start+t),base=surfacing({...a,blow:undefined},start+t);
@@ -73,14 +121,17 @@ for(const [i,at] of calls.entries()){
 
 // Check the first frame crossing each cue, including exact frame boundaries.
 const beats={
-  cubs:[2.02,5.49,5.72,7.79,8.23,9.78,13.46],stripes:[2.83,3.57,6.3,9.98,11.42],
+  cubs:[2.02,5.49,5.72,7.79,8.23,9.78,11.32,13.46],stripes:[.94,1.68,4.45,6.17,10.31,11.14],
   browse:[5.16,6.88,7.69,10.62],giraffe:[4.12,6.31],spotted:[1.5,4.2,9.42,12.97,14.7],
-  gazelle:[3.32,5.84,8.88,10.08],hunt:[3.5],passage:[1.87]
+  gazelle:[3.32,5.84,8.88,10.08],hunt:[3.5,13.064,13.221,13.784,14.378],passage:[1.87]
 };
 for(const [id,times] of Object.entries(beats))for(const fps of [12,24,30,48,60,120]){
   const entry=getReport(id),creatures=(entry?.actors??['leader']).map(id=>({id}));
   const view={creatures,log:entry&&{entry,sec:0},animalTime:100};
-  if(id==='hunt')view.hunt={lionId:creatures[0].id,alarm:104.23};
+  if(id==='hunt')view.hunt={lionId:creatures[0].id,alarm:104.23,
+    contacts:['cut','push','check','brace'].map((kind,i)=>({
+      kind,id:creatures[i<2?1:0].id,t:100+[13.064,13.221,13.784,14.158][i],x:i,z:-1
+    }))};
   if(id==='passage')view.passage={leader:'leader',age:-5};
   const dt=1/fps,heard=[];
   for(let n=1;n<=(entry?.length??4)*fps;n++){

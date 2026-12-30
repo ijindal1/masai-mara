@@ -65,6 +65,7 @@
           // Fall back to 'scene' until the endpoint acknowledges a new category.
           if (r.ok && r.headers?.get('X-Mara-Hunt-Entry') === '1') supported.add('hunt');
           if (r.ok && r.headers?.get('X-Mara-Elephant-Entry') === '1') supported.add('elephants');
+          if (r.ok && r.headers?.get('X-Mara-Wildlife-Entry') === '1') supported.add('wildlife');
           if (r.ok && r.headers?.get('X-Mara-River-Entries') === '1') supported.add('river-photo').add('river-link');
           if (sent !== version) return;
           if (r.status >= 500) lost();
@@ -111,6 +112,9 @@
       },
       elephants() {
         if (!entered) route = 'elephants';
+      },
+      wildlife() {
+        if (!entered) route = 'wildlife';
       },
       riverPhoto(fromLink) {
         if (!entered) route = fromLink === true ? 'river-link' : 'river-photo';

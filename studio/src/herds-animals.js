@@ -227,13 +227,13 @@ export function newMammal(species,seed,mat,variant,cub=false){
       mat.userData.time=t;
       let asleep=animateFace(f,a,state,run,stalk,rest);
       if(state.invitation){
-        const {tap,ask,listen,sleep,greet}=state.invitation;
-        asleep=sleep;
-        f.blink.scale.y=Math.max(.071,(1-.91*sleep)*(1-.47*greet));
+        const {pair:{tap,ask,listen,mew,greet,nudge},sleep,wake}=state.invitation;
+        asleep=1-wake;
+        f.blink.scale.y=Math.max(.071,(1-.93*sleep)*(1-.21*greet));
         f.blink.position.y=.199-.00255*(1-f.blink.scale.y);
-        f.ears[0].rotation.y+=cub?.39*ask:.82*listen;
-        f.ears[1].rotation.y-=cub?.32*tap:.35*listen;
-        f.mandible.rotation.z=cub?-.015-.179*ask:-.009-.063*greet;
+        f.ears[0].rotation.y+=cub?.39*ask+.17*mew:.82*listen;
+        f.ears[1].rotation.y-=cub?.32*tap+.37*nudge:.35*listen+.18*nudge;
+        f.mandible.rotation.z=cub?-.009-.231*mew:-.009-.056*listen;
       }
       settling=asleep;
       flexSpine(spine,step,stride,run,rest,stalk,cub);
@@ -308,6 +308,13 @@ export function newMammal(species,seed,mat,variant,cub=false){
         body.position.y+=.024*supported-.028*rest;
         body.position.y-=.081*(state.land||0)+.065*(state.tension||0);
         body.rotation.z-=.075*(state.land||0);
+        if(state.landing){
+          // Pivot on the planted forepaws as the hocks settle behind.
+          const h=state.landing.lift;
+          body.rotation.z-=.228*h;
+          body.position.y+=.102*h;
+          head.rotation.z+=.084*h;
+        }
       }else head.scale.setScalar(1);
       if(!spotted){
         const high=rest*(1-asleep)*(1-(state.nuzzle||0))*(1-(state.young?.67:0));
@@ -316,20 +323,23 @@ export function newMammal(species,seed,mat,variant,cub=false){
         head.rotation.z-=.04*high;
       }
       if(state.invitation){
-        const {tap,ask,greet,wake}=state.invitation;
+        const {pair:{tap,ask,arc,greet,mew,bow,handover,nudge,watch},fold}=state.invitation;
         if(cub){
-          // Lower the head beside the first paw. On the second attempt
-          // reach higher, then tip one cheek into the mother's muzzle.
-          body.rotation.z+=.017*ask-.065*tap;
-          head.rotation.y=-.24*(1-wake)+.083*ask-.108*greet+.056*sin(1.8*a);
-          head.rotation.z=-.093-.072*(1-greet)-.158*tap-.123*ask-.039*greet+.042*sin(2.21*a);
-          head.rotation.x+=.126*tap-.187*greet;
-          head.position.x+=.036*tap+.061*ask-.014*greet;
+          // Rock back over the haunches before bending the elbows.
+          body.rotation.z+=.017*ask-.065*tap+.23*fold;
+          body.position.y-=.104*fold;
+          body.position.z-=.064*(ask+tap);
+          const bowing=bow*(1-handover);
+          head.rotation.y=.119*ask-.085*greet-.119*watch+.056*sin(1.8*a);
+          head.rotation.z=-.165-.195*watch-.083*tap-.046*ask+.18*mew-.36*bowing-.23*fold+.028*sin(2.21*a)+.077*nudge+.037*arc;
+          head.rotation.x=.126*tap-.14*greet-.077*nudge;
+          head.position.x+=.036*tap+.061*ask-.014*greet+.044*nudge;
         }else{
-          head.rotation.y=.241-.224*greet+.035*sin(1.5*a);
-          head.rotation.z=.023+.108*wake+.043*sin(2.8*a)*greet;
-          head.rotation.x+=.137*greet;
-          head.position.x+=.066*greet;
+          const {wake}=state.invitation;
+          head.rotation.y=.241-.198*greet+.015*sin(1.5*a);
+          head.rotation.z=.023+.126*wake+.095*bow+.012*sin(2.8*a)+.029*nudge;
+          head.rotation.x=.137*greet+.065*nudge;
+          head.position.x+=.034*greet;
           head.position.y-=.023*wake;
         }
       }
@@ -366,9 +376,9 @@ export function newMammal(species,seed,mat,variant,cub=false){
       body.rotation.z=.018*sin(step*2)*stride;
       head.rotation.z+=.02*stride*sin(step*2+.7)-.077*(1-(state.inWater||0));
       if(state.inWater){
-        const {gesture=0,tilt=0,ear=0}=state.surfacing||{};
+        const {gesture=0,tilt=0,ear=0,reach=0}=state.surfacing||{};
         body.rotation.z+=state.inWater*tilt;
-        head.rotation.z+=state.inWater*(.143-.17*tilt+.031*sin(.71*a)+.137*gesture);
+        head.rotation.z+=state.inWater*(.143-.17*tilt+.031*sin(.71*a)+.137*gesture+.113*reach);
         head.rotation.y+=state.inWater*.067*sin(a*.513);
         f.jaw.rotation.z-=.202*gesture;
         f.ears[0].rotation.x=.54*sin(24.8*t)*ear;

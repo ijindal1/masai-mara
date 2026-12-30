@@ -6,15 +6,16 @@ const unit=x=>Math.max(0,Math.min(1,x));
 const ease=x=>unit(x)**2*(3-2*unit(x));
 const windowed=(x,a,b,c,d)=>ease((x-a)/(b-a))*(1-ease((x-c)/(d-c)));
 export const tongueRoot=[2.33,4.139,0];
+export const pluckTime=4.68;
 // The two neck joints carry the muzzle down towards a leafy shoot.
 // A small head extension counteracts the rotation of the upper neck.
-export function reachPose(tree,pull=0){
+export function reachPose(tree,pull=0,bite=1){
   const neck=tree.lean-.043*pull,upper=-.094-.025*pull;
   const poll=-tree.tilt-neck-upper-.026-.044*pull;
   const a=neck+tree.tilt,b=a+upper,c=b+poll;
   const x=.775*cos(tree.tilt)-2.48*sin(tree.tilt)+.438*cos(a)-.854*sin(a)+.536*cos(b)-1.023*sin(b);
   const y=.775*sin(tree.tilt)+2.48*cos(tree.tilt)+.438*sin(a)+.854*cos(a)+.536*sin(b)+1.023*cos(b);
-  const u=tongueRoot[0]-1.749+.223,v=tongueRoot[1]-4.357+.027;
+  const u=tongueRoot[0]-1.749+.223*bite,v=tongueRoot[1]-4.357+.027*bite;
   return {neck,upper,poll,x:x+u*cos(c)-v*sin(c),y:y+u*sin(c)+v*cos(c)};
 }
 export function addBrowseSite(ctx,point,m,key){
@@ -42,7 +43,7 @@ export function browseCycle(tree,time,day){
   const pick=windowed(t,2.22,3.12,4.66,5.19);
   const pull=windowed(t,3.26,4.33,4.82,5.52);
   const chew=windowed(t,5.14,5.62,period-.9,period-.17);
-  const release=Math.max(0,t-4.68);
+  const release=Math.max(0,t-pluckTime);
   const bend=release>0?cos(17*release)*Math.exp(-5.92*release):pull;
   return {tree,reach,pick,pull,chew,bend,t,period,cycle};
 }

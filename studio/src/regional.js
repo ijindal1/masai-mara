@@ -73,7 +73,7 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
   const people=cast.roadside(scene),worldPoint=new T.Vector3(),eye=new T.Vector3();
   const suspension=rideMotion();
   const live={s:0,clock:0,speed:1,lookout:false,aim:null};
-  let ground,bush,animals,horizon,root,ctx,balloon,familyGround,above=false,first=true,studying=0;
+  let ground,bush,animals,horizon,root,ctx,balloon,hideGround,above=false,first=true,studying=0;
   const dispose=()=>{
     if(!root)return;
     ground.dispose();bush.dispose();
@@ -98,14 +98,15 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     ground=buildGround(root,ctx,{...sky,sphere:dome},checkpoint.inverse,horizon.uniforms);
     bush=buildBush(root,ctx,sun,uniforms);
     animals=buildHerds(root,ctx,crews);
-    // The family's hide is well off the road. Lock the shadow map to
-    // the opening pair so fine shadows stay put as the herd walks past.
-    familyGround=null;
-    if(ctx.log?.entry.id==='family'){
+    // These hides are far from the parked vehicle. Fix the map around
+    // the opening pair, allowing room for the full path of each animal.
+    hideGround=null;
+    const radius={family:18,cubs:9,stripes:12,gazelle:16}[ctx.log?.entry.id];
+    if(radius){
       const [a,b]=ctx.log.entry.actors.map(id=>ctx.creatures.find(q=>q.id===id));
       if(a&&b){
         const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
-        familyGround=new T.Vector3(x,ctx.height(x,z),z);
+        hideGround={centre:new T.Vector3(x,ctx.height(x,z),z),radius};
       }
     }
     Object.assign(live,{ctx,s,clock:0,speed:1,lookout:false,aim:null,focus:null,hour:14,atReception:false});
@@ -225,17 +226,17 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     camera.getWorldPosition(eye);dome.position.copy(eye);
     uniforms.time.value=t;
     const reach=above?32:9;
-    const family=hide&&familyGround;
+    const patch=hide&&hideGround;
     if(photo)sun.target.position.set(photo.subject.x,photo.subject.foot?.feet??ctx.height(photo.subject.x,photo.subject.z),photo.subject.z);
-    else if(family)sun.target.position.copy(family);
+    else if(patch)sun.target.position.copy(patch.centre);
     else sun.target.position.set(visual.x-reach*Math.sin(visual.angle),visual.y,visual.z-reach*Math.cos(visual.angle));
     const night=daylight(t,visual,lens);
     hoofprints(camera,animals.targets,ctx.height,ctx.conditions,ctx.animalTime);
-    const focus=groundContact(camera,animals.targets,!above&&!ctx.visit&&night<.3?sun:null,zoom,lens,ctx.passage?ctx.creatures:null);
+    const focus=groundContact(camera,animals.targets,!above&&!ctx.visit&&night<.3?sun:null,zoom,lens,ctx.passage?ctx.creatures:null,ctx.log?.entry.id);
     if(!above){
       // Re-use the same texels at a finer pitch through binoculars.
       // Follow the animal with enough room for its companions and tree.
-      const span=photo?18+46*photo.wide:T.MathUtils.lerp(family?18:43,25-16*T.MathUtils.smoothstep(zoom,2.3,9.6),focus);
+      const span=photo?18+46*photo.wide:T.MathUtils.lerp(patch?.radius??43,25-16*T.MathUtils.smoothstep(zoom,2.3,9.6),focus);
       const projection=sun.shadow.camera;
       if(projection.right!==span){
         Object.assign(projection,{left:-span,right:span,top:span,bottom:-span});

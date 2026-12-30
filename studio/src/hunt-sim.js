@@ -1,10 +1,11 @@
 // A single encounter with a fixed cast, independent of the camera, frame
 // rate and safari clock. Integrate the chase once in metres and seconds,
 // then read any instant in either direction. The rig uses radians/metre.
-import {walkRate,boundRate} from './feline.js';
+import {walkRate,boundRate,pawPhase,contactTime} from './feline.js';
+import {hoofLead,hoofPhase} from './wildlife.js';
 import {warningAt} from './warnings.js';
 
-const {sin,cos,exp,hypot,atan2,abs,PI,min,max,ceil,floor}=Math;
+const {sin,cos,exp,hypot,atan2,abs,PI,min,max,floor}=Math;
 const clamp=(v,a,b)=>max(a,min(v,b));
 const mix=(a,b,u)=>a+(b-a)*u;
 const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
@@ -139,11 +140,80 @@ function intercept(a,m,i){
   const aim={x:b.x+.72*b.vx,z:b.z+.72*b.vz};
   return {m,aim,cost:distance(a,aim)+3*abs(wrap(bearing(a,aim)-a.angle))};
 }
-function pursuit(origin,herd,alarm,launch){
+
+// The outside forefoot bites first. Read its contact from the same phase
+// that drives the pastern, so the turn survives a different route or pace.
+function landing(m,i,front,side){
+  const phase=a=>(m.kind==='Lion'?pawPhase(a.step,a.run,front,side):
+    hoofPhase(a.step,hoofLead('Zebra'),a.run,front,side))/(2*PI);
+  const a=phase(m.samples[i-1]),b=phase(m.samples[i]);
+  return floor(b)>floor(a)?(i-(b-floor(b))/(b-a))/hz:null;
+}
+
+function brakeLoad(u){
+  // A hard check on the first pair of paws, followed by the shallower
+  // catch of the next stride while the hindquarters are still arriving.
+  return .61*smooth(-.105,.059,u)*(1-smooth(.08,.27,u))+
+    .38*smooth(.24,.38,u)*(1-smooth(.41,.65,u));
+}
+
+// Place the impulse at the leading toe, including the part of the stride
+// between simulation samples. Sound and displaced soil share this point.
+function strike(m,start,kind,front,side){
+  const cat=m.kind==='Lion';
+  for(let i=Math.round(start*hz);i<=frames;i++){
+    const t=landing(m,i,front,side);
+    if(t===null)continue;
+    const a=m.samples[i-1],b=m.samples[i],f=t*hz-i+1;
+    const angle=mix(a.angle,b.angle,f),c=cos(angle),s=sin(angle);
+    const load=cat?brakeLoad(t-m.finish):0;
+    const forward=m.size*(cat?.48+contactTime(true,1)*PI/boundRate+.086*load:
+      (front?.51:-.713)+.255*PI/1.84);
+    const across=m.size*side*(cat?.108+.021*load:.178);
+    return {kind,id:m.id,t,angle,x:mix(a.x,b.x,f)+c*forward+s*across,z:mix(a.z,b.z,f)-s*forward+c*across};
+  }
+}
+
+// Find space to join the runners ahead. Compare both flanks on the
+// actual hill. Rotate the velocity of each stride without buying speed.
+function opening(ctx,herd,m,now,cat){
+  let best;
+  for(const side of [-1,1]){
+    let i=now;
+    while(i<frames&&landing(m,i,true,side)===null)i++;
+    const path=m.samples.slice(0,i+1);
+    const base=path[i];
+    let nearest=Infinity,clearance=Infinity,blocked=false;
+    for(let j=i+1;j<=frames;j++){
+      const a=path[j-1],b=m.samples[j],u=(j-i)/hz;
+      const yaw=side*.51*smooth(0,.7,u)*(1-smooth(.78,1.51,u));
+      const angle=b.angle+yaw,vx=b.speed*cos(angle),vz=-b.speed*sin(angle);
+      const p={...b,x:a.x+vx/hz,z:a.z+vz/hz,vx,vz,angle};
+      path.push(p);
+      if((j-i)%8)continue;
+      const from=path[j-8];
+      if(ctx.blockedView?.(from,p,ctx.height(from.x,from.z)+.09,ctx.height(p.x,p.z)+.09))blocked=true;
+      for(const other of herd)if(other!==m){
+        const q=other.samples[j],gap=distance(p,q);
+        clearance=min(clearance,gap);
+        if(u<2&&q.x>p.x)nearest=min(nearest,gap);
+      }
+    }
+    if(blocked||clearance<3.5)continue;
+    const p=path[min(i+hz*2,frames)];
+    const cost=ctx.height(p.x,p.z)+.035*nearest+.17*side*(base.z-cat.z);
+    if(!best||cost<best.cost)best={side,path,cost,t:i/hz};
+  }
+  return best;
+}
+
+function pursuit(ctx,origin,herd,alarm,launch){
   const samples=[{...stalk(origin,0),step:1.82,angle:0,size:1.02,vx:1,vz:0,speed:1,run:0}];
   const before=stalk(origin,alarm);
   const original=herd.reduce((a,b)=>distance(before,a)<distance(before,b)?a:b);
   let target=original,switchTime=null,margin=Infinity,finish=launch+7.31;
+  let escape,checkedOpening=false;
+  const lion={kind:'Lion',samples};
   for(let i=1;i<=frames;i++){
     const t=i/hz,a=samples[i-1];
     if(t<launch){
@@ -161,14 +231,29 @@ function pursuit(origin,herd,alarm,launch){
     }
     const gap=distance(a,target.samples[i-1]);
     margin=min(margin,gap);
-    if(gap<5.5)finish=min(finish,t);
+    if(switchTime&&!checkedOpening&&gap<7.25&&t<finish){
+      checkedOpening=true;
+      const route=opening(ctx,herd,target,i,a);
+      if(route){
+        escape={t:route.t,side:route.side,angle:a.angle};
+        target.samples=route.path;
+        finish=launch+8.34;
+      }
+    }
+    if(!escape&&gap<5.5)finish=min(finish,t);
     const turn=wrap(bearing(a,choice.aim)-a.angle);
-    const angle=a.angle+clamp(turn*.105,-.96/hz,.96/hz)*(1-smooth(finish,finish+1,t));
+    // A bound already in the air cannot follow the new line. If the
+    // intercept is beyond reach on landing, take the weight on the
+    // forepaws before letting the hindquarters swing back after her.
+    const age=escape?t-escape.t:0;
+    const steer=escape?.35*smooth(.71,1.35,age):1;
+    const angle=a.angle+clamp(turn*.105,-.96/hz,.96/hz)*(1-smooth(finish,finish+.91,t))*steer;
     const speed=14.2*smooth(launch,launch+1.32,t)*(1-smooth(finish,finish+2.1,t));
     const dx=cos(angle)*speed/hz,dz=-sin(angle)*speed/hz;
     samples.push(advance(a,{x:a.x+dx,z:a.z+dz,angle},true));
+    if(escape&&age>.48&&abs(turn)>.24&&landing(lion,i,true,-1)!==null)finish=min(finish,t);
   }
-  return {samples,switchTime,finish,margin,originalId:original.id,finalId:target.id};
+  return {samples,switchTime,finish,margin,escape,originalId:original.id,finalId:target.id};
 }
 
 function pose(origin,m,t,launch,finish){
@@ -187,16 +272,33 @@ function pose(origin,m,t,launch,finish){
     animal.gather=load*(1-smooth(launch,launch+.31,t));
     animal.stalk=(.34+.62*low+.66*load)*(1-smooth(launch+.19,launch+.68,t));
     animal.crouch=.84*low+load*(1-smooth(launch+.24,launch+.62,t));
+    animal.lock=brakeLoad(t-finish);
+    animal.recoil=0;
+    animal.crouch+=.27*smooth(finish-.11,finish+.08,t)*(1-smooth(finish+.24,finish+.77,t));
     animal.pant=smooth(finish+.5,finish+2.1,t);
     animal.activity=t<launch?'stalk':speed>.1?'pursuit':'watch';
   }else{
     const {sourceId,noticedAt,fleeAt,routeGrade,routeCost}=m;
     const attention=smooth(noticedAt,noticedAt+.265,t);
     const turn=pivot(m,t);
-    const steps=ceil(abs(m.turn)/.72);
-    if(turn>0&&turn<1)animal.track={turn:m.turn,weight:4*turn*(1-turn),progress:turn*steps,steps,
-      plant:smooth(0,.11,turn)*(1-smooth(fleeAt-.02,fleeAt+.21,t)),
-      at:{x:0,z:0,c:cos(turn*m.turn),s:sin(turn*m.turn)},size,long:false};
+    if(t<fleeAt+.37){
+      // The shoulders swing around a point behind the centre. Let that
+      // weight shift settle into the first stride past the turn.
+      const c=cos(m.restAngle),s=sin(m.restAngle);
+      const arm=.17*size*(1-smooth(fleeAt-.035,fleeAt+.37,t));
+      animal.x+=arm*(cos(angle)-c);
+      animal.z-=arm*(sin(angle)-s);
+      if(turn<1){
+        // Two stations: plant the crossing step, then push off. The
+        // gallop takes over before a second set of feet can come down.
+        const dx=animal.x-m.x,dz=animal.z-m.z,theta=angle-m.restAngle;
+        const progress=max(0,(t-noticedAt-.12)/(fleeAt-noticedAt-.12));
+        const weight=1.12*smooth(0,.15,progress)*(1-smooth(fleeAt+.046,fleeAt+.21,t));
+        animal.track={turn:m.turn,weight,progress,steps:2,
+          plant:1-smooth(fleeAt-.081,fleeAt+.21,t),
+          at:{x:dx*c-dz*s,z:dz*c+dx*s,c:cos(theta),s:sin(theta)},size,long:false};
+      }
+    }
     // The near ear catches a sound in the grass. The head comes up
     // only on detection. The other grazers still respond to a neighbour.
     const hears=sourceId===lionId?smooth(noticedAt-.69,noticedAt-.52,t)*
@@ -206,6 +308,7 @@ function pose(origin,m,t,launch,finish){
     animal.brace=smooth(fleeAt-.31,fleeAt-.035,t)*(1-smooth(fleeAt,fleeAt+.25,t));
     animal.graze=(.78+.08*sin(t*1.2+phase))*(1-attention);
     animal.look=(attention+.21*hears)*(1-turn)*clamp(wrap(bearing(m,stalk(origin,t))-m.restAngle),-1,1);
+    animal.look+=m.turn*.19*4*turn*(1-turn);
     animal.alarm=sourceId===lionId&&t>=noticedAt&&t<noticedAt+.89;
     animal.activity=t<fleeAt?t<noticedAt?'feed':'alert':'flee';
     Object.assign(animal,{sourceId,noticedAt,fleeAt,routeGrade,routeCost,threat:t>=noticedAt});
@@ -225,9 +328,16 @@ export function createHunt(ctx){
     chooseRoute(ctx,m,herd.slice(0,i),first);
     m.samples=flee(m);
   }
-  const {samples,switchTime,finish,margin,originalId,finalId}=pursuit(origin,herd,alarm,launch);
-  const lion={id:lionId,kind:'Lion',phase:1.82,size:1.02,samples};
+  const {samples,switchTime,finish,margin,escape,originalId,finalId}=pursuit(ctx,origin,herd,alarm,launch);
+  const lion={id:lionId,kind:'Lion',phase:1.82,size:1.02,samples,finish};
   const cast=[lion,...herd];
+  const runner=herd.find(m=>m.id===finalId);
+  const contacts=escape?[
+    strike(runner,escape.t,'cut',true,escape.side),
+    strike(runner,escape.t,'push',false,escape.side),
+    strike(lion,finish,'check',true,-1),
+    strike(lion,finish+.19,'brace',true,1)
+  ]:[];
   const call={kind:first.kind,id:first.id,group:'hunt/herd',x:first.x,z:first.z};
   const day={wet:ctx.conditions?.wet,afterDark:ctx.conditions?.afterDark};
   function sample(time){
@@ -237,6 +347,12 @@ export function createHunt(ctx){
     const target=animals.find(q=>q.id===targetId);
     // The eyes pick up the slower runner before the shoulders commit.
     const cat=animals[0];
+    if(escape){
+      const u=t-escape.t;
+      target.brace+=.94*smooth(-.115,.039,u)*(1-smooth(.052,.217,u));
+      target.look+=escape.side*.31*smooth(-.19,.04,u)*(1-smooth(.13,.65,u));
+      target.earTurn+=.88*smooth(-.35,-.19,u)*(1-smooth(-.09,.12,u));
+    }
     if(switchTime!=null){
       const prior=animals.find(a=>a.id===originalId),next=animals.find(a=>a.id===finalId);
       const gaze=a=>clamp(wrap(bearing(cat,a)-cat.angle),-.51,.51);
@@ -249,5 +365,5 @@ export function createHunt(ctx){
     const warnings=t>=alarm?[warningAt(call,t-alarm,day)]:[];
     return {animals,targetId,alertCount:herd.filter(m=>m.noticedAt<=t).length,distance:distance(animals[0],target),warnings};
   }
-  return {duration,alarm,launch,switchTime,finish,firstId:first.id,lionId,originalId,finalId,margin,sample};
+  return {duration,alarm,launch,switchTime,finish,escape,contacts,firstId:first.id,lionId,originalId,finalId,margin,sample};
 }

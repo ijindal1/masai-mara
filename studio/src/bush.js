@@ -54,13 +54,16 @@ function stream(size,radius,plant,onChange,focus=false){
 const grazing=(ctx,x,z)=>max(ctx.forage?.(x,z)??0,ctx.log?.grazingLane?.(x,z)??0);
 function meadow(root,ctx,clock,obstructed){
   const photo=!!ctx.riverPhoto,map=veldMap(rng,photo),shade=ctx.canopy;
-  // The family camera is far from the parked vehicle. Keep its patch
-  // fixed in the landscape, including when a shared view starts mid-run.
-  const crossing=ctx.log?.entry.id==='family'&&ctx.creatures.find(q=>q.id===ctx.log.entry.actors[0]);
+  // These hides are well away from the parked vehicle. Spend the same
+  // blade budget around the paws and hooves, fixed in world space.
+  const id=ctx.log?.entry.id,cats=id==='cubs',foal=id==='stripes',gazelle=id==='gazelle';
+  const shorn=cats||foal||gazelle;
+  const crossing=ctx.log?.nursery||((id==='family'||gazelle)&&ctx.creatures.find(q=>q.id===ctx.log.entry.actors[0]));
+  const patchRadius=cats?5.5:foal?8.5:11;
   const mat=new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.09,alphaToCoverage:true,side:T.DoubleSide});
   const fine=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   if(photo)mat.defines={...mat.defines,MARA_RIVER_GRASS:1};
-  if(crossing)for(const m of [mat,fine])m.defines={...m.defines,MARA_FAMILY_GRASS:1};
+  if(crossing)for(const m of [mat,fine])m.defines={...m.defines,MARA_HIDE_GRASS:1};
   const bladeFade=crossing?'smoothstep(17.,25.,range)':'smoothstep(8.5,14.,range)';
   for(const m of [mat,fine])m.onBeforeCompile=shader=>{
     shader.uniforms.grassTime=clock;
@@ -122,9 +125,10 @@ function meadow(root,ctx,clock,obstructed){
         // different directions, so a raised camera cannot see a flat edge.
         for(let j=-1;j<=1;j++){
           const bend=bow*(j*j-.36);
-          const height=h*(1.08-.37*j*j+.48*j*(seed-.5));
-          const root=y+.026-.049*j*j;
-          p.push(x+.43*j*dx-.52*bend*dz,root,z+.43*j*dz+.52*bend*dx,
+          const height=h*(1.08-(shorn?.23:.37)*j*j+.48*j*(seed-.5));
+          const root=y+.026-(shorn?.031:.049)*j*j;
+          const base=(shorn?.58+.24*seed:.43)*j;
+          p.push(x+base*dx-.52*bend*dz,root,z+base*dz+.52*bend*dx,
             x+j*dx+lean-bend*dz,root+height,z+j*dz+arc+bend*dx);
           const s=u+.124*(j+1);
           uv.push(s,v,s,v+.496);rise.push(height,height);stem.push(0,1);
@@ -160,12 +164,15 @@ function meadow(root,ctx,clock,obstructed){
       const h=(.81+.57*r()+patch*.292)*edge*(short?.46:dry?.94:1.04)*(canopy+.12*(1-canopy));
       const light=.67+r()*.36+patch*.13;
       const angle=r()*PI,seed=r(),w=(1.014+r()*.664)*edge*(.43+.57*canopy),tilt=(r()-.5)*.37*edge*canopy;
-      if(crossing&&(sx-crossing.x)**2+(sz-crossing.z)**2<17**2){
-        const span=min(w,.29+1.76*h),bow=.31+.38*seed;
-        clump(sx,y,sz,h,span,angle,light,seed,i%8,tilt,bow);
+      if(crossing&&(sx-crossing.x)**2+(sz-crossing.z)**2<(patchRadius+6)**2){
+        // Keep the closely cropped lane open at a cub's eye level. Leave
+        // scattered longer tufts beside it so the bed has a broken edge.
+        const high=shorn?h*((cats?.72:.84)+.31*seed):h;
+        const span=shorn?w*(.96+.19*seed):min(w,.29+1.76*h),bow=.31+.38*seed;
+        clump(sx,y,sz,high,span,angle,light,seed,i%8,tilt,bow);
         if(seed<.84){
           const shift=(.094+.195*seed)*span;
-          clump(sx-sin(angle)*shift,y,sz+cos(angle)*shift,h*(.51+.52*seed),span*.81,
+          clump(sx-sin(angle)*shift,y,sz+cos(angle)*shift,high*(.51+.52*seed),span*.81,
             angle+1.02+seed,light*.93,1-seed,(i+3)%8,-tilt,-bow);
         }
         continue;
@@ -199,31 +206,37 @@ function meadow(root,ctx,clock,obstructed){
   // angles. Short green leaves grow under the taller dry stems.
   function blades(x0,z0,r){
     const p=[],n=[],c=[],idx=[],rise=[],stem=[];
-    const span=crossing?22:8;
+    const span=crossing?patchRadius*2:8;
     const zone=habitat(ctx,x0+span*.5,z0+span*.5),lush=green(zone),short=zone==='camp'||zone==='village';
-    for(let i=0;i<(crossing?1680:zone==='marsh'?615:364);i++){
+    const count=crossing?(cats?1500:gazelle?1180:1680):zone==='marsh'?615:364;
+    for(let i=0;i<count;i++){
       const x=x0+r()*span,z=z0+r()*span;
-      if(crossing&&(x-crossing.x)**2+(z-crossing.z)**2>11**2)continue;
+      if(crossing&&(x-crossing.x)**2+(z-crossing.z)**2>patchRadius**2)continue;
       const q=ctx.nearest(x,z,0);
       const d=ctx.trackMargin?.(x,z,q)??q.d-2.91;
       if(d<-.19||obstructed(x,z))continue;
       const water=ctx.water(x,z,false);if(water&&water.d<water.width)continue;
-      const y=ctx.height(x,z,q)-.026;
+      const y=ctx.height(x,z,q)-(shorn?.012:.026);
       const edge=min(1,.18+max(0,d)*.85);
       const bank=ctx.bank?.(x,z);
       const grazed=grazing(ctx,x,z);
-      const h=(.47+r()*.56)*edge*(short?.46:1)*(bank?1-.84*max(bank.worn,bank.verge):1)*(.64-.35*grazed);
+      const clipped=cats?.89-.16*grazed:foal?.94:gazelle?.72:1;
+      const h=(.47+r()*.56)*edge*(short?.46:1)*(bank?1-.84*max(bank.worn,bank.verge):1)*(.64-.35*grazed)*clipped;
       const tint=1-r()**2,scale=.74+.48*r();
       const red=scale*(lush?.13:.26+.31*tint),greenish=scale*(lush?.31:.26+.145*tint),blue=scale*(lush?.054:.083+.11*tint);
       const rot=r()*tau;
       for(let j=0;j<(zone==='marsh'?9:6);j++){
-        const a=rot+2.4*j,dx=cos(a),dz=sin(a),w=(.0024+.0055*r())*(crossing?.75:1);
+        const a=rot+2.4*j,dx=cos(a),dz=sin(a),w=(.0024+.0055*r())*(cats?.57:crossing?.75:1);
         const len=h*(.42+.72*r()),arc=len*(.08+.51*r()),k=p.length/3;
-        const spread=crossing?.08+.4*(1-j/6):0;
+        // Short, folded straw spreads out over grazed earth among fresh
+        // upright shoots. Both take their bend from the same feet.
+        const straw=shorn&&j<3;
+        const spread=straw?.61+.28*tint:crossing?.08+.4*(1-j/6):0;
         const rootX=x+dx*.075,rootZ=z+dz*.075;
         for(let v=0;v<5;v++){
           const t=v===4?1:v<2?0:.59,f=v===4?0:w*(v%2===0?-1:1);
-          const reach=(arc+spread*len)*t*t,light=[.42,.43,.91,.94,1.26][v];
+          const reach=(arc+spread*len)*(straw?t*(.68+.32*t):t*t);
+          const light=[.42,.43,.91,.94,1.26][v]+(straw?.21:0);
           p.push(rootX+dx*reach+dz*f+t*t*len*.16,y+t*len*(1-.27*t*arc-spread*t*t),rootZ+dz*reach-dx*f);
           n.push(.62*dx,.77,.62*dz);c.push(red*light,greenish*light,blue*light);rise.push(len);stem.push(t);
         }
@@ -239,7 +252,7 @@ function meadow(root,ctx,clock,obstructed){
   }
   // The herd passes one fixed spot. Keep its blades in a single draw
   // so an orbit never has to load more tiles.
-  const bed=crossing?blades(crossing.x-11,crossing.z-11,rng(1736)):null;
+  const bed=crossing?blades(crossing.x-patchRadius,crossing.z-patchRadius,rng(1736)):null;
   const close=crossing?null:stream(8,2,blades),mid=stream(size,4,plant,null,true);
   return {update(x,z,focus){close?.(focus.x,focus.z);mid(x,z)},dispose(){bed?.dispose();close?.dispose();mid.dispose();map.dispose();mat.dispose();fine.dispose()}};
 }

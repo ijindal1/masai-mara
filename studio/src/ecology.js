@@ -644,7 +644,18 @@ export function ecology(ctx,seed){
         }
       }
       const include=m=>{
-        const p=sample(h,m,h.trip,age,time,space);
+        // In the dusk pair, the leader eases her pace as she looks
+        // back. Slow the trail clock itself, keeping each planted hoof
+        // on its own patch while the other giraffe draws alongside.
+        let at=age,pace=1;
+        if(m.kind==='Giraffe'&&ctx.log?.entry?.id==='giraffe'&&m.id===ctx.log.entry.actors[0]){
+          const duration=6.15,delay=1.65;
+          const u=clamp((time-ctx.log.entry.start-4.55)/duration,0,1);
+          at-=delay*u*u*(3-2*u);
+          pace-=6*delay*u*(1-u)/duration;
+        }
+        const p=sample(h,m,h.trip,at,time,space);
+        if(pace<1){p.vx*=pace;p.vz*=pace;p.speed*=pace}
         if(hypot(p.x-x,p.z-z)<282)active.push(p);
       };
       for(const m of h.members)include(m);

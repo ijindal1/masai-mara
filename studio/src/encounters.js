@@ -3,6 +3,7 @@ import * as T from 'three';
 import {riverBreath} from './river-breath.js';
 import {surfacing} from './surfacing.js';
 import {greetCalf} from './family-gesture.js';
+import {greetCub} from './cub-contact.js';
 import {interlock} from './interlock.js';
 import {feedingParty} from './egrets.js';
 import {thermals} from './thermals.js';
@@ -142,7 +143,12 @@ export function encounters(root,ctx,obtain,targets){
       rig.mesh.position.set(x,feet,z);
       rig.mesh.scale.setScalar(size);
       rig.mesh.rotation.set(0,angle,a.foot?.tilt??(a.feet!=null?a.tilt:submerged?0:Math.atan(slope)),'YXZ');
-      if(!submerged&&feet-y<.97)shadow.add(x,y,z,fx,fz,slope,2.42*width,(small?.441:elephant?1.53:giraffe?1.01:.84)*size);
+      if(!submerged&&feet-y<.97){
+        // Let the cast shadow separate from airborne hooves and paws.
+        const lift=small&&ctx.log?.entry.id==='gazelle'?a.lift:kind==='Leopard'&&ctx.log?.entry.id==='spotted'?feet-y:0;
+        const contact=lift>0?1-smoothstep(lift,.01,.22):1;
+        if(contact)shadow.add(x,y,z,fx,fz,slope,2.42*width*contact,(small?.441:elephant?1.53:giraffe?1.01:.84)*size*contact);
+      }
       // Keep the guide’s full 132 m search radius inside the optical range.
       if(range<(a.passage?222:137)&&!(hippo&&submerged&&a.submerge>.42))for(const target of rig.targets){target.animal=a;targets.push(target)}
       // Head turns and small startles respond locally to a motor, without
@@ -167,21 +173,24 @@ export function encounters(root,ctx,obtain,targets){
       if(hippo)a.inWater=wetBody;
       if(kind==='Lion')a.nearMotor=motor;
       const settling=rig.pose(animalTime,graze,a.stride,a.step,look,a.run,a.stalk,a,range<137?ctx.height:null);
+      if(a.invitation)greetCub(rig,a);
       if(giraffe||kind==='Leopard')treelineAttention(rig,a,ctx);
       if(hippo&&submerged&&a.blow!=null&&range<80){
         const age=a.blow,d=1.68*size;
         for(let i=0;i<3;i++){
-          const wave=age+2.97-.57*i;
+          const wave=age+3.37-.66*i;
           if(wave>0&&wave<1.65){
             const offset=(i%2?-.21:.18)*size;
-            ctx.rings?.impulse(x+d*fx-fz*offset,z+d*fz+fx*offset,wave,(.24+.12*i)*smoothstep(wave,0,.19));
+            const lead=(1.08+.23*i)*size;
+            ctx.rings?.impulse(x+lead*fx-fz*offset,z+lead*fz+fx*offset,wave,(.37+.12*i)*smoothstep(wave,0,.19));
           }
         }
         if(age>-.94&&age<.86)ctx.rings?.impulse(x+d*fx,z+d*fz,age+.94,.72*smoothstep(age,-.94,-.53));
         if(age>0&&age<1.65)ctx.rings?.impulse(x+d*fx,z+d*fz,age,1.37*smoothstep(age,0,.09));
         if(age>=-.07&&age<1.06)breaths.exhale(rig,a,w.y);
       }
-      rig.fur?.(range,!!ctx.flight);
+      const eye=ctx.log?.eye;
+      rig.fur?.(eye?hypot(eye.x-x,eye.z-z):range,!!ctx.flight);
       if(kind==='Lion')a.chinDown=settling;
       if(a.press>.844&&kind==='Wildebeest'){
         const other=bulls.get(a.group);
@@ -200,7 +209,9 @@ export function encounters(root,ctx,obtain,targets){
         if(range<93)ctx.boughContact?.(a,rig.mesh);
         leaps.near(a,animalTime,dt,t,range);
       }
-      if(!submerged&&!a.perch&&a.feet==null&&range<86&&(a.speed>.5||a.clash>.58)){
+      // A final planted step can land after the body has slowed to rest.
+      const settlingStep=eye&&a.track&&(a.shelter||a.invitation);
+      if(!submerged&&!a.perch&&a.feet==null&&range<86&&(a.speed>.5||a.clash>.58||settlingStep)){
         // Resolve the individual steps close to the jeep. Farther hoof
         // sounds and the bodies of large groups blend into a soft rumble.
         const feline=kind==='Lion'||kind==='Leopard'||kind==='Spotted hyena';

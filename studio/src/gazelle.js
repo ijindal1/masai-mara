@@ -85,18 +85,41 @@ function leg(m,body,front,side){
 }
 // Solve both links for a fixed toe point during support. On a stot all
 // four complete recovery together. Knees flex once as weight returns.
-function support(leg,body,step,stride,run,metres,stiff,sink,air,shuffle,brace){
+function support(leg,body,step,stride,run,metres,stiff,sink,air,shuffle,brace,coil,collect){
   const {thigh,shin,foot,front,side,x,z,heel,ankle}=leg;
   const p=hoofPhase(step,PI/2,run,front,side)/tau;
   const u=p-floor(p),duty=.57-.315*run;
   const back=max(0,(u-duty)/(1-duty));
   const swing=sin(PI*back);
-  const reach=(duty*.5-u+ease(back))*metres*stride;
-  const lift=swing*swing*(stride+.56*shuffle);
-  const dx=reach+(1-stride)*side*(front?.021:.037)*(1-stiff);
+  let reach=(duty*.5-u+ease(back))*metres*stride;
+  let lift=swing*swing*(stride+.56*shuffle);
+  const stance=side*(front?.021:.037);
+  let dx=reach+(1-stride)*stance*(1-stiff+coil);
+  let bend=swing*(stride+.48*shuffle)*(1+.24*run);
+  if(collect){
+    // The first forefoot stays planted. The high hind hoof finishes
+    // its swing, then the other pair steps into the resting stance.
+    const {age,remaining,brake}=collect;
+    const blend=ease(age/(brake ? .155 : .13));
+    const planted=(duty*.5-u)*metres;
+    // Opposite diagonals are loaded on the two animals. On the buck
+    // the last short step lifts the extended forefoot and resets it.
+    let v=1;
+    if(brake){
+      if(front)v=side<0?(age-.087)/.382:(age-.629)/.292;
+      else if(side>0)v=(age-.348)/.261;
+    }else if(front&&side>0)v=(age+.015)/.4;
+    else if(!front&&side<0)v=(age-.374)/.357;
+    const arc=sin(PI*max(0,min(1,v)));
+    const height=brake&&side>0?(front?1.04:.93):1.34;
+    dx+=blend*(planted+(remaining+stance-planted)*ease(v)-dx);
+    lift+=blend*(height*arc*arc-lift);
+    bend+=blend*(.67*height*arc-bend);
+    reach*=1-blend;
+  }
   const toe=heel+dx+stiff*max(-.285,min(.285,brace));
   const base=x+reach*.19;
-  const knee=(front?-1.02:.762)*(swing*(stride+.48*shuffle)*(1+.24*run)+.82*sink/.064);
+  const knee=(front?-1.02:.762)*(bend+.82*sink/.064);
   const a=shin.position.x+foot.position.x*cos(knee)-foot.position.y*sin(knee);
   const b=shin.position.y+foot.position.x*sin(knee)+foot.position.y*cos(knee);
   const h=sqrt(max(.013,a*a+b*b-(toe-base)**2));
@@ -170,19 +193,29 @@ export function makeGazelle(seed,material,buck=false){
     [-.428,.509,0,.021,.016],[-.447,.451,0,.017,.016],[-.458,.416,0,.001,.001]],tail,-4,ink,-1.8,9,2);
   const mesh=m.finish(material);
   function pose(t,graze,stride,step,look,run,stalk,a={}){
-    const stiff=a.stiff||0,air=(a.lift||0)/(a.size||1),sink=(a.spring||0)/(a.size||1);
+    const stiff=a.stiff||0,air=(a.lift||0)/(a.size||1);
+    const load=a.collect?.brake?a.collect.age:0;
+    const give=load?ease((load-.35)/.15)*(1-ease((load-.5)/.24))+
+      .56*ease((load-.85)/.09)*(1-ease((load-.94)/.17)):0;
+    const sink=(a.spring||0)/(a.size||1)+.025*give;
     const forward=stride*(1-stiff),meal=graze*(1-stride)*(1-stiff);
     const f=t+(a.phase??seed);
-    const listen=a.listen||0,still=a.still||0;
-    const watch=min(1,max(-1,look));
+    const listen=a.listen||0,still=a.still||0,coil=a.coil||0;
+    const check=a.check||0;
+    const glance=check?ease((check-.72)/.67)*(1-ease((check-1.95)/1.14)):0;
+    const ear=check?ease((check-.5)/.21)*(1-ease((check-.99)/.49)):0;
+    const watch=min(1,max(-1,look))*(1-glance)+.62*glance;
     const arc=sin(2*PI*(a.flight||0))*stiff;
     const twitch=listen*max(0,sin(12.4*f))**4;
     const rise=.009*sin(2*step)+.021*run*cos(step);
     body.position.y=.562+air-sink+forward*rise-.024*meal;
     body.rotation.z=.062*arc-.03*meal+.013*cos(step*2)*forward-.054*sin(step)*run*forward;
     body.scale.z=1+.012*cos(2.61*f);
-    for(const l of legs)support(l,body,step,forward,run,a.metres??(1.014+.806*run),stiff,sink,air,a.shuffle||0,a.brace||0);
-    neck.rotation.set(0,.44*watch*(1-meal*.81),-.24*run*forward+.126*stiff+.111*still-.054*arc-1.626*meal+
+    // Settle the haunches a fraction ahead of the shoulders. The neck
+    // only opens once the knees have driven the chest off the ground.
+    body.rotation.z+=.76*coil*sink-.027*give;
+    for(const l of legs)support(l,body,step,forward,run,a.metres??(1.014+.806*run),stiff,sink,air,a.shuffle||0,a.brace||0,coil,a.collect);
+    neck.rotation.set(0,.44*watch*(1-meal*.81),-.24*run*forward+.126*(stiff-coil)+.111*still-.054*arc-1.626*meal+
       .016*sin(2.4*f)+.012*cos(4.51*f)+.039*forward*cos(2*step),'YZX');
     head.rotation.set(.029*sin(1.4*f),.72*watch+.107*meal*cos(1.67*f)-.19*listen,.785*meal+.064*run+
       .037*cos(2.24*f)-.038*stiff,'YZX');
@@ -194,6 +227,10 @@ export function makeGazelle(seed,material,buck=false){
       const pulse=max(0,cos(2.6*f+i*2.47))**34;
       ears[i].rotation.y=(i*2-1)*(.21*watch+.34*pulse-.15*meal+.48*listen+.29*twitch+.27*still);
       ears[i].rotation.z=.055*sin(4.51*f+i*1.7)+.25*pulse+.44*run;
+      if(i===0&&ear){
+        ears[i].rotation.y-=.73*ear;
+        ears[i].rotation.z-=.39*ear;
+      }
     }
   }
   return {mesh,head,mark,pose,legs};

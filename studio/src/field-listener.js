@@ -11,9 +11,9 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   const driver=field.flight?.ground||field.driver;
   const log=field.log,sec=log?.sec??0;
   const pair=log?.entry?.id==='family'?log.entry.actors:null;
-  // The family hide can be thirty metres from the jeep. Measure the
-  // passing shoulder, the caller and the pad contacts from the same ear.
-  const hide=pair&&log.eye||driver;
+  // The hide can be tens of metres from the jeep. Measure the passing
+  // shoulder, caller and ground contacts from one listening position.
+  const hide=log?.eye??driver;
   const e=camera?.matrixWorld.elements;
   const x=e?e[12]:hide.x,z=e?e[14]:hide.z;
   const height=e?max(0,e[13]-field.height(x,z)-1.5):0;
@@ -26,6 +26,8 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   // more briefly, just long enough to hear the leading animal land.
   const hold=field.hunt?.alarm!=null?smooth((alarm+1.63)/1.36)*near(alarm,.16,1.41):0;
   const release=field.hunt?.finish!=null&&field.huntMode!=='zebra'?smooth((t-field.hunt.finish)/2.35):0;
+  const miss=t-field.hunt?.finish;
+  const check=field.hunt?.contacts?.length?smooth((miss+1.14)/.68)*near(miss,.59,1.68):0;
   const lip=entry!=null?smooth((entry+1.12)/.86)*near(entry,0,.84):0;
   // Leave room in the canopy for the near sounds. Let it carry on
   // through the cut, then return as the animals settle.
@@ -37,12 +39,16 @@ export function fieldMix(field,yaw=0,camera,playing=true){
     case 'family':focus=.23+.58*hush(3.28,4.69)+.65*hush(8.31,10.86);break;
     case 'spotted':focus=.76*hush(1.26,7.55);break;
     case 'pod':focus=.63*hush(.65,10.22);break;
-    case 'cubs':focus=.58*hush(3.74,11.41);break;
+    case 'cubs':focus=.58*hush(3.74,13.3);break;
     case 'browse':focus=.58*hush(5.28,11.74);break;
-    case 'stripes':focus=.43*hush(2.67,10.2);break;
+    case 'stripes':focus=.44*hush(.35,2.43)+.55*hush(8.86,11.54);break;
     case 'gazelle':focus=.66*hush(3.2,5.33)+.51*hush(8.48,10.83);break;
   }
-  const quiet=(1-.82*hold)*(1-.52*lip)*(1-.36*release)*(1-focus);
+  // A second chase crosses behind the gazelles. Keep those first
+  // warning hoofbeats, then listen for the buck at the end of his bound.
+  const passing=log?.entry?.id==='gazelle'?smooth((sec-9.02)/1.78):0;
+  const backgroundFeet=1-.89*passing;
+  const quiet=(1-.82*hold)*(1-.52*lip)*(1-.36*release)*(1-.34*check)*(1-focus);
   let herd=0,group=0,water=0,stream=0,mass=0,side=0;
   let surge=0,hooves=0,hoofSide=0;
   let elephant,elephantD=68,calf,cat,catD=36,hit,hitD=102;
@@ -83,12 +89,12 @@ export function fieldMix(field,yaw=0,camera,playing=true){
     // Let the distant herd recede more than the grass under the hide.
     // Keep a continuous wind bed underneath both ends of the exchange.
     wind:pair?.43+.44*quiet:quiet,
-    hoofRush:hooves/(hooves+4.5)*(1-.73*release),hoofSide:.71*hoofSide/(1+hooves),
+    backgroundFeet,hoofRush:hooves/(hooves+4.5)*(1-.73*release)*backgroundFeet,hoofSide:.71*hoofSide/(1+hooves),
     // Listen upwind along the same (1, .34) vector that bends the grass.
     windPan:pair?(-co+.34*si)*(.19+.16*gusts):(co+.34*si)*.22*gusts,
-    herd:herd/(herd+6),group:.65*group/(1+herd),
+    herd:herd/(herd+6)*(1-.57*passing),group:.65*group/(1+herd),
     water:water/(water+1.92),stream:.69*stream/(.4+water),
-    rush:mass/(mass+4.5)*(1-.73*release),side:.71*side/(1+mass)};
+    rush:mass/(mass+4.5)*(1-.73*release)*backgroundFeet,side:.71*side/(1+mass)};
 }
 
 // The footprint is relative to the jeep, even when the listener has

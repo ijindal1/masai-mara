@@ -974,7 +974,31 @@ export function mammal(species,seed,mat){
       if(!g&&!w)ears[i].rotation.y-=(i?1:-1)*(.448+.277*sin(1.15*u+i*5.29))*(1-attention);
     }
     if(state.shelter){
-      const {hear,check}=state.shelter;
+      const {hear,check,touch,answer,load,brake}=state.shelter;
+      // Rock onto the grounded hind leg, then let the shoulders take
+      // the last short stride. The hoof solver keeps the plants fixed.
+      const shift=.033*load-.03*brake;
+      trunk.rotation.z+=shift;
+      trunk.position.x+=1.02*shift-.052*load+.064*brake;
+      trunk.position.y-=.036*load+.041*brake;
+      trunk.position.z-=.033*load-.024*brake;
+      neck.rotation.z+=.045*load-.028*brake;
+      // Break off chewing on alert and keep the lips together for the
+      // brush. The foal tilts its cheek up before the eyelid closes.
+      const still=max(check,touch,hear);
+      jaw.rotation.y*=1-still;
+      jaw.rotation.z=jaw.rotation.z*(1-still)+(state.young ? .088 : .013)*still;
+      if(touch){
+        const small=state.young;
+        neck.rotation.y+=touch*((small?-.04+.032*answer:-.38)-neck.rotation.y);
+        head.rotation.y+=touch*((small?-.09+.083*answer:-.54)-head.rotation.y);
+        neck.rotation.z+=touch*((small?.05+.042*answer:-.23+.024*answer)-neck.rotation.z);
+        head.rotation.z+=touch*((small?-.015+.062*answer:.15)-head.rotation.z);
+        if(small){
+          head.rotation.x+=.161*answer;
+          eyes.scale.y*=1-.951*ease((answer-.21)/.79);
+        }
+      }
       ears[0].rotation.y+=.83*hear-.45*check;
       ears[1].rotation.y+=.17*hear+.64*check;
       ears[0].rotation.z+=.24*hear;

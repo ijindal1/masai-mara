@@ -1,8 +1,8 @@
 // One position for the whole sighting, including the moment the animal
 // looks back. Pan and change focal length without moving the observer.
 import {branches,localSpot,forkHeight} from './leopard.js';
-import {wrap} from './wheel.js';
-const {sin,cos,hypot,min,max,tan,atan2,PI}=Math;
+import {wildlifeView} from './replay-orbit.js';
+const {sin,cos,hypot,min,max,tan,PI}=Math;
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const mix=(a,b,t)=>a+(b-a)*t;
 
@@ -14,8 +14,7 @@ export function treelineCamera(ctx,aspect,a,b,sec){
     const dx=target.x-x,dz=z-target.z,dy=y-eye.y;
     const base=(56+max(0,1.55-aspect)*25)*PI/360;
     const zoom=2*hypot(dx,dz,dy)*tan(base)/max(height,width/aspect);
-    return {eye,lift:1,yaw:wrap(ctx.driver.angle+atan2(dx,dz)),pitch:atan2(dy,hypot(dx,dz)),
-      zoom:max(.68,min(22,zoom))};
+    return wildlifeView(ctx,eye,target.x,target.z,y,max(.68,min(22,zoom)));
   }
   if(ctx.log.entry.id==='giraffe'){
     // Keep both silhouettes against the sky while the smaller one
@@ -24,7 +23,7 @@ export function treelineCamera(ctx,aspect,a,b,sec){
     const x=mix(a.x,b.x,.49)+.57*cos(a.angle),z=mix(a.z,b.z,.49)-.57*sin(a.angle);
     const y=.5*(ctx.height(a.x,a.z)+ctx.height(b.x,b.z))+2.14;
     const site={x:ctx.log.entry.x,z:ctx.log.entry.z,c:1,s:0};
-    return frame(site,[6.3,-2.25],{x,z},y,7.95-1.53*close,13.71-.91*close,1.69);
+    return frame(site,[4.5,-3.5],{x,z},y,7.95-1.53*close,13.71-.91*close,1.69);
   }
   if(a.kind==='Giraffe'){
     const {size,angle}=a;
@@ -33,10 +32,12 @@ export function treelineCamera(ctx,aspect,a,b,sec){
     const close=reach*(1-wide),look=release*(1-wide);
     const bite=tree.rest??{x:3.12,y:3.67};
     const x=mix(1.42,bite.x-.31,close)-1.43*look;
-    const y=mix(2.36,bite.y+.05-.2*(a.browse?.pull||0),close)+.79*look;
-    const height=(5.92-4.19*close-.49*look)*size;
-    return frame(tree,[5.7,-10.3],localSpot(tree,x*size,-.24*look),tree.height+y*size,
-      height,(5.86-3.73*close-.61*look)*size,1.65);
+    // Look up just above the twig so the second giraffe stays clear
+    // of the close-up while the shoot bends down and springs back.
+    const y=mix(2.36,bite.y+.28-.09*(a.browse?.pull||0),close)+.56*look;
+    const height=(5.92-4.27*close-.41*look)*size;
+    return frame(tree,[4.5,-10.3],localSpot(tree,x*size,-.24*look),tree.height+y*size,
+      height,(5.86-3.84*close-.50*look)*size,1.37);
   }
 
   // The tip below the fork is visible before the eyes. Ease back as
@@ -47,7 +48,10 @@ export function treelineCamera(ctx,aspect,a,b,sec){
   const focus=localSpot(tree,1.56+.81*face,.059);
   const lead=.33+.43*ramp(7.53,12.54)-.5*land;
   const target={x:mix(focus.x,a.x+cos(a.angle)*lead,rise),z:mix(focus.z,a.z-sin(a.angle)*lead,rise)};
-  const y=mix(fork-.09+.47*face+.11*rise-1.67*down,ctx.height(a.x,a.z)+.49,land);
-  return frame(tree,[7.85,7.25],target,y,1.73-1.09*tight+3.24*down-3.36*land,
-    2.57-1.77*tight+1.02*down-1.56*land,1.57);
+  // Keep the forepaws larger against the leaves until she springs.
+  // Follow them down without moving the observer or the landing point.
+  const hold=down*(1-ramp(13.42,14.72));
+  const y=mix(fork-.09+.47*face+.11*rise-1.67*down,ctx.height(a.x,a.z)+.49,land)+.84*hold;
+  return frame(tree,[7.85,7.25],target,y,1.73-1.09*tight+3.24*down-3.36*land-1.14*hold,
+    2.57-1.77*tight+1.02*down-1.56*land-.54*hold,1.57);
 }

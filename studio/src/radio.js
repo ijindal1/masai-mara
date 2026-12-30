@@ -5,7 +5,7 @@ import {aimAt,guideDrive} from './signals.js';
 import {clamp,dist} from './reserve.js';
 import {wrap} from './wheel.js';
 import {beginMemory,sampleMemory} from './rewind.js';
-import {orbitView} from './replay-orbit.js';
+import {canOrbit,wildlifeView} from './replay-orbit.js';
 const {min,max,hypot,abs}=Math;
 const stories={
   stripes:['Paradise Plain','Zebra and foal','A distracted foal draws its mother back through the herd.',
@@ -150,8 +150,7 @@ export function reportFrame(ctx,aspect,camera=false){
     const d=hypot(tx-x,tz-z);
     const base=(56+max(0,1.55-aspect)*25)*Math.PI/360;
     const zoom=2*d*Math.tan(base)/max(height,width/aspect);
-    return {eye,yaw:wrap(ctx.driver.angle+Math.atan2(tx-x,z-tz)),pitch:Math.atan2(ty-eye.y,d),
-      zoom:clamp(zoom,.57,13),lift:1};
+    return wildlifeView(ctx,eye,tx,tz,ty,clamp(zoom,.57,13));
   }
   if(chase&&!camera){
     const left=aimAt(ctx,a),right=aimAt(ctx,b);
@@ -190,9 +189,7 @@ export function reportFrame(ctx,aspect,camera=false){
     const height=5.62+.39*pass+1.82*spread-1.46*near-.27*leave;
     const width=8.72+5.14*spread-2.41*near-.57*leave;
     const zoom=2*d*Math.tan(base)/max(height,width/aspect);
-    const pitch=Math.atan2(target-eye.y,d);
-    const offset=log.orbit&&orbitView(ctx,eye,tx,tz,target,d,pitch);
-    return {eye,yaw:wrap(ctx.driver.angle+Math.atan2(tx-x,z-tz)),pitch,offset,zoom:clamp(zoom,.57,8),lift:1};
+    return wildlifeView(ctx,eye,tx,tz,target,clamp(zoom,.57,8));
   }
   const weight=fight?.701-.185*ramp(2.23,6.32):.53;
   const target={...a,x:a.x+weight*(b.x-a.x),z:a.z+weight*(b.z-a.z),size:1};
@@ -255,21 +252,25 @@ export function logPanel(log){
     $('reportDrive').textContent=entry.personal&&log.home?'Return to my stay':'Drive here';
     $('returnTrip').hidden=!!entry.personal||!log.home;
     $('returnTrip').title=log.home?'Back to '+log.home.title:'Return to my trip';
-    $('returnTrip').setAttribute('aria-label','Return to my trip');
+    const opening=log.home?.kind==='intro';
+    $('returnTrip').querySelector('span').textContent=opening?'Back':'My trip';
+    $('returnTrip').setAttribute('aria-label',opening?'Return to the opening screen':'Return to my trip');
     $('replaySeek').max=entry.length;
     $('keepDrive').hidden=!entry.personal||!!log.kept;
-    $('reportOrbit').hidden=entry.id!=='family';
+    const hasOrbit=!entry.personal&&canOrbit(entry.id);
+    $('reportUI').toggleAttribute('data-orbit',hasOrbit);
+    $('reportOrbit').hidden=!hasOrbit;
     $('reportLabel').textContent=title;
     $('reportTitle').textContent=entry.title;
   }
   const action=log.done?'Replay':log.paused?(log.sec===0?'Play':'Resume'):'Pause';
-  const clear=entry.id==='family'&&log.sec>3.72&&!log.done;
+  const clear=canOrbit(entry.id)&&(log.sec>3.72||!!log.orbit?.active)&&!log.done;
   if($('reportUI').hasAttribute('data-clear')!==clear)$('reportUI').toggleAttribute('data-clear',clear);
   if($('reportToggle').textContent!==action)$('reportToggle').textContent=action;
   const orbit=!!log.orbit?.active;
   if($('reportOrbit').getAttribute('aria-pressed')!==String(orbit)){
     $('reportOrbit').setAttribute('aria-pressed',orbit);
-    $('reportOrbit').title=orbit?'Exit orbit (O)':'Pause and orbit the elephants (O)';
+    $('reportOrbit').title=orbit?'Exit orbit (O)':'Pause and orbit this moment (O)';
     $('reportPhoto').hidden=$('reportCopy').hidden=!orbit;
     $('reportDrive').hidden=orbit;
   }

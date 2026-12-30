@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {PerspectiveCamera} from 'three';
 import {fieldMix,filmStep,familyCall,elephantImpact} from '../../studio/src/field-listener.js';
 import {elephantCall,calfCall,elephantStep,elephantStamp,trunkBreath,egretWings,breath,heavyStep,hoofRoll} from '../../studio/src/field-audio.js';
+import {podLead,podReply,podHuff,whinny} from '../../studio/src/field-audio.js';
 import {gust} from '../../studio/src/gust.js';
 import {passage} from '../../studio/src/passage.js';
 import {first,seed,ford,herdIds} from '../../studio/src/river-take.js';
@@ -24,6 +25,15 @@ const both=fieldMix({...field,creatures:[...field.creatures,zebra]},0,camera);
 assert.equal(both.hoofRush,running.rush);
 assert.equal(both.hoofSide,running.side);
 assert(both.rush>running.rush);
+// A second chase moves out of the story as the gazelle catches its
+// breath. Its sound must also reverse on seek and never duck free play.
+const chase=sec=>fieldMix({...field,creatures:[zebra],hunt:undefined,
+  log:{entry:{id:'gazelle'},sec}},0,camera);
+const early=chase(8.85),closing=chase(9.9),late=chase(11.12);
+assert(early.hoofRush>closing.hoofRush&&closing.hoofRush>late.hoofRush);
+assert(late.hoofRush<early.hoofRush*.13);
+assert.equal(chase(8.85).hoofRush,running.hoofRush);
+assert.equal(running.backgroundFeet,1);
 assert.equal(film.gusts,gust(5));
 assert(film.quiet<.2);
 camera.rotation.y=Math.PI;
@@ -111,8 +121,27 @@ const ctx={createBuffer(channels,length,rate){
   return {getChannelData:()=>data};
 }};
 const energy=sound=>sound.reduce((s,v)=>s+v*v,0);
+// A long intake and two honks, a short answer, then only wet breaths.
+// Check the timing of the bursts even when the texture changes.
+for(const make of [podLead,podReply,podHuff]){
+  const data=make(ctx).getChannelData(0);
+  const power=at=>energy(data.subarray(at*24000,(at+.1)*24000));
+  assert(data.every(v=>Math.abs(v)<1)&&Math.abs(data.at(-1))<.001);
+  assert(power(.08)>.1);
+  if(make===podHuff){
+    assert(data.length<24000&&power(.08)>power(.54)*8);
+    continue;
+  }
+  assert(power(1.04)>power(.81)*6&&power(1.04)>.1);
+  if(make===podLead){
+    assert(data.length===2.34*24000&&power(1.59)>power(1.41)*2);
+    assert(power(.52)>power(.25)*.1);
+  }else{
+    assert(data.length<1.56*24000&&power(.52)<power(.25)*.06);
+  }
+}
 const levels=new Map();
-for(const make of [elephantCall,calfCall,elephantStep,elephantStamp,trunkBreath,egretWings,breath,heavyStep,hoofRoll]){
+for(const make of [elephantCall,calfCall,elephantStep,elephantStamp,trunkBreath,egretWings,breath,heavyStep,hoofRoll,whinny]){
   const sound=make(ctx).getChannelData(0);
   const peak=sound.reduce((p,v)=>Math.max(p,Math.abs(v)),0);
   assert(peak>.01&&peak<1);

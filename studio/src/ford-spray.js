@@ -1,9 +1,85 @@
-// Two scales of water driven by the actual time and place of entry.
-// The crown is a fan of ballistic jets and fine break-up. Small, repeating
-// sheets travel at shoulder level between strokes on the way across.
-// One instance per swimmer, independent of frame rate and playback speed.
+// The ballistic crown stays behind at the hoof strike. Displaced water
+// wraps the chest, then breaks away to either side with each foreleg.
 import * as T from 'three';
 import {gust} from './gust.js';
+import {hoofPhase} from './wildlife.js';
+
+// Share the shoulder spray's instance buffer. Each section runs from
+// water level under the chest over the crest and down into the wake.
+function bowWash(root,light,poses,states,drive){
+  const g=new T.InstancedBufferGeometry(),vertices=[],profile=[],indices=[];
+  for(let i=-16;i<=16;i++){
+    const angle=Math.PI*.5*T.MathUtils.clamp(i/4,-1,1);
+    const aft=3.25*(Math.max(0,Math.abs(i)-4)/12)**1.54;
+    for(let j=0;j<5;j++){
+      const k=vertices.length/3;
+      vertices.push(Math.cos(angle),Math.sin(angle),aft);
+      profile.push(j*.25,[0,.7,1,.52,0][j]);
+      if(i>-16&&j>0)indices.push(k-6,k-5,k-1,k-1,k-5,k);
+    }
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(profile,2));
+  g.setAttribute('entry',poses);g.setAttribute('stroke',states);g.setAttribute('drive',drive);
+  g.setIndex(indices);
+  const mat=new T.ShaderMaterial({
+    uniforms:light,side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
+    vertexShader:`
+      attribute vec4 entry,stroke,drive;
+      uniform vec3 riverSun;
+      varying vec2 flow;
+      varying vec4 crest;
+      void main(){
+        float d=position.z,u=uv.x;
+        // Forefeet pull in alternation. Carry the older pulses aft,
+        // delaying their arrival progressively along each arm of the V.
+        float phase=drive.x-1.52-3.28*d+.5*(1.-position.y)*drive.y;
+        float pull=.5+.5*cos(phase);
+        float surge=drive.z*(1.-smoothstep(.49,2.28,d));
+        float depth=drive.w*(1.-smoothstep(entry.w-.62,entry.w,d));
+        float roll=drive.x-3.74*d+stroke.z+1.72*position.y;
+        float chop=.1*sin(1.28*roll+7.37*position.y)+.08*cos(2.11*roll-6.31*u);
+        float width=.38+.17*pull+.075*d+.45*surge;
+        float root=.178+.233*d;
+        vec2 q=vec2(.489-d,0.)+position.xy*(root+u*width*(1.+.45*chop));
+        float lift=(.094+.089*pull+.208*surge)*(1.-.64*smoothstep(.0,2.84,d));
+        float height=lift*uv.y*depth*(1.+chop);
+        mat2 basis=mat2(stroke.xy,vec2(-stroke.y,stroke.x));
+        vec2 off=basis*q*stroke.w;
+        vec3 point=entry.xyz+vec3(off.x,height*stroke.w-.018,off.y);
+        // Crests roll backwards through the swimmer's local frame.
+        flow=vec2(q.x+.231*drive.x,q.y)+vec2(.034*roll,stroke.z);
+        float rim=max(0.,dot(normalize(point-cameraPosition),riverSun));
+        crest=vec4(uv.y,depth*(1.-smoothstep(1.13,3.25,d)),.57*pull+.64*surge,rim*rim);
+        vec4 eye=viewMatrix*vec4(point,1.);
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`
+      varying vec2 flow;
+      varying vec4 crest;
+      uniform float sun,warmth;
+      uniform sampler2D currentNoise;
+      void main(){
+        vec2 eddy=texture2D(currentNoise,flow*.132).rg-.5;
+        vec2 grain=texture2D(currentNoise,flow*.477+.038*eddy).rg-.5;
+        // Dissolve the broken lip into the same moving silt as the river.
+        // Keep a thin, translucent face below each patch of white water.
+        float rim=min(.96,.72+.52*eddy.y+.46*grain.y+.12*eddy.x);
+        float broken=1.-smoothstep(rim-.22,min(1.,rim+.21),crest.x);
+        float foam=smoothstep(.15,.82,.51*crest.x+.155*crest.z+1.21*eddy.x+.71*grain.y+.38*grain.x);
+        float alpha=crest.y*broken*smoothstep(.01,.53,crest.x+.29*eddy.y)*(.24+.55*foam);
+        vec3 light=mix(vec3(.94,.855,.69),vec3(1.42,.78,.32),warmth);
+        vec3 silt=mix(vec3(.126,.081,.048),vec3(.47,.354,.245),crest.x+.42*eddy.y);
+        vec3 colour=mix(silt,light*(.91+.44*crest.w+.28*grain.x),foam);
+        gl_FragColor=vec4(sun*colour,alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const mesh=new T.Mesh(g,mat);
+  mesh.name='Bow wash';mesh.frustumCulled=false;mesh.renderOrder=2;root.add(mesh);
+  return mesh;
+}
 
 function sheets(root,burst,light){
   const limit=burst?19:94,n=burst?1848:94;
@@ -43,10 +119,14 @@ function sheets(root,burst,light){
   g.setAttribute('jet',new T.Float32BufferAttribute(velocity,4));
   g.setAttribute('fleck',new T.Float32BufferAttribute(style,4));
   g.setAttribute('entry',poses);g.setAttribute('stroke',states);
+  const drive=burst?null:new T.InstancedBufferAttribute(new Float32Array(limit*4),4).setUsage(T.DynamicDrawUsage);
+  if(drive)g.setAttribute('drive',drive);
+  const bow=drive&&bowWash(root,light,poses,states,drive);
   g.setIndex(index);
   const mat=new T.ShaderMaterial({uniforms:light,transparent:true,depthWrite:false,
     vertexShader:`
       attribute vec4 jet, fleck, launch, entry, stroke;
+      ${burst?'':'attribute vec4 drive;'}
       uniform vec3 riverSun;
       uniform float breeze;
       varying vec2 loc;
@@ -73,15 +153,15 @@ function sheets(root,burst,light){
           }
           offset.x+=1.84*launch.z;
         `:`
-          float burst=.51+.49*cos(id+sign(speed.z)*1.59+age*10.4);
-          t=fract(age*(2.47+fleck.x)+launch.w+id)*.38;
+          float burst=.51+.49*cos(drive.x-1.52+(speed.z<0.?drive.y:0.));
+          t=fract(drive.x*(.392+.15*fleck.x)+launch.w+id)*.38;
           offset.x=.31+.68*offset.x;
           offset.y*=1.28;
           speed.x=speed.x*.29-1.78;
           speed.z*=.48;
           speed.y*=.174+.28*burst;
           radius*=.86;
-          intensity=.53+.41*burst;
+          intensity=drive.w*(.53+.41*burst);
         `}
         float e=max(t,0.);
         float drag=(1.-exp(-e*1.52))/1.52;
@@ -153,32 +233,39 @@ function sheets(root,burst,light){
   mesh.frustumCulled=false;mesh.renderOrder=3;root.add(mesh);
   let count=0;
   return {
-    add(x,y,z,c,s,t,a){
+    add(x,y,z,c,s,t,a,rise,depth){
       if(count>=limit)return;
       poses.setXYZW(count,x,y,z,t);
       states.setXYZW(count,c,s,a.phase,a.size);
+      if(drive)drive.setXYZW(count,a.step,hoofPhase(0,0,a.run,true,-1),rise,depth);
       count++;
     },
     end(){
       g.instanceCount=count;mesh.visible=count>0;
       if(count)poses.needsUpdate=states.needsUpdate=true;
+      if(bow){
+        bow.geometry.instanceCount=count;bow.visible=mesh.visible;
+        if(count)drive.needsUpdate=true;
+      }
       count=0;
     }
   };
 }
 
 export function fordSpray(root,ctx){
-  const light={sun:{value:1},breeze:{value:0},warmth:{value:0},riverSun:ctx.riverSun??{value:new T.Vector3(0,1,0)}};
+  const light={sun:{value:1},breeze:{value:0},warmth:{value:0},riverSun:ctx.riverSun??{value:new T.Vector3(0,1,0)},currentNoise:ctx.flow};
   const burst=sheets(root,true,light),swim=sheets(root,false,light);
   return {
-    add(a,f,t){
+    add(a,f,reach){
       if(a.range>132||!a.passage)return;
       const h=a.splash;
       if(h&&h.age>-.14&&h.age<1.49){
         burst.add(h.x,f.stage,h.z,h.c,h.s,h.age,a);
       }
-      if(f.soak>.084&&(!h||h.age>.215)){
-        swim.add(a.x,f.stage,a.z,Math.cos(a.angle),-Math.sin(a.angle),t%4096,a);
+      if(f.soak>.22){
+        const depth=T.MathUtils.smoothstep(f.soak,.22,.71);
+        const rise=h?T.MathUtils.smoothstep(h.age,.11,.26)*(1-T.MathUtils.smoothstep(h.age,.34,.86)):0;
+        swim.add(a.x,f.stage,a.z,Math.cos(a.angle),-Math.sin(a.angle),reach,a,rise,depth);
       }
     },
     end(){
