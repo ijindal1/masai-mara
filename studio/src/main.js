@@ -11,14 +11,14 @@ import {tripStorage} from './storage.js';
 import {memoriesOfRoad} from './rewind.js';
 import {showDrives} from './motion-book.js';
 import {farewell} from './goodbye.js';
-import {nextBend,partway,endOfBend,ridingWith} from './transfer.js';
+import {HERD_APPROACH,nextBend,partway,endOfBend,ridingWith} from './transfer.js';
 import {printMaker} from './field-print.js';
 import {traceBook} from './trackbook.js';
 import {nightSubject,skyLesson,downloadStars} from './night-sky.js';
 import {drop as court,globalCamp} from './forecourt.js';
 import {gateMinute,approachAt,atRanger,rangerAt,rangerPost,fromGate} from './entry.js';
 import {downloadMap} from './map-export.js';
-import {bookmark,lastStay,locate,roadSeat} from './checkpoint.js';
+import {bookmark,lastStay,locate,roadSeat,validPoint} from './checkpoint.js';
 import {preserveLight} from './almanac.js';
 import {stageDistance,clearMarker,roadMarker} from './camp-route.js';
 import {roadNotice} from './dispatch.js';
@@ -32,6 +32,7 @@ import {picnicTree} from './reserve.js';
 import {marketUI} from './market.js';
 import {region} from './regional.js';
 import {prepareWoodland} from './bush.js';
+import {yieldToBrowser} from './scene-loading.js';
 import {buildAtlas} from './atlas.js';
 import {getReport,startReport,advanceReport,reportFrame,logPanel,moveToFrame} from './radio.js';
 import {toggleOrbit,steerOrbit,advanceOrbit,canOrbit,wildlifeHash,wildlifeFrame} from './replay-orbit.js';
@@ -66,7 +67,6 @@ let world, ready=false, started=false, moving=false, camera=false, muted=false, 
 let sec=0, t=0, desiredYaw=0, yaw=0, desiredPitch=0, pitch=0, zoom=1, power=1.8, lift=0;
 let pending=false, pointed, visible=[], last=0, notification;
 let flightTime=null,level=24,wind;
-let measuring=0, samples=0, missed=0, busy=0;
 const keys=new Set(), pointers=new Map();
 let pinch=0;
 // The optional counter is installed only in the website build.
@@ -92,7 +92,7 @@ const log=()=>drive?.ctx.log;
 pedals(keys,sound.unlock);
 // A visit can start at the checkpoint, or at any outing. The camp key
 // follows the guest across all of them. Wildlife continues on its own clock.
-let shortRide=false,cut=0,bend=654,picnic=false,nightPaused=false,flightCamp=false,hover=false,viewPending=false;
+let shortRide=false,cut=0,bend=HERD_APPROACH,picnic=false,nightPaused=false,flightCamp=false,hover=false,viewPending=false;
 const nightLength=640;
 const replayBook=memoriesOfRoad(wildlifeSeed);
 const findScene=id=>getReport(id)??replayBook.find(id)??(log()?.entry.id===id?log().entry:null);
@@ -727,6 +727,7 @@ async function openEncounter(restore=null,hunt=false,fromLink=false){
       if(hunt?location.hash==='#hunt':location.hash.startsWith('#river='))history.replaceState(history.state,'',location.pathname+location.search);
       el(hunt?'huntStart':'riverPhotoStart').focus({preventScroll:true});
     }});
+    await regional.prepare(travelProgress);
     last=0;
   }catch(error){failure(error)}finally{boarding=false}
 }
@@ -738,7 +739,7 @@ window.addEventListener('hashchange',()=>{
   if(!ready||(!frame&&!hunt&&!sighting)||modal()||boarding)return;
   if(sighting){
     if(photograph)el(photograph.restore?'rfExit':'huntExit').click();
-    if(!started||canOrbit(log()?.entry.id))openReport(sighting.id,sighting,true);
+    if(!started||log()&&!log().entry.personal)openReport(sighting.id,sighting,true);
     return;
   }
   if(photograph){
@@ -748,11 +749,26 @@ window.addEventListener('hashchange',()=>{
   }
   openEncounter(frame,hunt,true);
 });
+function travelProgress(value){
+  travelStatus.style.setProperty('--travel',String(value));
+}
+async function presentDrive(){
+  // Upload the new view before showing a running clock or accepting
+  // input. A first WebGL draw can include texture uploads and linking.
+  await regional.prepare(travelProgress);
+  visible=regional.render(t,yaw,pitch,zoom,0,lift,guidedSubject?.id);
+  last=0;
+}
 async function prepareDrive(message){
+  travelProgress(.04);
   travelStatus.firstElementChild.textContent=message;
   travelStatus.hidden=false;
   // Give the browser a paint before the synchronous terrain and herd work.
   await Promise.all([loadRelief(),new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))]);
+  while(!failed&&prepareWoodland())await yieldToBrowser();
+  travelProgress(.09);
+  await yieldToBrowser();
+  if(failed)throw new Error('Loading interrupted');
 }
 // Keep the current seat, replay and camp clock paused behind the preview.
 const sunsetView=el('sunsetView'),sunsetPlay=el('playSunset');
@@ -1019,6 +1035,12 @@ function logAim(snap=false){
 async function openReport(id,frame,fromLink=false){
   const entry=findScene(id);
   if(!entry||boarding)return;
+  if(!frame&&!fromLink&&!camera&&!entry.personal&&log()?.entry.id===id){
+    stay.mark('reports');stay.mark('report-'+id);
+    document.body.classList.remove('clean');
+    restartReport(log());
+    return;
+  }
   // Changing replays should keep the single bookmark that brought you here.
   const openingCard=!started&&!fromLink&&id==='family';
   const home=openingCard?{kind:'intro',title:'the opening screen'}:
@@ -1045,17 +1067,29 @@ async function openReport(id,frame,fromLink=false){
       if(id==='family')visit?.elephants?.();
       else visit?.wildlife?.();
     }
-    if(fromLink){
-      history.replaceState(history.state,'',location.pathname+location.search);
-    }
     if(!entry.personal&&!fromLink){stay.mark('reports');stay.mark('report-'+id)}
-    el('toast').hidden=true;logAim(true);setUI();canvas.focus({preventScroll:true});fade(490);
+    el('toast').hidden=true;logAim(true);
+    await presentDrive();
+    if(failed)return;
+    // A retry during loading must reopen the requested sighting.
+    if(fromLink)history.replaceState(history.state,'',location.pathname+location.search);
+    setUI();canvas.focus({preventScroll:true});fade(320);
     if(frame?.orbit)notify('Drag to move around this moment',3400);
   }catch(error){failure(error)}finally{boarding=false}
 }
+function restartReport(r){
+  // Replay and selecting the same card again share the camera, terrain,
+  // actors and trip bookmark. Neither action needs a new reserve.
+  sound.unlock();scrollTravel.stop(t);pace.stop();clearVoice();
+  observation.forget();el('proof').hidden=el('toast').hidden=true;
+  delete r.orbit;delete r.offset;r.follow=true;
+  moveToFrame(drive.ctx,0);
+  r.paused=false;drive.clock=0;last=0;
+  logAim(true);logPanel(r);canvas.focus({preventScroll:true});
+}
 function reportToggle(){
   const r=log();if(!r)return;
-  if(r.done){openReport(r.entry.id);return}
+  if(r.done)return restartReport(r);
   if(r.paused)sound.unlock();
   if(r.orbit?.active)toggleOrbit(r);
   r.paused=!r.paused;logPanel(r);
@@ -1285,6 +1319,7 @@ async function selfDrive(start,night=false,request=null,subject=null){
       desiredYaw=yaw=Math.atan2(Math.sin(1.03-a),Math.cos(1.03-a));
       drive.atReception=true;
     }
+    await presentDrive();
     el('toast').hidden=true;setUI();
     return start;
   }catch(error){failure(error)}finally{boarding=false}
@@ -1457,11 +1492,18 @@ function leaveRegion(){
   power=1.8;zoom=1;lift=yaw=pitch=0;resetAim();
   keys.clear();pointers.clear();delete canvas.dataset.road;
 }
-function startRegion(trip,m){
-  sound.unlock();leaveRegion();
-  started=true;regional??=region(world);
-  drive=regional.start(trip,m);travel.min=0;travel.max=trip.length;
-  el('toast').hidden=true;moving=true;setUI();
+async function startRegion(trip,m){
+  if(boarding)return;
+  boarding=true;
+  try{
+    sound.unlock();
+    await prepareDrive('Opening the route');
+    leaveRegion();
+    started=true;regional??=region(world);
+    drive=regional.start(trip,m);travel.min=0;travel.max=trip.length;
+    await presentDrive();
+    el('toast').hidden=true;moving=true;setUI();
+  }catch(error){failure(error)}finally{boarding=false}
 }
 // The live route, the self-drive compass and a ride from camp share the
 // same road controller. Only an explicit preview runs the scenic tour.
@@ -2278,7 +2320,7 @@ async function restoreTrip(p){
     setUI();fade(360);el('elephantStart').focus({preventScroll:true});
     return;
   }
-  recovering=true;sound.unlock();
+  recovering=true;if(ready)sound.unlock();
   try{
     walk.hasKey=p.key===true;walk.unlocked=walk.hasKey&&p.room===true;
     setWeather({green:p.green,rain:p.rain});
@@ -2637,8 +2679,9 @@ canvas.onwheel=e=>{
 };
 const views=['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyD','KeyW','KeyS'];
 window.addEventListener('keydown',e=>{
-  if(photograph){photograph.key(e);return}
+  if(failed||interrupted)return;
   if(boarding){if(!e.metaKey&&!e.ctrlKey&&!e.altKey)e.preventDefault();return}
+  if(photograph){photograph.key(e);return}
   if(!ready||e.metaKey||e.ctrlKey||e.altKey||modal())return;
   if(e.target===reelTime&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','End','Home','PageUp','PageDown'].includes(e.code))return;
   if(!started&&e.code==='KeyM'){if(!e.repeat)el('reelSound').click();return}
@@ -2726,37 +2769,32 @@ window.addEventListener('keydown',e=>{
   if(actions[e.code]){e.preventDefault();actions[e.code]()}
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
-window.addEventListener('blur',()=>{scrollTravel.stop();brake();keys.clear();pointers.clear()});
+function releaseControls(){
+  // A pointer or key can be released in a different window. Cancel
+  // the held controls without turning a guided ride into a manual stop.
+  keys.clear();pointers.clear();scrollTravel.stop();pace.stop();
+  for(const pedal of document.querySelectorAll('[data-key].held'))pedal.classList.remove('held');
+  photograph?.release();
+  if(free()&&!log()&&!drive.ctx.passenger)brake();
+  last=0;
+}
+window.addEventListener('blur',releaseControls);
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){brake();sound.update(sec,false,false);keys.clear()}
+  if(document.hidden){releaseControls();sound.update(sec,false,false)}
   last=0;
 });
 
-function adaptDisplay(dt){
-  // Resizing clears the drawing buffer. Adapt before drawing, never
-  // between the render and presentation or the visitor sees a black flash.
-  if(dt>0&&dt<.24){
-    measuring+=dt;samples++;
-    if(dt>.029)missed++;
-    if(samples>=40){
-      // Take pressure off high-density displays after two overloaded
-      // windows. A short pause when entering a new area is not sustained
-      // load. Keep at least a CSS pixel per sample on the gentler step.
-      const mean=measuring/samples;
-      busy=mean>.0208&&missed>=4?busy+1:0;
-      if(mean>.046||busy>1){world.lower(mean>.046);busy=0}
-      measuring=samples=missed=0;
-    }
-  }
-}
-
 function tick(ms){
+  if(failed)return;
+  try{drawFrame(ms)}catch(error){failure(error)}
+}
+function drawFrame(ms){
   const dt=last?Math.min((ms-last)*.001,.25):0;
   last=ms;
   if(document.hidden||modal()||boarding){
     visit?.pause();
     clearHint();scrollTravel.stop();sound.update(sec,false,false);
-    if(sunsetView.open&&!document.hidden){
+    if(sunsetView.open&&!document.hidden&&!interrupted){
       world.sunsetDrive(t,sunsetAge);
       if(!sunsetPaused){
         sunsetAge=Math.min(6.2,sunsetAge+dt);
@@ -2766,9 +2804,10 @@ function tick(ms){
     requestAnimationFrame(tick);return;
   }
   if(photograph){
-    photograph.tick(dt,adaptDisplay);
+    photograph.tick(dt,world.adapt);
     if(!ready)firstFrameReady();
-    travelStatus.hidden=true;
+    // The time spent drawing the first frame belongs to loading.
+    if(!travelStatus.hidden){travelStatus.hidden=true;last=0}
     requestAnimationFrame(tick);return;
   }
   t+=dt;
@@ -2780,7 +2819,9 @@ function tick(ms){
   if(free()){
     const {ctx}=drive;
     if(ctx.log){
+      const wasPlaying=!ctx.log.paused;
       advanceTape(ctx,dt,jog);
+      if(wasPlaying&&ctx.log.done)document.body.classList.remove('clean');
       advanceOrbit(ctx.log,dt,reduce);
       drive.clock=ctx.log.sec;drive.hour=ctx.hour;logAim();logPanel(ctx.log);
     }else{
@@ -2928,9 +2969,17 @@ function tick(ms){
     canvas.dataset.altitude=level.toFixed(2);
     canvas.dataset.drift=wind.distance.toFixed(2);
   }
-  if(t>1)adaptDisplay(dt);
+  // Changing resolution clears WebGL. Always adapt just before drawing.
+  if(t>1)world.adapt(dt);
   visible=!started?opening.draw(world,t,dt):drive||wind?.site?regional.render(t,yaw,pitch,zoom,+moving,lift,guidedSubject?.id):world.render(t,sec,yaw,pitch,zoom,+moving,lift,flightTime,level,walk.active?walk:null,picnic,wind);
-  if(!travelStatus.hidden)travelStatus.hidden=true;
+  // The queued animation callback may still carry a timestamp from
+  // before the upload. Start the clock at the next presented frame.
+  if(!travelStatus.hidden){travelStatus.hidden=true;last=0}
+  if(started&&moving&&!drive&&!walk.active&&flightTime===null&&!picnic){
+    const destination=shortRide&&cut===0?nextBend(wildlifeSeed,reserveTime()):
+      shortRide&&cut===1?CAMP-25:Math.min(CAMP,metres+14);
+    world.prepareRoad(destination);
+  }
   firstStop(metres);hintTick();
   if(guidedSubject){
     // Naserian may be in frame when the visitor asks her to point out an
@@ -3026,13 +3075,14 @@ function tick(ms){
     if(pending&&lift>.94)expose();
   }
   if(!ready){
-    if(new URLSearchParams(location.search).has('camp')){
+    // A recovered seat or a shared replay already chose its destination.
+    const followLink=!started,params=new URLSearchParams(location.search);
+    if(followLink&&params.has('camp')){
       started=true;seek(CAMP);
     }
     firstFrameReady();
-    const params=new URLSearchParams(location.search);
-    if(params.has('map'))atlas();
-    else if(params.has('drive'))selfDrive(gate);
+    if(followLink&&params.has('map'))atlas();
+    else if(followLink&&params.has('drive'))selfDrive(gate);
   }
   if(visit&&started&&!boarding&&!recovering){
     const river=drive?.ctx.passage??parkedSafari?.ctx.passage;
@@ -3043,27 +3093,115 @@ function tick(ms){
   }else visit?.pause();
   requestAnimationFrame(tick);
 }
+let coverTimer,failed=false;
 function firstFrameReady(){
-  ready=true;el('load').classList.add('ready');
+  if(failed)return;
+  ready=true;el('intro').inert=false;el('load').classList.add('ready');
   visit?.ready();
-  setTimeout(()=>el('load').hidden=true,500);
+  coverTimer=setTimeout(()=>el('load').hidden=true,500);
 }
 function failure(error){
+  if(failed)return;
+  failed=true;ready=false;
+  clearTimeout(coverTimer);
   travelStatus.hidden=true;
-  if(sunsetView.open)sunsetView.close();
+  for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+  // A film makes the regular game inert. Keep the retry action outside
+  // it, so it is both visible and reachable with the keyboard.
+  document.body.append(el('load'));
+  el('game').inert=true;
+  sound.update(sec,false,false);
   visit?.failed();
   console.error(error);
-  el('load').classList.remove('ready');el('load').hidden=false;
-  el('wait').textContent='The reserve could not open. Use a browser with WebGL 2 and hardware acceleration, then reload.';
+  el('intro').inert=true;el('load').classList.remove('ready');el('load').hidden=false;
+  el('load').classList.add('failed');
+  el('wait').textContent='The reserve could not open. Check your connection and make sure WebGL 2 is available.';
+  el('retryLoad').hidden=false;el('retryLoad').focus();
 }
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();failure(new Error('WebGL context lost'))});
-canvas.addEventListener('webglcontextrestored',()=>location.reload());
+el('retryLoad').onclick=()=>location.reload();
+// Browsers can evict an inactive tab's WebGL buffers. Three rebuilds
+// them on restore. Keep the trip, the replay and its clock in memory.
+let interrupted;
+function retryView(){
+  // Only a deliberate reload after an interruption carries a frame.
+  // Keep it on this history entry, separate from photos and save slots.
+  try{
+    const r=log();
+    const frame=photograph?.checkpoint()??(r?
+      {report:r.entry.id,sec:r.sec,angle:wildlifeHash(r)}:{trip:snapshotTrip()});
+    history.replaceState({...history.state,maraRetry:frame},'');
+  }catch{}
+  location.reload();
+}
+function pendingView(){
+  const {maraRetry:retry,...rest}=history.state??{};
+  if(!retry)return;
+  // Consume once. A second ordinary reload should open the usual menu.
+  try{history.replaceState(Object.keys(rest).length?rest:null,'')}catch{return}
+  return retry;
+}
+canvas.addEventListener('webglcontextlost',event=>{
+  event.preventDefault();
+  if(interrupted)return;
+  if(failed||!ready||boarding){
+    failure(new Error('Graphics interrupted during loading'));
+    el('wait').textContent='Your browser stopped drawing the reserve. Close other games or videos, then try again.';
+    return;
+  }
+  releaseControls();
+  sound.update(sec,false,false);
+  interrupted=document.createElement('dialog');
+  interrupted.id='viewInterrupted';
+  interrupted.setAttribute('aria-label','Restoring the view');
+  interrupted.innerHTML='<h2>Restoring the view</h2><p>Your trip is paused while the graphics return.</p><button class="primary">Reload the reserve</button>';
+  interrupted.oncancel=e=>e.preventDefault();
+  interrupted.querySelector('button').onclick=retryView;
+  const prompt=interrupted;
+  setTimeout(()=>{
+    if(interrupted!==prompt)return;
+    prompt.querySelector('h2').textContent='Your trip is paused';
+    prompt.querySelector('p').textContent='The graphics are taking longer to return. You can wait or reload to try again.';
+  },3500);
+  document.body.append(interrupted);
+  interrupted.showModal();
+});
+canvas.addEventListener('webglcontextrestored',()=>{
+  // A scene interrupted halfway through construction cannot be resumed.
+  // Keep its retry button usable. Automatic reloads here can loop forever
+  // on devices which repeatedly run out of graphics memory.
+  if(failed||!interrupted)return;
+  // Run after the renderer, visibility queries and viewport are reset.
+  requestAnimationFrame(()=>{
+    if(failed)return;
+    world.lower();photograph?.resize();
+    interrupted.close();interrupted.remove();interrupted=null;
+    last=0;
+  });
+});
 setUI();
-Promise.all([build(canvas,stage=>{el('wait').textContent=stage},wildlifeSeed),loadAlbum()])
+function loadingStage(stage){if(!failed)el('wait').textContent=stage}
+// Prepare the jeep sounds while the landscape is loading.
+setTimeout(sound.prepare,0);
+Promise.all([build(canvas,loadingStage,wildlifeSeed),loadAlbum()])
  .then(async ([result])=>{
+   if(failed)return;
    world=result;updateJournalCount();
+   const retry=pendingView();
+   if(retry)world.lower();
+   const river=retry?.river&&deserialize(retry.river);
+   const hunt=Number.isFinite(retry?.hunt?.time)?retry.hunt:null;
+   const scene=retry?.report&&findScene(retry.report);
    const sighting=sharedWildlife();
-   if(sharedRiver||sharedHunt){
+   if(river||hunt){
+     await openEncounter(river||hunt,!!hunt,true);
+     if(!photograph)return;
+   }else if(scene&&Number.isFinite(retry.sec)){
+     const view=wildlifeFrame(retry.angle,getReport);
+     await openReport(scene.id,{sec:retry.sec,orbit:view?.id===scene.id?view.orbit:null},true);
+     if(!log())return;
+   }else if(retry?.trip&&validPoint(retry.trip)){
+     await restoreTrip(retry.trip);
+   }else if(sharedRiver||sharedHunt){
      el('wait').textContent=sharedHunt?'Finding the lioness':'Reopening the river photograph';
      await openEncounter(sharedRiver,sharedHunt,true);
      if(!photograph)return;
@@ -3071,7 +3209,7 @@ Promise.all([build(canvas,stage=>{el('wait').textContent=stage},wildlifeSeed),lo
      el('wait').textContent='Finding the animals';
      await openReport(sighting.id,sighting,true);
      if(!log())return;
-   }else await opening.prepare(world,stage=>{el('wait').textContent=stage});
+   }else await opening.prepare(world,loadingStage);
    requestAnimationFrame(tick);
  }).catch(failure);
 

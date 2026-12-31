@@ -36,7 +36,10 @@ export function cabinMirror(jeep,{pipe,trim,black,steel},cheap){
     const dt=t-last;
     if(dt>=0&&dt<(cheap?.137:.08))return;
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    if(!frustum.intersectsBox(bounds.copy(box).applyMatrix4(housing.matrixWorld)))return;
+    // During setup the mirror sits just outside a wide windscreen. Draw
+    // it once under the cover so the first hill cannot stall the jeep.
+    const prepare=last===-Infinity&&t===0&&!cheap;
+    if(!prepare&&!frustum.intersectsBox(bounds.copy(box).applyMatrix4(housing.matrixWorld)))return;
     last=t;
     rear.position.copy(housing.position).applyMatrix4(jeep.matrixWorld);
     rear.quaternion.copy(jeep.quaternion).multiply(local);

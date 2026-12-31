@@ -33,14 +33,35 @@ function restore(store){
 function open(){
   return new Promise((resolve,reject)=>{
     const req=indexedDB.open(dbName,1);
-    req.onerror=req.onblocked=()=>reject(req.error);
+    // A blocked request is still pending. Accessing req.error at
+    // that point throws, which used to leave the opening screen waiting
+    // forever. Never let a late connection replace an active journal.
+    let closed=false,connection;
+    const unavailable=()=>{
+      if(closed)return;
+      closed=true;clearTimeout(limit);
+      connection?.close();
+      reject(new Error('The photo album is unavailable'));
+    };
+    const limit=setTimeout(unavailable,8000);
+    req.onerror=req.onblocked=unavailable;
     req.onupgradeneeded=()=>req.result.createObjectStore('journal');
     req.onsuccess=()=>{
-      db=req.result;
-      db.onversionchange=()=>{db.close();db=null};
-      const read=db.transaction('journal').objectStore('journal').get('roll');
-      read.onerror=()=>reject(read.error);
-      read.onsuccess=()=>resolve(read.result);
+      connection=req.result;
+      if(closed){connection.close();return}
+      connection.onversionchange=()=>{
+        connection.close();
+        if(db===connection)db=null;
+      };
+      try{
+        const read=connection.transaction('journal').objectStore('journal').get('roll');
+        read.onerror=unavailable;
+        read.onsuccess=()=>{
+          if(closed)return;
+          closed=true;clearTimeout(limit);
+          db=connection;resolve(read.result);
+        };
+      }catch{unavailable()}
     };
   });
 }

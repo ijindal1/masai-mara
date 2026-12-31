@@ -86,6 +86,7 @@ export function woodline(scene,sky,small){
 
 // A shared silhouette for distant stands, viewed from road or basket.
 // The mobile layer uses a coarser grid but the same canopy and haze.
+let fringe;
 function fringeMap(){
   const size=384,field=new Uint8Array(2*size*size);
   let state=2413601;
@@ -133,7 +134,9 @@ export function ridgeCrown(scene,r,sky){
   // At binocular magnification the hillside fills the view. A forked
   // skeleton and porous crowns carry the silhouette right down to a few
   // pixels. Mipmaps integrate tiny gaps between sprays of leaves.
-  const coverage=fringeMap();
+  // The painted silhouette is deterministic. The passenger, balloon
+  // and replay cameras can sample the same texture for the whole visit.
+  const coverage=fringe??=fringeMap();
   const shape=new T.BufferGeometry(),pos=[],shade=[],faces=[],foliage=[];
   const branchFaces=[];
   function vertex(x,y,z,c,u=-1,v=-1){

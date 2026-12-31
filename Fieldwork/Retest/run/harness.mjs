@@ -45,7 +45,9 @@ export async function testGame(run,{width=1280,height=780,seed=32,offset=2,path=
    const time=async m=>{await $('sunHour').fill(String(m));await advance(1.5)};
    const metres=async()=>Number(await $('view').getAttribute('data-metre'));
    const open=async(where=path)=>{
-     await page.goto((live?(process.env.GAME_URL||'http://127.0.0.1:5184/'):pathToFileURL(process.env.GAME||'Play Engine Off.html').href)+where);
+     const url=new URL((live?(process.env.GAME_URL||'http://127.0.0.1:5184/'):pathToFileURL(process.env.GAME||'Play Masai Mara.html').href)+where);
+     if(live)url.searchParams.set('mara_check','1');
+     await page.goto(url.href);
      const start=Date.now();
      try{await $('load').waitFor({state:'hidden',timeout:45000})}
      catch(e){console.error('Loading',await $('wait').textContent());throw e}

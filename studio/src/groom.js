@@ -15,7 +15,7 @@ export function cut({attributes,index:id,spotted,male}){
   let count=0;
   for(let j=0;j<id.length;j+=3){
     const i=id[j],t=a.zone.getX(i);
-    if(t<0||t===5)continue;
+    if(t<0||t>=5&&t<5.5)continue;
     p.fromBufferAttribute(a.position,i);
     if(p.y<.044&&t<2||male&&p.x>.42&&p.x<.775&&p.y>.5)continue;
     if(t===3&&p.x>.917&&p.y>.913&&p.y<1.061&&abs(p.z)<.115)continue;

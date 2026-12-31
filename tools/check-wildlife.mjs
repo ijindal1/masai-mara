@@ -7,7 +7,7 @@ const touch=process.argv.includes('--phone'),live=process.argv.includes('--live'
 const width=touch?360:1440,height=touch?780:900;
 const prefix=touch?'wildlife-phone':'wildlife-desktop';
 const path=live?'?mara_check=1':'';
-const moments={cubs:11.52,stripes:11.24,spotted:14.58,gazelle:6.4,browse:6.8,giraffe:6.41,pod:7.71};
+const moments={cubs:11.52,stripes:11.24,spotted:14.58,gazelle:6.4,browse:6.8,giraffe:6.41,lion:7,pod:7.71};
 await testGame(async({page,$,advance,shot,open,click,press,go})=>{
   const orbit=$('reportOrbit'),seek=$('replaySeek');
   const tap=id=>touch?$(id).tap():click(id);

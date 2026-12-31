@@ -8,7 +8,7 @@ import {searchPlaces} from './lodge-key.js';
 
 const entries={
  elephant:['Elephant','elephants',[2,4,9,8],['Elephants and calf','family'],'Look for a grey back above the grass.'],
- lion:['Lion','lions',[7,10],['Lion and cub','cubs'],'Look along the shady edges of the plain.'],
+ lion:['Lion','lions',[7,10],['Lioness and cub','cubs'],'Look along the shady edges of the plain.'],
  giraffe:['Giraffe','giraffes',[6,7,11,14],['Giraffes at dusk','giraffe'],'Watch for a head moving above the acacias.'],
  wildebeest:['Wildebeest','wildebeest',[3,13,0,7],['Wildebeest sparring','spar'],'A line of dust can give a moving herd away.'],
  hippo:['Hippo','hippos',[0,5,8,9],['Hippos at the bend','pod'],'Look for ears breaking the surface.'],
@@ -26,7 +26,7 @@ const aliases=new Map();
 for(const item of fieldGuide)for(const word of [item.key,item.kind.toLowerCase(),item.plural])aliases.set(word,item);
 for(const [key,words] of Object.entries({
  wildebeest:['migration','the great migration','great migration','gnus','wildebeests','herd'],
- lion:['lioness','lionesses','cub','cubs','lion cub','lion cubs','pride'],
+ lion:['male lion','maned lion','lioness','lionesses','cub','cubs','lion cub','lion cubs','pride','lioness and cub'],
  elephant:['calf','calves','elephant calf','baby elephant','baby elephants'],
  hyena:['spotted hyenas','hyaena','hyaenas'],zebra:['foal','zebra foal'],
  hippo:['hippopotamus','hippopotamuses','hippopotami'],
@@ -68,7 +68,9 @@ export function findOnMap(places,query){
 }
 export function soughtAt(place,query){
  const animal=lookup(query);
- return animal?.ids.includes(place.id)?animal:null;
+ if(!animal?.ids.includes(place.id))return null;
+ if(animal.key==='lion'&&/^(?:(?:male|maned) )?lions?$/i.test(query.trim()))return {...animal,replay:['Male lion','lion']};
+ return animal;
 }
 export function fieldRequest(place,query=''){
  if(place.panorama)return {at:place.name,placeId:place.id,x:place.x,z:place.z,panorama:true,
@@ -78,6 +80,14 @@ export function fieldRequest(place,query=''){
 }
 export function localClue(request){
  return request.marsh&&request.kind==='Elephant'?'Watch the reeds for a grey back or a flicking ear.':request.clue;
+}
+// A low cat facing away disappears into the grass, even with an
+// unobstructed sightline. Favour a front or profile view when possible.
+export function lionBearingCost(eye,a){
+ if(a.kind!=='Lion')return 0;
+ const x=a.x-eye.x,z=a.z-eye.z;
+ const away=(Math.cos(a.angle)*x-Math.sin(a.angle)*z)/Math.max(.01,Math.hypot(x,z));
+ return 32*Math.max(0,away-.04);
 }
 export function guideSearch(ctx){
  if(!ctx.studyArrival||!ctx.guideRequest||ctx.skyWatch||ctx.guidedNight)return;
@@ -98,7 +108,7 @@ export function guideSearch(ctx){
    const same=request.subjectId!=null&&request.subjectId===a.id;
    const angle=request.atWheel?-q.bearing:q.bearing;
    const pillar=angle>-.94&&angle<-.36||angle>.77;
-   const score=q.range+Math.abs(q.bearing)*6+(pillar?44:0)-(a.young&&request.requested?9:0)-(same?27:0);
+   const score=q.range+lionBearingCost(ctx.driver,a)+Math.abs(q.bearing)*6+(pillar?44:0)-(a.young&&request.requested?9:0)-(same?27:0);
    if((match&&match.score<score)||!lineOfSight(ctx,ctx.driver,a,true))continue;
    const side=q.right>0?'right':'left';
    const where=q.front<-.24*q.range?'behind us on the '+side:Math.abs(q.right)<.23*q.range?'straight ahead':'on the '+side;

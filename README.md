@@ -10,11 +10,14 @@ With sound on, you can hear individual footfalls, alarm calls and the splash of 
 
 Open **Menu → Wildlife replays** to watch an encounter. Drag the timeline to follow a gesture again. In **Elephants and calf**, listen for the mother’s low rumble when the calf lingers in the grass.
 
-- In **Lion and cub**, watch the mother’s ear after the first tap. In **Zebra and foal**, watch where the mare steps when she sees the vehicle.
+- In [**Male lion**](https://ishita.space/masai-mara/#lion), watch the ear closest to you as he wakes. Look for his forepaws folding under his chest before he stands.
+- In **Lioness and cub**, watch the mother’s ear after the first tap. In **Zebra and foal**, watch where the mare steps when she sees the vehicle.
 - In **Leopard in the branches**, follow the cat’s eyes before she drops. Try **A browsing giraffe** for a close view of the branch and **Giraffes at dusk** for a glance between companions.
 - In **A leaping gazelle**, look behind the gazelle as it comes to a stop. In **Hippos at the bend**, listen for the second animal to answer across the water.
 
 Progress and journal photographs stay in the current browser. A visit saved in the offline file and a visit on the website use separate browser storage.
+
+Follow the lioness through the grass in [Lioness and zebra](https://ishita.space/masai-mara/#lioness-and-zebra) or watch the bull turn to meet her in [Lioness and wildebeest](https://ishita.space/masai-mara/#lioness-and-wildebeest). Choose **Play** after opening either link. These two replays follow a moving camera.
 
 ## Explore a wildlife replay
 
@@ -26,7 +29,7 @@ Choose **Resume** to follow the pair again. Choose **Orbit** a second time or pr
 
 You can use the same controls for these sightings. Each link opens at rest so you can choose when to begin.
 
-- [Zebra and foal](https://ishita.space/masai-mara/#zebra-and-foal) and [lioness and cub](https://ishita.space/masai-mara/#lioness-and-cub)
+- [Zebra and foal](https://ishita.space/masai-mara/#zebra-and-foal), [lioness and cub](https://ishita.space/masai-mara/#lioness-and-cub) and [male lion](https://ishita.space/masai-mara/#lion)
 - [Leopard in the branches](https://ishita.space/masai-mara/#leopard) and [a leaping gazelle](https://ishita.space/masai-mara/#gazelle)
 - [A browsing giraffe](https://ishita.space/masai-mara/#giraffe), [giraffes at dusk](https://ishita.space/masai-mara/#giraffes-at-dusk) and [hippos at the bend](https://ishita.space/masai-mara/#hippos)
 
@@ -73,6 +76,16 @@ Only the web output belongs on the public site. It has a noindex directive for p
 `npm test` exercises the camera and crossing simulation. After building, use `npm run test:desktop`, `npm run test:mobile` and `npm run test:journey` with Google Chrome installed. The isolated browser tests cover looking behind the jeep, wildlife focus, Naserian’s replies, controls and resuming a visit. Mobile testing emulates touch and viewport size.
 
 Run `npm run test:photo` and `npm run test:photo -- --phone` against the offline build to test the opening, shutter, camera, link restoration and return to the safari. Use `npm run test:hunt` and `npm run test:hunt -- --phone` for the film, perspectives, route inspection, replay, reduced motion and return to the opening screen. The simulation is for storytelling and is unsuitable for real-world navigation. The map, sky, terrain, character assets, fonts and Three.js credits are in **About the route and credits** and in the generated **dist/NOTICE.txt**. The two accompanying data exports retain their respective licences.
+
+Run `npm run test:playback -- --full` to watch the river, the hunt and each wildlife replay through to the end on the normal browser clock. The check restarts, rewinds and resumes each one. Use `npm run test:interruptions` to test cancelled gestures, resuming a paused frame after a graphics interruption, retrying a sighting interrupted during loading and rewinding a personal drive. Add `--phone` after the double dash for touch. Direct wildlife links start paused so the viewer can choose **Play**.
+
+Use `npm run test:drive` to follow the ride to camp at regular speed and check the drop-off. Add `-- --full` to follow the entire road or `-- --phone` to test touch controls. Use `--reduce` to check the ride with reduced motion enabled. Add `--frames` to either check to sample the picture for blank or frozen views as well as tracking the clock. Use `--webkit` with a local Playwright WebKit installation to check a second browser engine. The ride and playback checks report frame times in milliseconds. Their results describe the browser and machine used for that run.
+
+Reading the canvas can make the browser wait for the GPU. With `--frames`, `readMax` is the longest picture check in milliseconds. `afterRead` counts gaps above 100 ms immediately after a check. `otherMax` is the longest gap following a frame without a picture check. The overall peak includes both. Repeat without `--frames` to test the same route without readback.
+
+Run `npm run test:rotation` to switch between portrait and landscape during a hunt, a crossing and several replays. Add `-- --reduce` to repeat the check with reduced motion and storage blocked.
+
+After a web build, `npm run test:downloads` serves the package locally. It interrupts two downloads, checks automatic recovery, and verifies the reload button when a required file stays unavailable.
 
 ## Website play counts
 

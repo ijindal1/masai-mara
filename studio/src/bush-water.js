@@ -227,19 +227,24 @@ export function waterways(parent,ctx,clock,sky){
     };
   }
   let x0,z0;
-  return {
-    update(x,z){
-      const col=floor(x/cell),row=floor(z/cell);
-      if(col===x0&&row===z0)return;
-      x0=col;z0=row;
-      const keep=new Set();
-      for(let i=col-4;i<=col+4;i++)for(let j=row-4;j<=row+4;j++){
-        const key=id(i,j);if(!chunks.has(key))continue;
-        keep.add(key);
-        if(!active.has(key))active.set(key,draw(key,chunks.get(key)));
+  function* prepare(x,z){
+    const col=floor(x/cell),row=floor(z/cell);
+    if(col===x0&&row===z0)return;
+    x0=col;z0=row;
+    const keep=new Set();
+    for(let i=col-4;i<=col+4;i++)for(let j=row-4;j<=row+4;j++){
+      const key=id(i,j);if(!chunks.has(key))continue;
+      keep.add(key);
+      if(!active.has(key)){
+        active.set(key,draw(key,chunks.get(key)));
+        yield;
       }
-      for(const [k,clear] of active)if(!keep.has(k)){clear();active.delete(k)}
-    },
+    }
+    for(const [k,clear] of active)if(!keep.has(k)){clear();active.delete(k)}
+  }
+  return {
+    prepare,
+    update(x,z){for(const _ of prepare(x,z)){}},
     dispose(){mirror.dispose();for(const clear of active.values())clear();for(const m of Object.values(layers))m.dispose();active.clear();delete ctx.water;delete ctx.rings}
   };
 }

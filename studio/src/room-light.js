@@ -1,4 +1,4 @@
-import {bytes} from './inline-bytes.js';
+import {unpackLand} from './land-files.js';
 import * as T from 'three';
 import {cells,rooms} from './room-grids.js';
 
@@ -8,11 +8,7 @@ import {cells,rooms} from './room-grids.js';
 const [w,h,d]=cells;
 let volume;
 export async function loadRooms(){
-  const encoded=globalThis.__MARA_ASSETS__?.rooms;
-  const response=encoded?new Response(bytes(encoded)):
-    await fetch('./land/rooms.bin');
-  if(!response.ok)throw Error('Missing the interior lighting data');
-  const packed=new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const packed=new Uint8Array(await unpackLand('rooms'));
   const stride=w*h*d*rooms.length;
   if(packed.length!==stride*2)throw Error('Incomplete interior lighting data');
   const field=new Uint8Array(packed.length);

@@ -5,6 +5,7 @@ import {wrap} from './wheel.js';
 const views=new Map([
   ['family',  {name:'elephants',      arc:.45, rise:3.8}],
   ['stripes', {name:'zebra-and-foal', arc:.41, rise:2.5}],
+  ['lion',    {name:'lion',           arc:.44, rise:2.1,low:-.22}],
   ['cubs',    {name:'lioness-and-cub',arc:.4,  rise:1.38}],
   ['spotted', {name:'leopard',        arc:.26, rise:1.61}],
   ['gazelle', {name:'gazelle',        arc:.34, rise:2.33}],
@@ -14,6 +15,10 @@ const views=new Map([
 ]);
 export const canOrbit=id=>views.has(id);
 const labels=new Map(Array.from(views,([id,view])=>[view.name,id]));
+// These tracking shots have a moving subject but no free orbit. Open
+// at the start without accepting camera offsets from a different shot.
+labels.set('lioness-and-zebra','hunt');
+labels.set('lioness-and-wildebeest','stand');
 
 // Offsets belong to this viewing of the replay. The driver, recording,
 // wildlife clock and the camera's original framing stay untouched.
@@ -73,12 +78,13 @@ export function wildlifeView(ctx,eye,tx,tz,target,zoom){
 // its viewing arc. No photo, visitor identifier or saved trip leaves
 // the device. Match the river photograph's millisecond precision.
 export function wildlifeFrame(hash,getReport){
-  const parts=/^#([a-z-]{1,20})(?:=(\d{1,5}),(-?\d{1,3}),(-?\d{1,4}))?$/.exec(hash);
+  const parts=/^#([a-z-]{1,22})(?:=(\d{1,5}),(-?\d{1,3}),(-?\d{1,4}))?$/.exec(hash);
   if(!parts)return;
   const id=labels.get(parts[1]);
   const entry=id&&getReport(id);
   if(!entry||entry.personal)return;
   if(!parts[2])return {id,sec:0};
+  if(!canOrbit(id))return;
   const {arc,rise,low=-.42}=views.get(id);
   const [sec,turn,height]=parts.slice(2).map(n=>Number(n)/1000);
   if(sec>entry.length||Math.abs(turn)>arc||height<low||height>rise)return;

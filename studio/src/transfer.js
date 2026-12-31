@@ -4,7 +4,8 @@ import {km} from './reserve.js';
 // On the short arrival, keep one continuous shot through the checkpoint.
 // A second stretch of real road varies between visits. It can be stopped,
 // photographed, driven from, saved, or extended into the full journey.
-const bends=[654,1019,1321,1581,1941,2211];
+export const HERD_APPROACH=654;
+const bends=[HERD_APPROACH,1019,1321,1581,1941,2211];
 export function nextBend(seed,clock){
   return bends[Math.abs((seed|0)+Math.floor(clock/180))%bends.length];
 }

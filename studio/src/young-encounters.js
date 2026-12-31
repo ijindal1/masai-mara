@@ -50,8 +50,9 @@ function play(mother,cub,bed,t){
   if(t>10.61)walk(cub,cub,.142,.143,1,t,10.61,11.88);
   const sit=rise(t,11.89,13.54),sink=rise(t,12.52,14.77);
   const stand=rise(t,.43,1.95)-(.43*sit+.57*sink);
+  const blink=hold(t,3.2,3.28,3.31,3.43)+hold(t,6.49,6.58,6.62,6.75);
   Object.assign(cub,{rest:1-stand,play:stand,nuzzle:greet,look:0,graze:0,pivot:null,
-    turnToCub:0,invitation:{pair,fold:sit-sink,wake:stand,sleep:1-hold(t,.43,1.49,10.54,11.61)}});
+    turnToCub:0,invitation:{pair,fold:sit-sink,wake:stand,sleep:1-hold(t,.43,1.49,10.54,11.61)*(1-blink)}});
 }
 
 // The mare bows her path toward the vehicle, then rounds the last

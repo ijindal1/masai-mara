@@ -2,6 +2,7 @@
 // the fans of leaves attached to their tips share one travelling gust field.
 import * as THREE from 'three';
 import {windField,windUniform} from './wind-field.js';
+import {fineLayer} from './view-layers.js';
 import {thornFoot} from './entry.js';
 import {gateBrush} from './browse-line.js';
 import {onTrail} from './migration-paths.js';
@@ -215,6 +216,16 @@ function plantBatch(buffers,root,name,mat,depth,near){
   mesh.name=name;mesh.matrixAutoUpdate=false;
   mesh.receiveShadow=mesh.castShadow=near;
   mesh.customDepthMaterial=depth;
+  // In the small mirrors the last twigs are less than a pixel across.
+  // Restore the actual distance level before the shadow and main passes.
+  if(near&&name==='Bark'){
+    let limit;
+    mesh.onBeforeRender=(renderer,scene,camera)=>{
+      limit=geometry.drawRange.count;
+      if(!camera.layers.isEnabled(fineLayer))geometry.drawRange.count=Math.min(limit,buffers.ranges[1]);
+    };
+    mesh.onAfterRender=()=>{geometry.drawRange.count=limit};
+  }
   root.add(mesh);
 }
 const sunTip = new THREE.Color(0xbaa366), shadeLeaf = new THREE.Color(0x283e38);

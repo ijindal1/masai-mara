@@ -12,11 +12,15 @@ globalThis.__MARA_ASSETS__=Object.fromEntries(['hollows','relief','cover'].map(k
   [k,readFileSync('studio/public/land/'+k+'.bin').toString('base64')]));
 await loadRelief();
 const subjects={
-  family:['elephants',10.3],cubs:['lioness-and-cub',11.52],stripes:['zebra-and-foal',11.24],
+  family:['elephants',10.3],lion:['lion',7],cubs:['lioness-and-cub',11.52],stripes:['zebra-and-foal',11.24],
   gazelle:['gazelle',6.4],spotted:['leopard',14.58],browse:['giraffe',6.8],
   giraffe:['giraffes-at-dusk',6.41],pod:['hippos',7.71]
 };
 const parse=hash=>wildlifeFrame(hash,getReport);
+for(const [slug,id] of [['lioness-and-zebra','hunt'],['lioness-and-wildebeest','stand']]){
+  assert.deepEqual(parse('#'+slug),{id,sec:0});
+  assert.equal(parse('#'+slug+'=500,0,0'),undefined);
+}
 for(const entry of reports){
   const {id}=entry;
   if(!subjects[id]){
@@ -77,4 +81,4 @@ for(const hash of ['#','#__proto__','#hunt','#river=bad','#family','#zebra-and-f
   '#giraffe=0,0,Infinity','#lioness-and-cub=0,00.,0','#giraffes-at-dusk=100000,0,0']){
   assert.equal(parse(hash),undefined);
 }
-console.log('Eight wildlife views passed arc limits, terrain clearance, rewind, restore and private replay checks.');
+console.log(Object.keys(subjects).length,'wildlife views passed arc limits, terrain clearance, rewind, restore and private replay checks.');

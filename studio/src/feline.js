@@ -48,12 +48,12 @@ export function catLegs(m,body,spine,coat){
        [.35,.45,.083],[.374,.373,.076],[.405,.277,.065],[.436,.186,.053],[.452,.125,.053],[.47,.087,.047],[.48,.056,.044]]:
       [[-.585,.923,.035],[-.574,.853,.118],[-.558,.755,.157],[-.499,.64,.174],[-.441,.55,.142],
        [-.412,.505,.114],[-.484,.442,.095],[-.589,.371,.082],[-.662,.302,.059],[-.657,.244,.048],[-.634,.16,.043],[-.614,.089,.044],[-.594,.048,.044]]):fore?
-      [[.34,.998,.018],[.354,.916,.09],[.403,.838,.125],[.438,.767,.151],[.423,.671,.139],[.389,.561,.121],
-       [.355,.469,.091],[.349,.439,.086],[.374,.373,.083],[.405,.277,.069],[.436,.186,.057],[.452,.129,.059],[.47,.088,.052],[.48,.056,.045]]:
-      [[-.581,.938,.027],[-.584,.873,.117],[-.581,.755,.167],[-.531,.645,.198],[-.484,.539,.174],
-       [-.458,.495,.146],[-.49,.441,.125],[-.579,.369,.096],[-.66,.304,.066],[-.66,.246,.053],[-.634,.16,.049],[-.614,.089,.049],[-.594,.048,.044]];
+      [[.31,.957,.019],[.34,.893,.083],[.397,.817,.126],[.439,.734,.145],[.414,.662,.139],[.379,.552,.115],
+       [.342,.473,.095],[.339,.445,.092],[.361,.365,.083],[.399,.275,.068],[.434,.177,.061],[.454,.127,.064],[.473,.091,.057],[.48,.058,.043]]:
+      [[-.581,.938,.027],[-.584,.871,.117],[-.581,.756,.172],[-.524,.656,.194],[-.473,.549,.169],
+       [-.453,.51,.142],[-.492,.456,.114],[-.588,.367,.084],[-.673,.302,.058],[-.664,.246,.046],[-.64,.161,.042],[-.614,.089,.046],[-.594,.048,.044]];
     const first=m.pos.length/3;
-    muscle(m,'Lion',surface.map(([a,b,r])=>[a,b,z,r,r*(b<.44?.88:.684)]),hip,1,coat,-PI/2,13,3);
+    muscle(m,'Lion',surface.map(([a,b,r])=>[a,b,z+(fore&&spine.blades?side*.024*sin(PI*clamp((b-.332)/.595)):0),r,r*(b<.44?.88:.684)]),hip,1,coat,-PI/2,13,3);
     for(let j=first;j<m.pos.length/3;j++){
       const v=m.pos[3*j+1];
       const t=ease(clamp((v-.62)/.293));
@@ -63,10 +63,20 @@ export function catLegs(m,body,spine,coat){
       m.joints.splice(4*j,4,hip.slot,elbow.slot,ankle.slot,bone.slot);
       m.weights.splice(4*j,4,(1-t)*(1-w),(1-t)*w*(1-a),(1-t)*w*a,t);
     }
-    m.oval(paw,0xaa7950,px+.02,.045,z,.071,.044,.063,-.07,11,1);
-    for(let digit=0;digit<4;digit++){
-      const w=digit-1.5;
-      m.oval(paw,0xb28158,px+.09-abs(w)*.013,.029+abs(w)*.001,z+.029*w,.044,.029,.021,-.108,9,1);
+    if(spine.blades){
+      // Roll the carpal pad into the four separate, arched toes.
+      const size=fore?1.045:.95;
+      m.oval(paw,0xb68657,px+.024,.053,z,.086,.053,.072*size,-.088,13,1);
+      for(let digit=0;digit<4;digit++){
+        const w=digit-1.5,h=.039-.005*abs(w);
+        m.oval(paw,0xb7895d,px+.092-.014*abs(w),h+.002,z+.032*w*size,.049,h,.024*size,-.163,10,1);
+      }
+    }else{
+      m.oval(paw,0xaa7950,px+.02,.045,z,.071,.044,.063,-.07,11,1);
+      for(let digit=0;digit<4;digit++){
+        const w=digit-1.5;
+        m.oval(paw,0xb28158,px+.09-abs(w)*.013,.029+abs(w)*.001,z+.029*w,.044,.029,.021,-.108,9,1);
+      }
     }
     const base=a=>xyAngle(a.position.x,a.position.y);
     legs.push({side,fore,hip,elbow,ankle,paw,x,y,z,px,footY,
@@ -132,12 +142,14 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
   }
   const idle=(1-stride)*(side*(fore?.042:.053)+.011*sin(seed*3.41));
   const invitation=state.invitation;
-  if(invitation&&state.young&&state.track){
+  const measured=invitation&&state.young&&state.track;
+  if(measured||state.rising){
     // Finish the approach on a stable stance before raising a paw.
-    const track=state.track;
+    const track=measured?state.track:{progress:state.rising.progress,steps:Infinity};
     const {first,k,u}=placements(track,fore,side,support,-.234*tau);
     const from=k===0?0:k+first-.5,to=k+1===track.steps?track.steps:k+first+.5;
-    reach=(lerp(from,to,ease(u))-track.progress)*track.arc.len/(track.steps*track.size);
+    const spacing=measured?track.arc.len/(track.steps*track.size):metres;
+    reach=(lerp(from,to,ease(u))-track.progress)*spacing;
     raise=sin(PI*u)**2*(track.steps===1?.52:1);
   }
   const jump=state.jump||0;
@@ -149,26 +161,30 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
     jump*(fore?.061-.103*side+.113*open:.246*open-.068*side):0);
   const tuck=(dive?jump*(fore?.051+.035*side+.038*(1-open):.049-.074*open):0)
     +(!fore&&state.landing ? .249*state.landing.lift : 0);
-  const lift=invitation&&state.young?raise:arc*arc*stride+.65*raise;
+  const lift=measured||state.rising?raise:arc*arc*stride+.65*raise;
   const bat=invitation&&state.young&&fore&&side>0;
   const tap=bat?invitation.pair.tap:0,ask=bat?invitation.pair.ask:0,arcUp=bat?invitation.pair.arc:0;
   // Draw the hind paws in one after the other, then reach forward with
   // each forepaw. The cub's chest falls between two planted wrists.
   let place=rest,pad=0;
-  if(invitation&&state.young&&rest>0&&rest<1){
+  if(state.rising&&rest>0&&rest<1){
+    const start=fore?(side<0?.47:.69):(side<0?.07:.24);
+    place=ease(clamp((rest-start)/(fore?.24:.21)));
+    pad=sin(PI*place)**2;
+  }else if(invitation&&state.young&&rest>0&&rest<1){
     const start=fore?(side<0?.13:.38):(side<0?.01:.22);
     place=ease(clamp((rest-start)/(fore?.36:.19)));
     pad=sin(PI*place)**2;
   }
   const lounge=spine.blades?1:0;
-  const targetX=lerp(px+reach+(invitation?0:idle*(dive?1-jump:1))+.621*tap+.626*ask+extension+(fore?.294:-.175)*leap,fore?.827+.047*side+.041*lounge:spine.blades?-.424+.028*side:-.402+.054*side,place);
-  const targetY=footY+tuck+.379*tap+.522*ask+.125*arcUp+(fore?.056:.035)*pad+(lift*((fore?.112:.125)+run*(fore?.184:.141)-stalk*.048)
+  const targetX=lerp(px+reach+(invitation||state.rising?0:idle*(dive?1-jump:1))+.608*tap+.623*ask-.082*arcUp+extension+(fore?.294:-.175)*leap,fore?.827+.047*side+.041*lounge:spine.blades?-.424+.028*side:-.402+.054*side,place);
+  const targetY=footY+tuck+.385*tap+.517*ask+.125*arcUp+(fore?.056:.035)*pad+(lift*((fore?.112:.125)+run*(fore?.184:.141)-stalk*.048)
     +leap*(fore?.38:.184)+jump*(fore?.085:.213))*(1-rest);
   const flex=dive?jump*(fore?-.61+.71*open:.41-.43*open):0;
   // Lower the hock with the pelvis. Leaving the heel high here would
   // force the stifle up through the flank as the paw comes underneath.
   const heel=!fore&&invitation?.fold?rest+.48*place*invitation.fold:rest;
-  const angle=lerp(baseC+flex+.976*tap+1.124*ask+reach*(fore?.71:.94)
+  const angle=lerp(baseC+flex+.493*tap+.674*ask+reach*(fore?.71:.94)
     -lift*(fore?1.52+.52*run:.26)+stalk*(fore?-.39:.58)
     +braced*(fore?.065:.47),fore?1.443:1.366,heel);
   const endX=targetX-pastern*sin(angle),endY=targetY+pastern*cos(angle);
@@ -184,7 +200,8 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
   let originX=rc*ax-rs*ay+(fore?.078-.014*lounge:0)*rest;
   let originY=rs*ax+rc*ay+body.position.y+(fore?(spine.blades?.076+.013*side:.108):.035)*rest**3;
   originY+=bed*(.022*side+.048);
-  originX+=bed*(.019*side-.018);
+  originX+=bed*(.019*side-.018)+.076*tap+.084*ask;
+  if(fore&&spine.blades)originX+=.061*(state.crouch||0);
   let dx=endX-originX,dy=originY-endY;
   const extent=upper+lower-.0035;
   let length=hypot(dx,dy);
@@ -199,7 +216,7 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
   const a=atan2(dx,dy)-atan2(lower*sin(bend),upper+lower*cos(bend));
   const b=a+bend;
   hip.position.set(rc*originX+rs*(originY-body.position.y),rc*(originY-body.position.y)-rs*originX,
-    (z-body.position.z+side*(.034*place+bed*(-.029+.042*side)+.034*lift*run+.021*braced-.042*(state.gather||0)))/body.scale.z);
+    (z-body.position.z+side*((spine.blades&&fore?.064:.034)*place+bed*(-.029+.042*side)+.034*lift*run+.021*braced-.042*(state.gather||0)))/body.scale.z);
   hip.rotation.set(0,0,a-angleRoot-baseA);
   if(bed){
     const roll=.076*bed;
@@ -211,7 +228,18 @@ export function catLeg(leg,body,spine,step,stride,run,stalk,state,seed){
   if(plantZ)hip.rotation.x=-atan2(plantZ,max(.27,originY-targetY));
   elbow.rotation.set(0,0,b-baseB-a+baseA);
   ankle.rotation.set(0,0,angle-baseC-b+baseB);
-  paw.rotation.set(0,0,baseC-angle-lift*(.53+.26*cos(PI*recover))-.38*arcUp-.12*(tap+ask+pad));
+  paw.rotation.set(0,0,baseC-angle-lift*(.53+.26*cos(PI*recover))-.497*arcUp-.12*(tap+ask+pad));
+  if(bat&&(tap||ask||arcUp)){
+    // The elbow swings away from the ribs before the pad turns in.
+    // Rotate about the shoulder-to-wrist axis, then remove the twist
+    // at the wrist to keep both the pad and its contact point fixed.
+    from.set(dx,-dy,0).applyAxisAngle(to.set(0,0,1),-angleRoot).normalize();
+    target.setFromAxisAngle(from,-.54*tap-.57*ask-.29*arcUp);
+    parent.copy(hip.quaternion).multiply(elbow.quaternion);
+    hip.quaternion.premultiply(target);
+    target.invert().multiply(parent);
+    ankle.quaternion.premultiply(parent.invert().multiply(target));
+  }
   if(bed) {
     parent.copy(body.quaternion).multiply(hip.quaternion).multiply(elbow.quaternion).multiply(ankle.quaternion);
     paw.quaternion.slerp(parent.invert(),bed);

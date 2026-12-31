@@ -79,7 +79,7 @@ export function tuftShade(shader,green,point){
       #include <opaque_fragment>
     `);
 }
-export function tussocks(parent,time,climate,soil,photo=false){
+export function tussocks(parent,time,climate,soil,photo=false,replay=false){
   const lean=perf(),cell=48,n=lean?3:4,count=lean?313:538;
   const shade=shadeField(climate.greenAmount);
   const model=new T.BufferGeometry(),p=[],u=[],col=[],norm=[],ix=[];
@@ -181,8 +181,30 @@ export function tussocks(parent,time,climate,soil,photo=false){
     return points;
   }
   let ix0,iz0;
-  const cache=new Map(),retired=[];
-  function update(x,z){
+  const cache=new Map(),retired=[],offscreen=new Map();
+  function remember(key,points,mesh){
+    offscreen.set(key,{points,mesh});
+    if(offscreen.size>(replay?64:(2*n+1)**2)){
+      const oldest=offscreen.keys().next().value;
+      const spare=offscreen.get(oldest).mesh;
+      if(spare)retired.push(spare);
+      offscreen.delete(oldest);
+    }
+  }
+  function fill(points){
+    const mesh=retired.pop()??new T.InstancedMesh(model,mat,count);
+    mesh.name='Mara · seed drifts';mesh.layers.set(fineLayer);mesh.receiveShadow=true;
+    let k=0;
+    for(const [xx,y,zz,angle,w,h,r,g,b]of points){
+      pose.position.set(xx,y-.026,zz);pose.rotation.y=angle;pose.scale.set(w,h,w*.72);pose.updateMatrix();
+      mesh.setMatrixAt(k,pose.matrix);mesh.setColorAt(k++,tint.setRGB(r,g,b));
+    }
+    mesh.count=k;mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    mesh.computeBoundingSphere();
+    return mesh;
+  }
+  function* refresh(x,z){
     const i0=floor(x/cell),j0=floor(z/cell);
     if(ix0===i0&&iz0===j0)return;
     ix0=i0;iz0=j0;
@@ -191,28 +213,42 @@ export function tussocks(parent,time,climate,soil,photo=false){
       if((i-i0)**2+(j-j0)**2>(n+1.04)**2)continue;
       wanted.set(i*100000+j,[i,j]);
     }
-    for(const [key,{mesh}]of cache)if(!wanted.has(key)){
-      mesh.removeFromParent();retired.push(mesh);cache.delete(key);
+    for(const [key,{mesh,points}]of cache)if(!wanted.has(key)){
+      mesh.removeFromParent();cache.delete(key);
+      // A drive replay can jump back here on the next frame.
+      if(replay)remember(key,points,mesh);
+      else retired.push(mesh);
     }
     for(const [key,[i,j]]of wanted){
       if(cache.has(key))continue;
-      const mesh=retired.pop()??new T.InstancedMesh(model,mat,count);
-      const points=plant(i,j);
-      mesh.name='Mara · seed drifts';mesh.layers.set(fineLayer);mesh.receiveShadow=true;
-      let k=0;
-      for(const [xx,y,zz,angle,w,h,r,g,b]of points){
-        pose.position.set(xx,y-.026,zz);pose.rotation.y=angle;pose.scale.set(w,h,w*.72);pose.updateMatrix();
-        mesh.setMatrixAt(k,pose.matrix);mesh.setColorAt(k++,tint.setRGB(r,g,b));
-      }
-      mesh.count=k;mesh.instanceMatrix.needsUpdate=true;
-      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-      mesh.computeBoundingSphere();
+      const pending=offscreen.get(key);
+      offscreen.delete(key);
+      const points=pending?.points??plant(i,j);
+      const mesh=pending?.mesh??fill(points);
       parent.add(mesh);
       cache.set(key,{points,mesh});
+      yield;
     }
     shade.update(cache,(i0+.5)*cell,(j0+.5)*cell);
   }
+  function update(x,z){for(const _ of refresh(x,z)){}}
+  update.prepare=refresh;
+  // Sample an upcoming piece of road before the camera lands there.
+  // Keep the live meshes, contact shadows and material uniforms intact.
+  update.ahead=function*(x,z){
+    const i0=floor(x/cell),j0=floor(z/cell);
+    for(let i=i0-n;i<=i0+n;i++)for(let j=j0-n;j<=j0+n;j++){
+      if((i-i0)**2+(j-j0)**2>(n+1.04)**2)continue;
+      const key=i*100000+j;
+      if(cache.has(key)||offscreen.has(key))continue;
+      const points=plant(i,j);
+      remember(key,points,fill(points));
+      yield;
+    }
+  };
   update.dispose=()=>{
+    for(const {mesh}of offscreen.values())mesh?.dispose();
+    offscreen.clear();
     for(const {mesh}of cache.values()){mesh.removeFromParent();mesh.dispose()}
     for(const mesh of retired)mesh.dispose();
     model.dispose();mat.dispose();shade.dispose();cache.clear();retired.length=0;

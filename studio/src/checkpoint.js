@@ -21,7 +21,7 @@ export function roadSeat(ctx,minutes){
 function validSeat(data){
   return data&&onRoad(data)&&Number.isFinite(data.angle)&&valid(data.minutes,0,1439);
 }
-function validPoint(record){
+export function validPoint(record){
   if(!record||typeof record.title!=='string'||!valid(record.title.length,1,96))return false;
   if(!valid(record.yaw,-1e6,1e6)||!valid(record.pitch,-1.5,1.5))return false;
   switch(record.kind){

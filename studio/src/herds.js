@@ -11,7 +11,7 @@ import {newMammal,hideMaterial,earProfile} from './herds-animals.js';
 import {gazelleCoat,makeGazelle} from './gazelle.js';
 import {tommy} from './tommies.js';
 import {crocodile,scaleMaterial} from './crocodile.js';
-import {encounters} from './encounters.js';
+import {encounters,prepareAnimals} from './encounters.js';
 
 const {PI,sin,cos,abs,min,max}=Math;
 const {clamp,smoothstep}=T.MathUtils;
@@ -50,8 +50,9 @@ export function trafficLayer(root,ctx,crews){
   }
   let previous=0;
   return (t,metres,pace=0)=>{
-    const dt=clamp(t-previous,0,.35);previous=t;
-    crews?.begin();
+    const dt=clamp(t-previous,0,.35);
+    if(t<previous)crews?.reset();else crews?.begin();
+    previous=t;
     for(const m of bank)m.car.visible=false;
     const eye=ctx.free?ctx.driver:ctx.along(metres);
     powder.begin(t,ctx.conditions);
@@ -176,7 +177,9 @@ export function herdModels(root,ctx){
   const identities=new Map();
   function obtain(species,variant,id,markingSeed,cub=false,individual=null){
     const shape=individual!=null&&species==='Elephant'?'-ear'+earProfile(individual):'';
-    const key=markingSeed!=null?id:species+(cub?'-cub':variant?'-variant':'')+shape;
+    // Each member of the greeting pair has its own eye line.
+    const portrait=species==='Lion'&&['cubs','lion'].includes(ctx?.log?.entry.id)&&ctx.log.entry.actors.includes(id);
+    const key=portrait||markingSeed!=null?id:species+(cub?'-cub':variant?'-variant':'')+shape;
     if(!pools.has(key))pools.set(key,{used:0,list:[]});
     const pool=pools.get(key);
     const k=pool.used++;
@@ -206,10 +209,11 @@ export function herdModels(root,ctx){
     const seed=markingSeed??individual??14*rnd(k+1,species.length);
     const reptile=species==='Crocodile',small=species===tommy;
     const rig=classic.has(species)?mammal:newMammal;
-    const coatKey=species==='Hippo'?species+k+':'+!!variant:cub?'lion-cub':species;
+    const male=species==='Lion'&&variant&&!cub;
+    const coatKey=portrait?id:male?'lion-male':species==='Hippo'?species+k+':'+!!variant:cub?'lion-cub':species;
     const r=species==='Wildebeest'&&ctx?.riverPhoto&&ctx.passage?.r;
     const ford=r&&!materials[coatKey]?ctx.bank(r.x,r.z):null;
-    const material=materials[coatKey]??=(small?gazelleCoat():reptile?scaleMaterial():classic.has(species)?coat(species,null,ford):hideMaterial(species,cub));
+    const material=materials[coatKey]??=(small?gazelleCoat():reptile?scaleMaterial():classic.has(species)?coat(species,null,ford):hideMaterial(species,cub,male));
     const a=small?makeGazelle(seed,material,variant):reptile?crocodile(seed,material):rig(species,seed,material,variant,cub);
     a.phase=seed;
     root.add(a.mesh);
@@ -275,6 +279,10 @@ export function buildHerds(parent,ctx,crews){
     migrationHerd(t,large,ctx);
     traffic(t,metres);
   }
+  update.prepare=function*(){
+    if(discover)yield* prepareAnimals(ctx,obtain);
+    for(const pool of pools.values())pool.used=0;
+  };
   update.targets=targets;
   return update;
 }

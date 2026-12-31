@@ -1,35 +1,69 @@
 // Prepare a self-contained directory for https://ishita.space/masai-mara/.
 // Play works with or without the optional first-party statistics endpoint.
-import {readFile,writeFile,readdir,stat} from 'node:fs/promises';
+import {readFile,writeFile,readdir,stat,unlink} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {assets as land,bin} from './land-assets.mjs';
+import {packCast} from './pack-cast.mjs';
 import {mapExtract} from '../studio/src/map-export.js';
 
 const base='https://ishita.space/masai-mara/';
 const paths=(await readdir('dist/assets')).sort();
-assert.equal(paths.length,2);
-for(const name of paths)assert.match(name,/^index-[a-zA-Z0-9_-]+\.(?:js|css)$/);
+// Keep the loading screen independent of fonts and menu pictures.
+const photos=(await readdir('studio/src/frames')).filter(name=>name.endsWith('.jpg'));
+const fonts=['Andika-Regular.ttf','Andika-Bold.ttf','Newsreader.ttf','Newsreader-Italic.ttf'];
+const filesToMatch=new Set([...photos,...fonts]);
+for(const name of paths){
+  if(/^index-[a-zA-Z0-9_-]+\.(?:js|css)$/.test(name))continue;
+  const match=/^([a-z0-9-]+)-[a-zA-Z0-9_-]{8}\.(ttf|jpg)$/i.exec(name);
+  assert(match,'Unexpected web asset '+name);
+  const original=match[1]+'.'+match[2];
+  assert(filesToMatch.delete(original),'Unexpected web asset '+name);
+  const folder=match[2]==='jpg'?'frames':'fonts';
+  const bytes=await readFile('studio/src/'+folder+'/'+original);
+  assert(bytes.equals(await readFile('dist/assets/'+name)),'Check contents of '+name);
+}
+assert.equal(filesToMatch.size,0,'Missing fonts or pictures');
+assert.equal(paths.length,2+photos.length+fonts.length);
 const preloads=bin.map(name=>'<link rel="preload" as="fetch" crossorigin href="./land/'+name+'.bin">');
+// The first screen, progress indication and retry button still render
+// while the script and landscape data are in flight or unavailable.
+const style=paths.find(f=>f.endsWith('.css'));
+const css=(await readFile('dist/assets/'+style,'utf8')).replaceAll('url(./','url(./assets/');
+assert(!css.includes('</style>')&&css.includes('#load')&&css.length<250000);
 const source=await readFile('dist/index.html','utf8');
+const moduleTag=source.match(/[ \t]*<script type="module"[^>]*><\/script>/)[0];
+await writeFile('dist/land/visitors.bin',packCast(await readFile('studio/public/land/visitors.bin')));
+const landscape=land.filter(file=>file!=='opening.jpg');
+const sizes=await Promise.all(landscape.map(file=>stat('dist/land/'+file)));
+const bytes=sizes.reduce((n,file)=>n+file.size,0);
 const visit=await readFile('tools/visit.js','utf8');
-assert.ok(!visit.includes('</script>'));
+const opening=await readFile('tools/opening.js','utf8');
+assert.ok(!visit.includes('</script>')&&!opening.includes('</script>'));
 const head=[
   '<base href="/masai-mara/">',
   '<meta name="robots" content="noindex, nofollow">',
   '<meta property="og:url" content="'+base+'">',
   '<link rel="canonical" href="'+base+'">',
-  ...preloads,
-  '<script>'+visit+'</script>'
-
+  '<link rel="preload" as="image" href="./land/opening.jpg?v=sunset" fetchpriority="high">',
+  '<script>'+opening+'</script>',
+  '<script>'+visit+'</script>',
+  moduleTag.trim(),
+  ...preloads
 ];
-const html=source.replace('<meta charset="utf-8">','<meta charset="utf-8">\n'+head.join('\n'))
+const html=source.replace(moduleTag,'')
+  .replace(/<link rel="stylesheet"[^>]*>/,()=>'<style>'+css+'</style>')
+  .replace('<div id="load">','<div id="load" data-reserve-size="'+bytes+'">')
+  .replace('<meta charset="utf-8">','<meta charset="utf-8">\n'+head.join('\n'))
   .replace('property="og:image" content="./land/opening.jpg"','property="og:image" content="'+base+'land/opening.jpg?v=sunset"')
   .replace('src="./land/opening.jpg"','src="./land/opening.jpg?v=sunset"')
   .replace('</details>\n</dialog>\n<dialog id="outings"', '  <p>We count visits, play time and activities to improve the game. Photos, journal text and saves stay in your browser. Sharing a crossing sends the scene settings in the link. Our analytics never receive that link. We respect Global Privacy Control and Do Not Track. <a href="./?analytics=off">Reload without analytics</a></p>\n  <p><a href="./NOTICE.txt" target="_blank" rel="noopener">Full credits and licences</a></p>\n  </details>\n</dialog>\n<dialog id="outings"');
 assert.ok(html.includes('content="'+base+'land/opening.jpg?v=sunset"'));
 assert.ok(html.includes('noindex'));
 assert.ok(html.includes('NOTICE.txt'));
+assert(html.includes('<style>'+css+'</style>')&&html.includes('data-reserve-size='));
 await writeFile('dist/index.html',html);
+await unlink('dist/assets/'+style);
+paths.splice(paths.indexOf(style),1);
 await writeFile('dist/Mara-OpenStreetMap.json',JSON.stringify(mapExtract()));
 await writeFile('dist/Mara-HYG-v41-CC-BY-SA-4.0.json',await readFile('studio/src/star-data.json'));
 const assets=['kloofendal_48d_partly_cloudy_puresky','brown_mud_dry','worn_asphalt','rock_08','fine_grained_wood','bark_brown_02','withered_grass'];

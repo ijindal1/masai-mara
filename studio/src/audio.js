@@ -35,13 +35,17 @@ function shutterBuffer(ctx) {
   return sound;
 }
 
-function breeze(ctx, out) {
+function windBuffer(ctx) {
   // Decorrelated stereo noise with two independent, slow gust cycles.
   const white = ctx.createBuffer(2, rate * 3.75, rate);
   for (let c = 0; c < 2; c++) {
     const channel = white.getChannelData(c);
     for (let i = 0; i < channel.length; i++) channel[i] = random(-1, 1);
   }
+  return white;
+}
+
+function breeze(ctx, out, white=windBuffer(ctx)) {
   const source = ctx.createBufferSource();
   source.buffer = white;
   source.loop = true;
@@ -235,7 +239,7 @@ function gateEcho(ctx, bus, out) {
   };
 }
 
-function jeep(ctx, out) {
+function jeep(ctx, out, prepared) {
   const bus = ctx.createGain();
   bus.gain.value = 0;
   bus.connect(out);
@@ -248,7 +252,7 @@ function jeep(ctx, out) {
     source.start(0,destination===bus?0:buffer.duration*.37);
     return {source,pitch:source.playbackRate, volume:level.gain};
   }
-  const crank=diesel(ctx),tread=tyres(ctx);
+  const crank=prepared?.crank??diesel(ctx),tread=prepared?.tread??tyres(ctx);
   const motor=loop(crank),track=loop(tread);
   // Borrow the existing buffers, with the crank out of phase, for the
   // closest jeep on the other side of the track. Pay only for audible cars.
@@ -511,11 +515,33 @@ export function makeSound() {
   let nextClick = 0, windLevel = -1, windPan = 0, mix;
   let speech,guideId=0;
 
+  // A cold audio context and the two engine loops can take a frame or
+  // more. Prepare an empty, suspended context alongside the landscape.
+  // Connect no nodes and play nothing before a deliberate gesture.
+  let prepared;
+  function prepare(){
+    if(ctx||prepared||!globalThis.AudioContext||document.hidden)return;
+    let device;
+    try{
+      device=new AudioContext();
+      if(device.state==='running')device.suspend().catch(()=>{});
+      prepared={device,click:shutterBuffer(device),white:windBuffer(device),
+        crank:diesel(device),tread:tyres(device)};
+    }catch{
+      // Some browsers only permit creating a context during the tap.
+      device?.close().catch(()=>{});
+    }
+  }
+
   function unlock() {
     const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!Audio) return;
     if (!ctx) {
-      try { ctx = new Audio(); } catch { return; }
+      try {
+        const waiting=prepared?.device;
+        ctx=waiting&&(waiting.state==='suspended'||waiting.state==='running')?waiting:new Audio();
+      }catch{ return; }
+      if(prepared&&ctx!==prepared.device)prepared.device.close().catch(()=>{});
       master = ctx.createGain();
       master.gain.value = 0;
       master.connect(ctx.destination);
@@ -530,9 +556,10 @@ export function makeSound() {
       exterior.frequency.value=11200;
       exterior.Q.value=-3;
       exterior.connect(master);
-      click = shutterBuffer(ctx);
-      wind = breeze(ctx, exterior);
-      engine = jeep(ctx,master);
+      click = prepared?.click??shutterBuffer(ctx);
+      wind = breeze(ctx, exterior, prepared?.white);
+      engine = jeep(ctx,master,prepared);
+      prepared = null;
       listen = locationAudio(ctx,master);
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
@@ -1230,5 +1257,5 @@ export function makeSound() {
     play(birdsong(ctx,pan,.19/(range+1)),now,.71,exterior);
     play(birdsong(ctx,pan,.12/(range+1)),now+.24,.63,exterior);
   }
-  return { unlock, update, wake, roller, tea, radio, guide, surroundings, shutter,step,chime,keys,bead,campCue,grounds,herd };
+  return { prepare, unlock, update, wake, roller, tea, radio, guide, surroundings, shutter,step,chime,keys,bead,campCue,grounds,herd };
 }

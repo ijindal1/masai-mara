@@ -39,7 +39,7 @@ const markup=`
   </div>
 </div>`;
 
-export function lionessHunt({regional,reduce,sound,visit,onExit,audible}){
+export function lionessHunt({regional,reduce,sound,visit,onExit,audible,restore}){
   const saved={...weather};
   Object.assign(weather,{green:false,rain:false,night:false});
   const ctx=huntLocation();
@@ -60,6 +60,8 @@ export function lionessHunt({regional,reduce,sound,visit,onExit,audible}){
   const live=regional.start(ctx,0);
   live.hour=ctx.hour;
   const hunt=ctx.hunt=createHunt(ctx);
+  ctx.creatures=hunt.sample(0).animals;
+  ctx.riverPhoto.subject=ctx.creatures.find(a=>a.id===hunt.lionId);
   const screen=document.createElement('section');
   screen.id='hunt';screen.hidden=true;screen.innerHTML=markup;
   screen.setAttribute('aria-label','Interactive lioness hunt');
@@ -145,8 +147,11 @@ export function lionessHunt({regional,reduce,sound,visit,onExit,audible}){
     if(before)zoom(distance([...points.values()])/before);
     else if(points.size===1)orbit((p.clientX-e.clientX)*4/innerWidth,(e.clientY-p.clientY)*2/innerHeight);
   };
-  stage.onlostpointercapture=e=>points.delete(e.pointerId);
+  stage.onpointercancel=stage.onlostpointercapture=e=>{
+    points.delete(e.pointerId);tap=null;
+  };
   stage.onpointerup=e=>{
+    points.delete(e.pointerId);
     if(tap&&screen.classList.contains('clean'))cinema();
     else if(tap&&state.mode==='above'){trails.pick(e.clientX,e.clientY);dirty=true}
     tap=null;
@@ -207,7 +212,7 @@ export function lionessHunt({regional,reduce,sound,visit,onExit,audible}){
     if(first)dt=0;
     if(playing){
       state.time=Math.min(hunt.duration,state.time+dt*rate);
-      if(state.time===hunt.duration){playing=false;controls()}
+      if(state.time===hunt.duration){playing=false;screen.classList.remove('clean');controls()}
       dirty=true;
     }
     if(blend){
@@ -228,6 +233,18 @@ export function lionessHunt({regional,reduce,sound,visit,onExit,audible}){
       sound.herd(ctx,live.hour,0,regional.camera,playing);
     }
   }
+  if(restore&&Number.isFinite(restore.time)){
+    if(['film','lion','zebra','above'].includes(restore.mode))state.mode=restore.mode;
+    if([.25,.5,1].includes(restore.rate))rate=restore.rate;
+    if(Number.isFinite(restore.spin))state.spin=restore.spin;
+    if(Number.isFinite(restore.tilt))state.tilt=clamp(restore.tilt,-.55,.9);
+    if(Number.isFinite(restore.zoom))state.zoom=clamp(restore.zoom,.75,1.8);
+    jump(restore.time);
+  }
+  const checkpoint=()=>{
+    const {time,mode,spin,tilt,zoom}=state;
+    return {hunt:{time,mode,spin,tilt,zoom,rate}};
+  };
   controls();visit?.hunt?.();
-  return {tick,key,resize(){dirty=true}};
+  return {tick,key,checkpoint,release(){points.clear();tap=null},resize(){dirty=true}};
 }

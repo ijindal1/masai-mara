@@ -1,5 +1,5 @@
 // Use only actual controls, matching the river screenshot by default.
-import {testGame} from '../../Retest/run/harness.mjs';
+import {testGame} from '../Retest/run/harness.mjs';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const [name,...args]=process.argv.slice(2);

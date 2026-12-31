@@ -244,12 +244,15 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
       orbit((before.clientX-e.clientX)*4/innerWidth,(before.clientY-e.clientY)*2/innerHeight);
     }
   };
-  stage.onpointerup=()=>{
+  stage.onpointerup=e=>{
+    touches.delete(e.pointerId);
     if(tap&&screen.classList.contains('rf-clean'))cinema();
     else if(tap)follow(tap.actor);
     tap=null;controls();
   };
-  stage.onlostpointercapture=e=>touches.delete(e.pointerId);
+  stage.onpointercancel=stage.onlostpointercapture=e=>{
+    touches.delete(e.pointerId);tap=null;
+  };
   $('#rfExit').onclick=()=>{
     active=false;clearHint();sound.update(0,false,false);
     screen.remove();game.inert=false;document.body.classList.remove('river-mode','river-sunset');
@@ -265,7 +268,7 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
       else $('#rfExit').click();
       return;
     }
-    if(!manual.hidden||e.target===seek)return;
+    if(!manual.hidden||e.target===seek&&e.code!=='Space')return;
     if((e.code==='Enter'||e.code==='Space')&&e.target.closest?.('button,a'))return;
     const commands={Space:()=>play.click(),KeyH:cinema,KeyP:photograph,KeyM:()=>$('#rfSound').click(),KeyR:()=>$('#rfLeap').click(),
       KeyL:()=>light.click(),ArrowRight:()=>orbit(.11,0),ArrowLeft:()=>orbit(-.11,0),ArrowUp:()=>orbit(0,.07),ArrowDown:()=>orbit(0,-.07),
@@ -273,7 +276,7 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     if(commands[e.code]){e.preventDefault();if(!e.repeat||/Arrow|Equal|Minus/.test(e.code)){commands[e.code]();controls()}}
   }
 
-  function draw(){
+  function placeHerd(){
     const {time,actor}=state;
     if(previousTime!==time){
       ctx.animalTime=live.clock=first+time;
@@ -282,6 +285,10 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
     }
     const subject=ctx.creatures.find(a=>a.id===herdIds[actor]);
     Object.assign(ctx.riverPhoto,{subject,wide:state.wide});
+    return subject;
+  }
+  function draw(){
+    const {time}=state,subject=placeHerd();
     pick=null;
     visible=regional.render(live.clock,0,0,1,false,1,subject.id);
     const wet=visible.some(p=>p.animal?.inRiver&&!p.obscured&&Math.abs(p.x)<1&&Math.abs(p.y)<1);
@@ -304,7 +311,7 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
           hint('Take a photo and step inside the crossing.',5100,'take');
         }
       }
-      if(state.time>=end){playing=false;controls()}
+      if(state.time>=end){playing=false;screen.classList.remove('rf-clean');controls()}
       dirty=true;
     }
     if(tracking){
@@ -337,8 +344,10 @@ export function riverPhoto({regional,world,restore,reduce,sound,visit,onExit,aud
       sound.herd(ctx,live.hour,0,regional.camera,playing);
     }
   }
+  placeHerd();
   controls();
   if(!restore)hint(reduce?'Paused at the first leap. Drag to look around.':'Drag to look around. Tap a wildebeest to follow.',4100);
   visit?.riverPhoto?.(!!restore);
-  return {tick,key,resize(){dirty=true},restore(frame){jump(frame);readingLink=true}};
+  const checkpoint=()=>({river:serialize(state)});
+  return {tick,key,checkpoint,release(){touches.clear();tap=null},resize(){dirty=true},restore(frame){jump(frame);readingLink=true}};
 }

@@ -161,6 +161,7 @@ export function seedHeads(scene,time,place,climate,follow=false){
     }
     tiles=next;
   }
+  update.ahead=understoryLayer?.ahead;
   update.dispose=()=>{bed?.dispose();understoryLayer?.dispose();close?.dispose();for(const m of batches){m.removeFromParent();m.dispose();m.geometry.dispose()}mat.dispose();tiles.clear()};
   return update;
 }

@@ -71,6 +71,8 @@ export function standFrustum(scene,solar,batches,ctx){
     }
     const lamp=ctx.guidedNight?position.setFromMatrixPosition(camera.matrixWorld):null;
     for(const batch of batches)batch.select(batch.count,light,lamp);
+    // Reuse the actual light and view frusta for the river herd too.
+    ctx.frameColumn?.(eye,light,lamp);
   };
   scene.onBeforeRender=prepare;
   return ()=>{if(scene.onBeforeRender===prepare)scene.onBeforeRender=previous};

@@ -236,8 +236,10 @@ function patch(scene,seed,sky,regional,basin){
     let n=0,cloud=0,index=0;
     near.mesh.count=far.mesh.count=0;
     candidates.length=choose.length=0;
+    const fx=camera.projectionMatrix.elements[0];
     const t=clock,zoom=camera.projectionMatrix.elements[5],damp=weather.rain||conditions?.wet;
     const light=(1-T.MathUtils.smoothstep(sky.night.value,.05,.73))*(conditions?.afterDark?.06:1-.62*(conditions?.evening||0));
+    const padX=3*Math.sqrt(1+fx*fx),padY=3*Math.sqrt(1+zoom*zoom);
     const thin=basin?T.MathUtils.smoothstep(beyond,485,625):T.MathUtils.smoothstep(beyond,775,978);
     for(const r of paths)for(const a of r.column){
       index++;
@@ -252,17 +254,23 @@ function patch(scene,seed,sky,regional,basin){
       const visible=v.z<-.1&&Math.abs(v.x)*camera.projectionMatrix.elements[0]<-v.z*1.07+5
         &&Math.abs(v.y)*zoom<-v.z*1.07+5;
       const fine=d<25||(visible&&d<32*zoom*a.size);
+      // Only the distant, non-shadow-casting gate herd is exclusive
+      // to the main view. Dust, contacts and binocular targets persist.
+      const draw=fine||basin||visible||(Math.abs(v.x)*fx<-v.z+padX&&Math.abs(v.y)*zoom<-v.z+padY);
       const batch=fine?near:far;
-      const i=batch.mesh.count++;
+      const i=batch.mesh.count;
       const angle=atan2(-temp.dz,temp.dx)+turn;
       const swaying=sin(a.phase+t*.71);
       const size=a.size*(1-.99*thin)*(1-.8*T.MathUtils.smoothstep(d,504,588));
       o.position.set(x,temp.y-.026,z);
       o.rotation.set(0,angle,Math.atan(temp.tilt),'YXZ');
       o.scale.setScalar(size);o.updateMatrix();
-      batch.mesh.setMatrixAt(i,o.matrix);
-      batch.mesh.setColorAt(i,colour.setScalar(a.colour));
-      batch.steps.setXYZ(i,temp.step%TAU,.085*swaying-.039,a.phase);
+      if(draw){
+        batch.mesh.count++;
+        batch.mesh.setMatrixAt(i,o.matrix);
+        batch.mesh.setColorAt(i,colour.setScalar(a.colour));
+        batch.steps.setXYZ(i,temp.step%TAU,.085*swaying-.039,a.phase);
+      }
       if(d<192)marks.setMatrixAt(n++,o.matrix);
       if(!damp&&d<492&&(basin||index%2===0)){
         const life=(basin?9.25:6.35)+a.colour*3.7;

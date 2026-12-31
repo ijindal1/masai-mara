@@ -23,31 +23,52 @@ const habitat=(ctx,x,z)=>ctx.free?ctx.zoneAt(x,z):ctx.zone(ctx.nearest(x,z).s);
 
 // Only keep a small, deterministic window of active terrain, irrespective
 // of route length. Cells are indexed by ground position, not drive time.
-function stream(size,radius,plant,onChange,focus=false){
-  const tiles=new Map();
+function stream(size,radius,plant,onChange,focus=false,retain=0){
+  const tiles=new Map(),parked=new Map();
   let x0,z0,u0,v0;
-  function update(x,z){
+  function* refresh(x,z){
     const cx=floor(x/size),cz=floor(z/size);
     const watching=focus&&closePatch.strength>.012;
     const u=watching?floor(closePatch.x/size):null,v=watching?floor(closePatch.z/size):null;
     if(cx===x0&&cz===z0&&u===u0&&v===v0)return;
     x0=cx;z0=cz;u0=u;v0=v;
     const keep=new Set();
-    function request(a,b,n){
+    function* request(a,b,n){
       for(let i=a-n;i<=a+n;i++)for(let j=b-n;j<=b+n;j++){
         if((a-i)**2+(b-j)**2>(n+.35)**2)continue;
         const k=id(i,j);keep.add(k);
-        if(!tiles.has(k))tiles.set(k,plant(i*size,j*size,rng(Math.imul(i,133653)+Math.imul(j,94943)+3476)));
+        if(tiles.has(k))continue;
+        if(parked.has(k)){
+          const patch=parked.get(k);parked.delete(k);
+          patch?.show?.(true);tiles.set(k,patch);
+        }else{
+          tiles.set(k,plant(i*size,j*size,rng(Math.imul(i,133653)+Math.imul(j,94943)+3476)));
+          yield;
+        }
       }
     }
-    request(cx,cz,radius);
-    if(watching)request(u,v,2);
+    yield* request(cx,cz,radius);
+    if(watching)yield* request(u,v,2);
     for(const [k,patch] of tiles)if(!keep.has(k)){
-      patch?.dispose?.();tiles.delete(k);
+      if(retain){
+        parked.set(k,patch);patch?.show?.(false);
+        if(parked.size>retain){
+          const [key,old]=parked.entries().next().value;
+          old?.dispose?.();parked.delete(key);
+        }
+      }else patch?.dispose?.();
+      tiles.delete(k);
     }
     onChange?.(tiles,x,z);
   }
-  update.dispose=()=>{for(const p of tiles.values())p?.dispose?.();tiles.clear()};
+  const update=(x,z)=>{for(const _ of refresh(x,z)){}};
+  update.prepare=refresh;
+  update.dispose=()=>{
+    for(const set of [tiles,parked]){
+      for(const p of set.values())p?.dispose?.();
+      set.clear();
+    }
+  };
   return update;
 }
 
@@ -57,9 +78,9 @@ function meadow(root,ctx,clock,obstructed){
   // These hides are well away from the parked vehicle. Spend the same
   // blade budget around the paws and hooves, fixed in world space.
   const id=ctx.log?.entry.id,cats=id==='cubs',foal=id==='stripes',gazelle=id==='gazelle';
-  const shorn=cats||foal||gazelle;
-  const crossing=ctx.log?.nursery||((id==='family'||gazelle)&&ctx.creatures.find(q=>q.id===ctx.log.entry.actors[0]));
-  const patchRadius=cats?5.5:foal?8.5:11;
+  const lion=id==='lion',shorn=cats||foal||gazelle||lion;
+  const crossing=ctx.log?.nursery||((id==='family'||gazelle||lion)&&ctx.creatures.find(q=>q.id===ctx.log.entry.actors[0]));
+  const patchRadius=cats?5.5:foal||lion?8.5:11;
   const mat=new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.09,alphaToCoverage:true,side:T.DoubleSide});
   const fine=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   if(photo)mat.defines={...mat.defines,MARA_RIVER_GRASS:1};
@@ -200,7 +221,7 @@ function meadow(root,ctx,clock,obstructed){
     for(const [key,arr,size] of [['position',p,3],['normal',n,3],['color',c,3],['uv',uv,2],['rise',rise,1],['stem',stem,1]])
       geo.setAttribute(key,new T.Float32BufferAttribute(arr,size));
     const mesh=new T.Mesh(geo,mat);mesh.receiveShadow=true;root.add(mesh);
-    return {dispose(){root.remove(mesh);geo.dispose()}};
+    return {show(on){mesh.visible=on},dispose(){root.remove(mesh);geo.dispose()}};
   }
   // Full 3D ribbons near the passenger break up straight edges at glancing
   // angles. Short green leaves grow under the taller dry stems.
@@ -220,7 +241,7 @@ function meadow(root,ctx,clock,obstructed){
       const edge=min(1,.18+max(0,d)*.85);
       const bank=ctx.bank?.(x,z);
       const grazed=grazing(ctx,x,z);
-      const clipped=cats?.89-.16*grazed:foal?.94:gazelle?.72:1;
+      const clipped=cats||lion?.89-.16*grazed:foal?.94:gazelle?.72:1;
       const h=(.47+r()*.56)*edge*(short?.46:1)*(bank?1-.84*max(bank.worn,bank.verge):1)*(.64-.35*grazed)*clipped;
       const tint=1-r()**2,scale=.74+.48*r();
       const red=scale*(lush?.13:.26+.31*tint),greenish=scale*(lush?.31:.26+.145*tint),blue=scale*(lush?.054:.083+.11*tint);
@@ -248,13 +269,22 @@ function meadow(root,ctx,clock,obstructed){
     for(const [key,arr,size] of [['position',p,3],['normal',n,3],['color',c,3],['rise',rise,1],['stem',stem,1]])
       geo.setAttribute(key,new T.Float32BufferAttribute(arr,size));
     const mesh=new T.Mesh(geo,fine);mesh.receiveShadow=true;root.add(mesh);
-    return {dispose(){root.remove(mesh);geo.dispose()}};
+    return {show(on){mesh.visible=on},dispose(){root.remove(mesh);geo.dispose()}};
   }
   // The herd passes one fixed spot. Keep its blades in a single draw
   // so an orbit never has to load more tiles.
   const bed=crossing?blades(crossing.x-patchRadius,crossing.z-patchRadius,rng(1736)):null;
-  const close=crossing?null:stream(8,2,blades),mid=stream(size,4,plant,null,true);
-  return {update(x,z,focus){close?.(focus.x,focus.z);mid(x,z)},dispose(){bed?.dispose();close?.dispose();mid.dispose();map.dispose();mat.dispose();fine.dispose()}};
+  const road=!!ctx.log?.entry.frames;
+  const close=crossing?null:stream(8,2,blades,null,false,road?108:0);
+  const mid=stream(size,4,plant,null,true,road?76:0);
+  return {
+    *prepare(x,z,focus){
+      if(close)yield* close.prepare(focus.x,focus.z);
+      yield* mid.prepare(x,z);
+    },
+    update(x,z,focus){close?.(focus.x,focus.z);mid(x,z)},
+    dispose(){bed?.dispose();close?.dispose();mid.dispose();map.dispose();mat.dispose();fine.dispose()}
+  };
 }
 
 // Each family keeps its characteristic fork, lean, canopy and palette
@@ -349,7 +379,7 @@ function woodland(root,ctx,mats,plan,scene,sun){
     for(const m of species)m.rebuild(m.count);
   }
   const release=standFrustum(scene,sun,species,ctx);
-  const update=stream(48,16,plan.tile,rebuild,true);
+  const update=stream(48,16,plan.tile,rebuild,true,ctx.log?.entry.frames?192:0);
   return {update,dispose(){
     release();update.dispose();plan.dispose();
     for(const m of species)for(const mesh of m.group){
@@ -383,7 +413,7 @@ export function buildBush(parent,ctx,sun,sky){
     return {h:h*crop,y:ctx.height(x,z,q),green:lush};
   };
   const tips=seedHeads(root,clock,(x,z)=>grassy(x,z,.21,photo ? .89 : .3),ctx.climate);
-  const drift=tussocks(root,clock,ctx.climate,(x,z)=>grassy(x,z,.814),!!photo);
+  const drift=tussocks(root,clock,ctx.climate,(x,z)=>grassy(x,z,.814),!!photo,!!ctx.log?.entry.frames);
   function update(t,metres){
     clock.value=ctx.animalTime??t;waterTime.value=t;
     const view=ctx.free?(ctx.flight?.ground??ctx.driver):ctx.along(metres);
@@ -394,6 +424,20 @@ export function buildBush(parent,ctx,sun,sky){
     const field=photo&&ctx.passage?ctx.passage.r:view,focus=photo?.subject??view;
     grass.update(field.x,field.z,focus);drift(field.x,field.z);tips(focus.x,focus.z,!!ctx.flight);
   }
+  update.roadside=function*(point){
+    yield* grass.prepare(point.x,point.z,point);
+    yield* drift.prepare(point.x,point.z);
+  };
+  update.prepare=function*(view,t){
+    const {x,z}=view;
+    yield* trees.update.prepare(x,z);
+    const field=photo&&ctx.passage?ctx.passage.r:view,focus=photo?.subject??view;
+    yield* grass.prepare(field.x,field.z,focus);
+    yield* drift.prepare(field.x,field.z);yield;
+    tips(focus.x,focus.z,!!ctx.flight);yield;
+    yield* river.prepare(x,z);yield;
+    places.update(x,z);picnicSite.update(x,z,t);forks.update(x,z,t);browse.update(x,z);
+  };
   update.dispose=()=>{
     picnicSite.dispose();drift.dispose();tips.dispose();grass.dispose();forks.dispose();browse.dispose();trees.dispose();river.dispose();places.dispose();
     root.removeFromParent();

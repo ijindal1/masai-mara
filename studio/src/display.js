@@ -1,34 +1,40 @@
 import {tripStorage} from './storage.js';
 import './display.css';
+import {frameRate} from './frame-rate.js';
 
 const key='engine-off.mara.display.1';
 const modes=['auto','native','performance'];
 
-export function setupDisplay(renderer,small){
+export function setupDisplay(renderer,small,optics){
   const dialog=document.getElementById('instructions');
   const gl=renderer.getContext();
   const maxSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
-  const defaults=()=>small?1:Math.min(1.36,devicePixelRatio);
-  let width,height,scale=defaults(),mode='auto',controls;
+  const density=small?[1,1,.84,.76]:[1.36,1,.84,.76];
+  const pixels=small?[1150000,1150000,850000,660000]:[2860000,1800000,1450000,1250000];
+  let width,height,level=0,mode='auto',controls;
+  const rate=frameRate(next=>{
+    const previous=level,before=ratio(mode);
+    level=next;
+    if(width&&height&&(ratio(mode)!==before||previous===3||next===3))resize(width,height);
+  });
   try{
     const saved=tripStorage.getItem(key);
     if(modes.includes(saved))mode=saved;
   }catch{}
   // Give an overcommitted device a way back to adaptive resolution.
   renderer.domElement.addEventListener('webglcontextlost',()=>{
-    try{if(mode==='native')tripStorage.removeItem(key)}catch{}
+    if(mode==='native'){
+      mode='auto';
+      if(controls)controls.querySelector('[value="auto"]').checked=true;
+      try{tripStorage.removeItem(key)}catch{}
+    }
   });
 
   function ratio(choice){
     const area=width*height;
-    let requested=Math.min(scale,defaults()),budget=small?1150000:2860000;
-    if(choice==='native'){
-      requested=devicePixelRatio;
-      budget=small?2560*1440:3840*2160;
-    }else if(choice==='performance'){
-      requested=Math.min(.76,devicePixelRatio);
-      budget=small?660000:1250000;
-    }
+    const step=choice==='performance'?3:level;
+    const requested=choice==='native'?devicePixelRatio:Math.min(density[step],devicePixelRatio);
+    const budget=choice==='native'?(small?2560*1440:3840*2160):pixels[step];
     return Math.min(requested,Math.sqrt(budget/area),maxSide/Math.max(width,height));
   }
 
@@ -36,25 +42,24 @@ export function setupDisplay(renderer,small){
     if(!controls||!width||!height)return;
     const choice=controls.querySelector('input:checked').value;
     const factor=ratio(choice);
-    const pixels=(w,h)=>w+' × '+h+' px';
-    controls.querySelector('output').textContent=pixels(gl.drawingBufferWidth,gl.drawingBufferHeight);
+    const sizeText=(w,h)=>w+' × '+h+' px';
+    controls.querySelector('output').textContent=sizeText(gl.drawingBufferWidth,gl.drawingBufferHeight);
     const detail=choice==='auto'?'Resolution adapts as you explore.':
       choice==='performance'?'Fewer pixels for smoother motion.':
       factor<devicePixelRatio?'Capped to protect graphics memory.':'Screen detail at full resolution. Motion may slow.';
-    const preview=choice===mode?'':'On return · '+pixels(Math.floor(width*factor),Math.floor(height*factor))+'. ';
+    const preview=choice===mode?'':'On return · '+sizeText(Math.floor(width*factor),Math.floor(height*factor))+'. ';
     controls.querySelector('small').textContent=preview+detail;
   }
   function resize(w,h){
     if(w<1||h<1)return;
     width=w;height=h;
     renderer.setDrawingBufferSize(w,h,ratio(mode));
+    // Use single-sample colour and depth only at the smoothest setting.
+    optics?.smooth(mode==='performance'||(mode==='auto'&&level===3));
     readout();
   }
-  function lower(severe=true){
-    if(mode!=='auto'||scale<=(severe?.77:1.01))return;
-    scale=severe?Math.max(.76,scale*.82):Math.max(1,scale*.901);
-    if(width&&height)resize(width,height);
-  }
+  function lower(){if(mode==='auto')rate.lower()}
+  function adapt(dt){if(mode==='auto')rate.frame(dt)}
   if(dialog){
     controls=document.createElement('section');
     controls.id='displaySettings';
@@ -74,7 +79,7 @@ export function setupDisplay(renderer,small){
     dialog.addEventListener('close',()=>{
       const choice=controls.querySelector('input:checked').value;
       if(choice===mode)return;
-      mode=choice;scale=defaults();
+      mode=choice;level=0;rate.restart();
       try{tripStorage.setItem(key,mode)}catch{}
       if(width&&height)resize(width,height);
     });
@@ -86,5 +91,5 @@ export function setupDisplay(renderer,small){
     link.onclick=()=>{dialog.showModal();controls.scrollIntoView({block:'center'})};
     document.getElementById('planFooter')?.after(link);
   }
-  return {resize,lower};
+  return {resize,lower,adapt};
 }

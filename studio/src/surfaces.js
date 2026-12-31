@@ -1,31 +1,28 @@
 import {landscapeMap} from './land-texture.js';
-import {bytes} from './inline-bytes.js';
+import {unpackLand} from './land-files.js';
 import * as T from 'three';
 import {loadRooms} from './room-light.js';
 import {gateLight} from './probe.js';
 export const scans={};
 export async function loadSurfaces(){
-  const inline=globalThis.__MARA_ASSETS__;
-  const images=['road','wood','rough','scree','bark','pasture','bays','laterite','rut','lioness','cub','panther','rosettes','vinyl','graphite','hide','temple','giraffe','quagga','brindled','tawny','oats','portraits','portraits2','themeda','thorn','brush'].map(async name=>{
+  const images=['road','wood','rough','scree','bark','pasture','bays','laterite','rut','lioness','lion','cub','panther','rosettes','vinyl','graphite','hide','temple','giraffe','quagga','brindled','tawny','oats','portraits','portraits2','themeda','thorn','brush'].map(async name=>{
     const alpha=['themeda','thorn','brush'].includes(name);
     const file=name+(alpha?'.webp':'.jpg');
     const branch=name==='thorn'||name==='brush';
     const map=await landscapeMap(file,branch);
     map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4;
-    if(alpha||['bays','laterite','rut','lioness','cub','panther','rosettes','hide','temple','giraffe','quagga','brindled','tawny','oats','portraits','portraits2'].includes(name))map.colorSpace=T.SRGBColorSpace;
+    if(alpha||['bays','laterite','rut','lioness','lion','cub','panther','rosettes','hide','temple','giraffe','quagga','brindled','tawny','oats','portraits','portraits2'].includes(name))map.colorSpace=T.SRGBColorSpace;
     if(name==='oats'||name==='laterite'||name==='rut'||name==='vinyl'||name==='graphite')map.anisotropy=10;
     if(name==='tawny'||name==='graphite'||name==='oats')map.wrapS=map.wrapT=T.MirroredRepeatWrapping;
     if(branch)map.premultiplyAlpha=true;
-    if(alpha||name==='giraffe'||name==='quagga'||name==='brindled'||name==='temple'||name==='portraits'||name==='portraits2'||name==='panther'||name==='cub'||name==='lioness'){
+    if(alpha||name==='giraffe'||name==='quagga'||name==='brindled'||name==='temple'||name==='portraits'||name==='portraits2'||name==='panther'||name==='cub'||name==='lioness'||name==='lion'){
       map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
       map.anisotropy=2;
     }
     scans[name]=map;
   });
   async function visibility(){
-    const response=inline?.portal?new Response(bytes(inline.portal)):
-      await fetch('./land/portal.bin');
-    const raw=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const raw=await unpackLand('portal');
     const map=new T.Data3DTexture(new Uint8Array(raw),...gateLight.size);
     map.format=T.RedFormat;map.type=T.UnsignedByteType;
     map.minFilter=map.magFilter=T.LinearFilter;

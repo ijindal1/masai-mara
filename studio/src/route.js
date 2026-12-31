@@ -62,9 +62,9 @@ function campBlend(x,z){
   const p=campPoint(x,z);
   return blend(0,34,Math.max(-60-p.x,p.x-70,-110-p.z,p.z-3));
 }
-function relief(x,z){
-  const gate=blend(23,60,Math.hypot(x,z));
-  const end=blend(51,91,Math.hypot(x-cx,z-cz))*campBlend(x,z);
+function relief(x,z,arrival=Math.hypot(x,z),court=Math.hypot(x-cx,z-cz),open=campBlend(x,z)){
+  const gate=blend(23,60,arrival);
+  const end=blend(51,91,court)*open;
   return (surface(x,z)-zero)*gate*end+lastY*(1-end);
 }
 // Ease steering through the surveyed corners without changing any distance
@@ -162,8 +162,13 @@ function hummock(x,z){
 }
 export function height(x,z,near=nearest(x,z)){
   const d=Math.min(near.dist,near.branch);
-  const flat=blend(15,30,Math.hypot(x,z))*blend(45,68,Math.hypot(x-cx,z-cz))*campBlend(x,z);
-  let y=relief(x,z);
+  // Both blends are already at full strength outside these bounds.
+  // Share the two distances across the surface and the fine relief.
+  const arrival=Math.abs(x)>60||Math.abs(z)>60?60:Math.hypot(x,z);
+  const court=Math.abs(x-cx)>91||Math.abs(z-cz)>91?91:Math.hypot(x-cx,z-cz);
+  const open=campBlend(x,z);
+  const flat=blend(15,30,arrival)*blend(45,68,court)*open;
+  let y=relief(x,z,arrival,court,open);
   if(near.dist<8){
     const r=road[Math.round(near.s)-first];
     y+=(r.y+(near.s-Math.round(near.s))*Math.tan(r.grade)-y)*(1-blend(1.6,8,near.dist));

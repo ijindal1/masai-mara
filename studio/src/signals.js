@@ -125,7 +125,7 @@ export function atTheWindow(ctx,sighting){
       if(neighbours.length>4)return 'Wildebeest '+where+'. Follow the line all the way back.';
       return 'Wildebeest '+where+'. See the black mane standing up?';
     case 'Elephant':
-      if(calf&&any)return 'Look at the little one. Watch the calf’s trunk '+where+'.';
+      if(calf&&any)return 'Look at the little one. Watch the elephant calf’s trunk '+where+'.';
       if(any)return 'Elephants '+where+'. Watch how far apart they spread out.';
       return 'An elephant '+where+'. Look for the tip of the trunk.';
     case 'Zebra':
@@ -152,7 +152,7 @@ export function describe(sighting){
     case 'spar':return 'Two bulls '+where+'. Watch how they brace before their horns meet.';
     case 'crossing':return 'Watch the '+name+' '+(where==='straight ahead'?'ahead of the jeep':where)+'. It’s heading across the track.';
     case 'rest':return 'Look low '+where+'. I spotted a lion lying down.';
-    case 'family':return a.kind==='Elephant'?'Look at the little one. The calf is '+where+'.':'There’s a young '+name+' '+where+'. It’s easier to spot beside the adult.';
+    case 'family':return a.kind==='Elephant'?'Look at the little one. The elephant calf is '+where+'.':'There’s a young '+name+' '+where+'. It’s easier to spot beside the adult.';
     case 'river':return a.inRiver?'Wildebeest in the river, '+where+'. Follow the line of horns above the water.':
       a.shore>.5?'They’re climbing out, '+where+'. Watch how quickly they clear the bank.':
       'Wildebeest at the edge, '+where+'. Watch the drop into the water.';

@@ -1,3 +1,4 @@
+import {finishSurface} from './mesh-surface.js';
 import * as T from 'three';
 import {ridgeMaterial,ridgeTint} from './ridges.js';
 import {valleyField} from './valley.js';
@@ -51,7 +52,7 @@ export function distanceLayer(root,small,scene,sky){
       pos.setXYZ(k,u,y+woody(u,w)*2.04,w);
       ridgeTint(colors,k++,u,w);
     }
-    geometry.computeVertexNormals();pos.needsUpdate=colors.needsUpdate=true;
+    finishSurface(geometry);pos.needsUpdate=colors.needsUpdate=true;
     let count=0;
     const add=(px,pz,h,width,angle,light,c)=>{
       const d2=(px-X)**2+(pz-Z)**2;

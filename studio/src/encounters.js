@@ -51,6 +51,37 @@ function shade(parent){
   };
 }
 
+// The river photograph stays at the ford even when the lens swings
+// behind an animal. Do not construct unrelated herds in distant cells.
+// Free drives keep the full viewing distance and guide search radius.
+function inRange(ctx,a,range){
+  if(range>245)return false;
+  const ford=ctx.riverPhoto&&ctx.passage?.r;
+  return !ford||a.passage||hypot(ford.x-a.x,ford.z-a.z)<134;
+}
+function cast(obtain,a){
+  if(a.kind==='Crocodile')return obtain(a.kind,false,a.id);
+  const fixed=a.gate||a.kind==='Leopard'||a.kind==='Spotted hyena';
+  return obtain(a.kind,a.variant,a.id,fixed?a.phase:null,a.kind==='Lion'&&a.young,fixed?null:a.phase);
+}
+// A long lens can fill the whole frame with a cat several dozen
+// metres away. Keep its fine coat present through the entire shot.
+function furRange(ctx,a,eye){
+  const range=hypot(eye.x-a.x,eye.z-a.z);
+  return a.kind==='Lion'&&ctx.log?.entry.actors?.includes(a.id)?Math.min(range,22):range;
+}
+export function* prepareAnimals(ctx,obtain){
+  const eye=ctx.flight?.ground??ctx.driver;
+  for(const a of ctx.creatures){
+    if(a.passage&&!a.detail)continue;
+    const range=hypot(eye.x-a.x,eye.z-a.z);
+    if(!inRange(ctx,a,range))continue;
+    const rig=cast(obtain,a);
+    const view=ctx.log?.eye??eye;
+    rig.fur?.(furRange(ctx,a,view),!!ctx.flight);
+    yield;
+  }
+}
 export function encounters(root,ctx,obtain,targets){
   const dust=hoofDust(root),shadow=shade(root),river=riverLife(root,ctx);
   const contacts=new Map(),bulls=new Map(),pairs=new Map();
@@ -84,10 +115,10 @@ export function encounters(root,ctx,obtain,targets){
       let {x,z,angle,kind,size,graze,look}=a;
       const small=kind===tommy;
       const range=hypot(driver.x-x,driver.z-z);
-      if(range>245)continue;
+      if(!inRange(ctx,a,range))continue;
       if(kind==='Crocodile'){
         const stage=ctx.bank(x,z).level+.019;
-        const rig=obtain(kind,false,a.id);
+        const rig=cast(obtain,a);
         rig.mesh.visible=true;rig.mesh.castShadow=false;
         const feet=stage-size*(.439+.048*sin(animalTime*.59+a.phase)+a.dive*.71);
         rig.mesh.position.set(x,feet,z);
@@ -136,8 +167,7 @@ export function encounters(root,ctx,obtain,targets){
           graze=0;
         }
       }
-      const fixed=a.gate||kind==='Leopard'||kind==='Spotted hyena';
-      const rig=obtain(kind,a.variant,a.id,fixed?a.phase:null,kind==='Lion'&&a.young,fixed?null:a.phase);
+      const rig=cast(obtain,a);
       rig.mesh.visible=true;
       rig.mesh.castShadow=range<77||a.id===ctx.riverPhoto?.subject?.id;
       rig.mesh.position.set(x,feet,z);
@@ -190,7 +220,7 @@ export function encounters(root,ctx,obtain,targets){
         if(age>=-.07&&age<1.06)breaths.exhale(rig,a,w.y);
       }
       const eye=ctx.log?.eye;
-      rig.fur?.(eye?hypot(eye.x-x,eye.z-z):range,!!ctx.flight);
+      rig.fur?.(eye?furRange(ctx,a,eye):range,!!ctx.flight);
       if(kind==='Lion')a.chinDown=settling;
       if(a.press>.844&&kind==='Wildebeest'){
         const other=bulls.get(a.group);

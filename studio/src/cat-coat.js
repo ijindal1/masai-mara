@@ -55,10 +55,20 @@ export const furMarkings=`
       float leg=smoothstep(.148,.503,label)*(1.-smoothstep(.51,.679,p.y));
       float dirt=smoothstep(.016,.119,p.y+.013*mask);
       float whiteFoot=leg*(1.-smoothstep(.096,.136,p.y+furEdge))*shortHair;
-      float chestGlow=.42*max(bibHigh,.32*light*shortHair);
-      vec3 cream=vec3(.891,.807,.689)*(.728+.402*coat+.107*grain);
-      canvas=mix(canvas,cream,min(.88,.63*fluff+.84*chestGlow+.045*whiteFoot));
-      diffuseColor.rgb=canvas*fleck*(1.011-.112*rim-.17*(1.-dirt)-.09*leg);
+      float throat=smoothstep(.47,.78,p.x)*(1.-smoothstep(.698,.894,p.y+furEdge-.24*(p.x-.61)))
+        *(1.-smoothstep(.032,.162,flatP.z+furEdge));
+      float chestGlow=.8*max(max(bibHigh*.79,throat),.413*light*shortHair);
+      vec3 cream=vec3(.927,.813,.652)*(.728+.402*coat+.107*grain);
+      canvas=mix(canvas,cream,min(.88,.72*fluff+.94*chestGlow+.045*whiteFoot)*(1.-.53*maleLion*leg));
+      float frontFold=p.x-.264+.184*(p.y-.71)+.019*warp;
+      float blade=exp(-pow(abs(frontFold)*24.,2.))*smoothstep(.398,.546,p.y)*(1.-smoothstep(.77,.93,p.y));
+      float flankFold=p.x+.385+.385*(p.y-.696)+.009*warp;
+      float tuck=exp(-pow(abs(flankFold)*24.,2.))*smoothstep(.48,.526,p.y)*(1.-smoothstep(.59,.744,p.y));
+      float shoulder=exp(-pow(abs(frontFold-.115)*11.,2.))*smoothstep(.47,.751,p.y);
+      float triceps=exp(-pow(abs(p.x-.436+.08*(p.y-.55))*20.,2.))*smoothstep(.406,.56,p.y)*(1.-smoothstep(.615,.732,p.y));
+      float flex=exp(-pow(abs(p.x-.39+.10*(p.y-.4))*24.,2.))*smoothstep(.115,.295,p.y)*(1.-smoothstep(.415,.542,p.y));
+      float shape=1.+(.136*shoulder-.197*blade-.181*tuck+.11*triceps+.084*flex)*smoothstep(.073,.154,flatP.z);
+      diffuseColor.rgb=canvas*shape*fleck*(1.126-.151*rim-.183*(1.-dirt)-.098*leg);
     #endif
   }
   if(face){
@@ -106,51 +116,69 @@ export const furMarkings=`
     float yaw=atan(p.y-.93,p.z);
     float shaft=noiseHide(vec2(yaw*77.+1.16*grain+warp*1.98,p.x*7.2));
     float fluffy=noiseHide(vec2(p.x*156.+p.z*73.,p.y*21.+warp));
-    diffuseColor.rgb*=mix(.66,1.23,shaft)*(.53+.63*smoothstep(.51,1.17,p.y));
+    diffuseColor.rgb*=mix(.72,1.22,shaft)*(.56+.62*smoothstep(.55,1.15,p.y));
     diffuseColor.rgb*=.87+.29*fluffy;
-    diffuseColor.rgb*=1.+.29*smoothstep(.788,.949,p.x);
+    diffuseColor.rgb*=1.+.19*smoothstep(.759,.931,p.x);
     diffuseColor.rgb*=vec3(1.,.97,.94);
+    // Borrow the long strands below the outer ear for the mantle.
+    // Keep the flow fixed to the animal, even as it turns to profile.
+    float curl=.018*warp+.012*sin(25.*p.x+14.*p.y);
+    vec2 lockUV=vec2(.568+.094*sin(4.*p.x+3.5*abs(p.z)+curl*5.+1.2*p.y),
+                     clamp(.48+1.54*(p.y-.921)+curl,.08,.93));
+    vec3 locks=texture2D(portrait,lockUV).rgb;
+    diffuseColor.rgb=mix(diffuseColor.rgb,locks*.73,.43*smoothstep(.31,.77,p.x));
     float collar=1.-smoothstep(.294,.578,p.x+.073*warp+.09*(.881-p.y));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.213,.105)*(.495+.72*coat+.22*grain),collar);
   }
   if(juvenile>.0&&label<3.5){
-    vec2 hide=face?vec2(p.z,p.y+.31*p.x)*45.:uv*17.72;
+    vec2 hide=face?vec2(p.z,p.y+.31*p.x)*45.:uv*14.9;
     hide+=vec2(.39*mask+.27*grain,.47*noiseHide(p.xy*8.)+.95*mottled);
     vec2 id=floor(hide);
     vec2 refPt=vec2(speckle(id),speckle(id+11.5));
     float d=length(fract(hide)-.5-.46*(refPt-.5))+.047*warp;
-    float spot=1.-smoothstep(.07,.24+.11*refPt.x,d);
+    float spot=1.-smoothstep(.075,.272+.089*refPt.x,d);
     float fleck=mix(spot,.14,smoothstep(.006,.038,footprint));
-    diffuseColor.rgb*=1.-juvenile*fleck*(.237+.262*refPt.y)*(face?.24:1.);
+    float side=smoothstep(.022,.116,flatP.z);
+    float limb=1.-smoothstep(.29,.63,p.y);
+    float bar=(1.-smoothstep(.16,.51,abs(sin(p.y*38.+.6*mask+1.1*grain))))*limb;
+    float rosette=max(fleck,.8*bar)*mix(.72,1.,side);
+    diffuseColor.rgb*=1.-juvenile*rosette*(.249+.226*refPt.y)*mix(1.06,.78,smoothstep(.56,.89,p.y))*(face?.22:1.);
   }
 `;
 export const cornea=`
   if(region.x< -5.5){
     // A translucent shaft picks up some of the colour of the muzzle.
-    diffuseColor.rgb*=vec3(.61,.52,.45);
+    #ifdef PANTHER
+      diffuseColor.rgb*=vec3(.61,.52,.45);
+    #else
+      diffuseColor.rgb*=vec3(.77,.736,.702);
+    #endif
   }else if(region.x< -3.5){
     float thread=noiseHide(vec2(p.z-.185*p.y,p.y)*vec2(834.,391.));
-    diffuseColor.rgb*=.816+.263*thread+.111*mask+.137*grain;
+    diffuseColor.rgb*=(.816+.263*thread+.111*mask+.137*grain)*(1.-maleLion*.57);
   }else if(region.x< -2.5){
     float tip=1.-smoothstep(.887,.913,p.y);
     float spot=smoothstep(.355,.62,noiseHide(vec2(p.z,p.y+.1*p.x)*297.));
     diffuseColor.rgb*=mix(vec3(.72,.69,.72),vec3(1.45,1.37,1.38),juvenile);
     diffuseColor.rgb*=.967-tip*.33+.22*grain-.4*spot;
+    #ifndef PANTHER
+      diffuseColor.rgb*=vec3(.71,.72,.77)*(1.-.67*maleLion);
+    #endif
   }else if(region.x< -1.5){
     float glance=sin(wildTime*.723+region.y)+.53*sin(wildTime*1.64+region.y*7.41);
     float offset=4.07*(smoothstep(.79,.9,glance)-smoothstep(.799,.936,-glance));
     vec2 iris=vec2((abs(p.z)-.0735),p.y-1.011)*1000.;
-    iris.x-=offset*sign(p.z);
-    iris.y-=1.71*cos(.931*wildTime+region.y*.314);
+    iris.x+=mix(-offset*sign(p.z),eyeLine.x,eyeLine.z);
+    iris.y-=mix(1.71*cos(.931*wildTime+region.y*.314),eyeLine.y,eyeLine.z);
     float r=length(iris);
     float pix=clamp(.67*fwidth(r),.15,2.5);
     float a=atan(iris.y,iris.x);
     float ray=.62+.16*sin(22.*a+.33*r)+.22*noiseHide(iris*.62);
     float rim=1.-smoothstep(12.8-pix,14.2+pix,r);
-    float pupil=5.82+juvenile-.21*sin(.91*wildTime+region.y);
+    float pupil=6.15+juvenile+.89*maleLion-.21*sin(.91*wildTime+region.y);
     float aperture=smoothstep(pupil-pix,pupil+pix,r);
     float irisLight=.26+1.143*smoothstep(-5.,7.,-iris.y);
-    diffuseColor.rgb=vec3(.012,.007,.005)+mix(vec3(.448,.242,.086),vec3(.227,.172,.142),juvenile)*ray*irisLight*rim*aperture;
+    diffuseColor.rgb=vec3(.012,.007,.005)+mix(vec3(.401,.222,.087),vec3(.227,.172,.142),juvenile)*ray*irisLight*rim*aperture*(1.-.415*maleLion);
   }
 `;
 export const glint=`
@@ -161,6 +189,15 @@ export const glint=`
     float shapeLight=smoothstep(-.78,.884,towardSky);
     outgoingLight*=mix(vec3(.435,.414,.428),vec3(1.318,1.293,1.243),shapeLight);
   #endif
+  if(maleLion>.5){
+    float slope=dot(normal,viewMatrix[1].xyz);
+    float light=smoothstep(-.68,.89,slope);
+    outgoingLight*=mix(vec3(.492,.46,.441),vec3(1.223,1.19,1.151),light);
+  }
+  if(region.x>4.5&&region.x<5.5){
+    float backlight=smoothstep(.827,1.183,p.y);
+    outgoingLight+=vec3(.17,.15,.144)*diffuseColor.rgb*(.29+.71*backlight);
+  }
   if(region.x< -5.5){
     outgoingLight=outgoingLight*.38+diffuseColor.rgb*vec3(.618,.562,.493);
   }else if(region.x< -1.5&&region.x> -2.5){

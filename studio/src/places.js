@@ -1,3 +1,5 @@
+import {yieldToBrowser} from './scene-loading.js';
+import {finishSurface} from './mesh-surface.js';
 import {morningStand} from './verge.js';
 import {height as approachGround} from './route.js';
 import {hewnLogs} from './adze.js';
@@ -30,9 +32,10 @@ function seed(n) {
 
 // Periodic value noise. Keeping the fibres in texture space lets the logs,
 // canvas and reed courses read at the scale of the object, even on the move.
-function surface(mode, grain, roughness=0.94) {
+const cloths=new Map(),textureSize=384;
+function weave(mode) {
   const rand=seed(731);
-  const size=384, texels=new Uint8Array(size*size*4);
+  const size=textureSize,texels=new Uint8Array(size*size*4);
   const field=new Float32Array(size*size);
   const octaves = mode==='timber' ? [[8,2,28],[32,4,40],[96,9,49],[212,22,51],[354,148,22]]
     : mode==='thatch' ? [[14,3,42],[64,5,56],[168,11,65],[320,8,52],[373,82,31]]
@@ -57,7 +60,13 @@ function surface(mode, grain, roughness=0.94) {
     texels[k*4]=texels[k*4+1]=texels[k*4+2]=light;
     texels[k*4+3]=255;
   }
-  const tex=new T.DataTexture(texels,size,size,T.RGBAFormat);
+  return texels;
+}
+function surface(mode, grain, roughness=0.94) {
+  // The four seeded patterns never change between camps. Reuse the
+  // pixels, keeping each region's GPU handles independently disposable.
+  if(!cloths.has(mode))cloths.set(mode,weave(mode));
+  const tex=new T.DataTexture(cloths.get(mode),textureSize,textureSize,T.RGBAFormat);
   tex.wrapS=tex.wrapT=T.RepeatWrapping;
   tex.generateMipmaps=true;
   tex.anisotropy=4;
@@ -225,8 +234,7 @@ function workshop(parent,materials,n,onLantern) {
       geom.setAttribute('color',new T.Float32BufferAttribute(buf.c,m==='shadow'?4:3));
       geom.setAttribute('uv',new T.Float32BufferAttribute(buf.u,2));
       geom.setIndex(buf.i);
-      geom.computeVertexNormals();
-      geom.computeBoundingSphere();
+      finishSurface(geom);
       const mesh=new T.Mesh(geom,materials[m]);
       mesh.name=parent.name+' · '+m;
       mesh.castShadow=mesh.receiveShadow= !['shadow','flame'].includes(m);
@@ -659,7 +667,7 @@ function lightCamp(camp,paths,materials){
   };
 }
 
-export function addPlaces(scene,end,cast) {
+export async function addPlaces(scene,end,cast) {
   const materials=kit();
   const gate=new T.Group(),camp=new T.Group();
   scene.add(gate,camp);
@@ -668,6 +676,7 @@ export function addPlaces(scene,end,cast) {
   // This copy belongs only to the transfer. The regional scene already
   // has this same fruit stand with its fence and bicycles in town7.
   const kiosk=morningStand(scene,{height:approachGround},materials,workshop,true);
+  await yieldToBrowser();
   camp.name='Sarova grounds';
   camp.position.set(end.x,end.y,end.z);
   camp.rotation.y=end.angle;
@@ -676,14 +685,17 @@ export function addPlaces(scene,end,cast) {
   };
   const entry=section('Arrival lodge'),pool=section('Isokon terrace'),fire=section('Fire circle');
   const garden=buildGarden(camp);
+  await yieldToBrowser();
   const people=cast(camp),lunch=gardenTable(pool);
   const {key,receptionLight}=buildReception(entry,materials,workshop);
   const offer=keyMotion(key);
+  await yieldToBrowser();
   const car=buildParked(camp,materials,workshop,{bay:1});
   const turnout=section('Reception parking');
   campParking(turnout,materials,workshop);
   const lights=lightCamp(camp,section('Paths and lanterns'),materials);
   const water=buildIsokon(pool,materials,workshop),hearth=buildHearth(fire,materials,workshop);
+  await yieldToBrowser();
   // Keep the hearth light in the lighting rig even when its mesh is culled.
   const firelight=fire.getObjectByProperty('isPointLight',true);
   if(firelight)camp.attach(firelight);

@@ -61,8 +61,10 @@ for(const t of [5.45,5.49,5.6,7.75,7.79,7.91]){
   assert(faceGap(mother,pad)<.01,'Paw missed the lioness at '+t);
 }
 const contact=sample(11.75);
-for(let i=95;i<=entry.length*10;i++){
-  const t=i/10,nose=sample(t,i%2);
+// A brief separation at the bridge of the nose can hide between tenths.
+const fps=60;
+for(let i=9.5*fps;i<=entry.length*fps;i++){
+  const t=i/fps,nose=sample(t,i%2);
   assert(faceGap(cub,nose)<.012,'Lost contact at '+t);
   const local=cub.head.worldToLocal(nose);
   if(t<10.3)assert(local.x>.54,'The two noses should meet first');

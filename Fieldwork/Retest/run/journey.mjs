@@ -61,7 +61,7 @@ await testGame(async({page,advance,shot})=>{
       await pick('Show me where',2.5);await shot('live-lion',.5);
       await check('Following lion');await pick('Lower binoculars');
     }else await pick('End conversation');
-    await pick('Menu');await pick('Wildlife replays');await pick(/Lion and cub/,2.1);
+    await pick('Menu');await pick('Wildlife replays');await pick(/Lioness and cub/,2.1);
     await pick(/binoculars/i,1.45);await shot('lion',.65);await pick('Take photo');await pick('Lower binoculars');
     await pick('Return to my trip',1.5);
     await outing(/Wait for a crossing/,1.4);await pick(await btn('Watch the crossing').count()?'Watch the crossing':'Wait for the herd',6.12);

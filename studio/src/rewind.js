@@ -45,12 +45,32 @@ function timeOf(day){
   return (h%12||12)+':'+String(m%60).padStart(2,'0')+(h<12?' am':' pm');
 }
 
+// Personal drives and the recorded road encounter share one timebase
+// for the driver, the camera and the traffic in the opposite lane.
+export function roadRecorder(){
+  const vehicles=new WeakMap();
+  let serial=0;
+  return (ctx,yaw,pitch,zoom,lift)=>{
+    const at=precision(ctx.animalTime),d=ctx.driver;
+    const f=[at,precision(d.x),precision(d.z),short(d.angle),precision(d.speed),short(d.grade),
+      precision(d.steer),precision(ctx.odometer),short(ctx.hour??14),short(yaw),short(pitch),
+      short(zoom),short(lift),+!!ctx.passenger,precision(d.y)];
+    for(const v of ctx.traffic){
+      if(hypot(v.x-d.x,v.z-d.z)>285)continue;
+      if(!vehicles.has(v))vehicles.set(v,++serial);
+      f.push(vehicles.get(v),precision(v.x),precision(v.z),short(v.angle),short(v.grade||0),
+        precision(v.velocity),precision(v.travel),+!!v.braking);
+    }
+    return f;
+  };
+}
+
 export function memoriesOfRoad(seed){
   const stored=read();
   let frames=[],sights=[],source=null,sky,green,rain,recent=null,lastView;
-  let vehicles=new WeakMap(),serial=0;
+  let frame=roadRecorder();
   function flush(){
-    frames=[];sights=[];source=null;vehicles=new WeakMap();serial=0;
+    frames=[];sights=[];source=null;frame=roadRecorder();
   }
   function push(ctx,yaw,pitch,zoom,lift,force=false){
     const day=ctx.conditions,d=ctx.driver;
@@ -66,15 +86,7 @@ export function memoriesOfRoad(seed){
       lastView.yaw=yaw;lastView.pitch=pitch;lastView.zoom=zoom;lastView.lift=lift;return;
     }
     lastView={yaw,pitch,zoom,lift};
-    const f=[at,precision(d.x),precision(d.z),short(d.angle),precision(d.speed),short(d.grade),
-      precision(d.steer),precision(ctx.odometer),short(ctx.hour??14),short(yaw),short(pitch),
-      short(zoom),short(lift),+!!ctx.passenger,precision(d.y)];
-    for(const v of ctx.traffic){
-      if(hypot(v.x-d.x,v.z-d.z)>285)continue;
-      if(!vehicles.has(v))vehicles.set(v,++serial);
-      f.push(vehicles.get(v),precision(v.x),precision(v.z),short(v.angle),short(v.grade||0),
-        precision(v.velocity),precision(v.travel),+!!v.braking);
-    }
+    const f=frame(ctx,yaw,pitch,zoom,lift);
     if(!f.every(Number.isFinite))return;
     frames.push(f);
     const signal=ctx.field?.interest;
@@ -124,6 +136,9 @@ export function beginMemory(ctx){
 export function sampleMemory(ctx){
   const log=ctx.log,{entry,sec,cars}=log,{frames}=entry;
   const at=entry.start+sec;
+  // A seek may cross any number of samples in either direction.
+  // Normal playback usually advances within the same two samples.
+  while(log.index>0&&frames[log.index][0]>at)log.index--;
   while(log.index<frames.length-2&&frames[log.index+1][0]<=at)log.index++;
   const a=frames[log.index],b=frames[log.index+1];
   const k=min(1,max(0,(at-a[0])/(b[0]-a[0])));

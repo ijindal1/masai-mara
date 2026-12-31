@@ -1,3 +1,4 @@
+import {finishSurface} from './mesh-surface.js';
 import {roadTufts} from './stubble.js';
 import {landLayer} from './view-layers.js';
 // A moving window of the actual reserve height grid. Distances along the
@@ -513,7 +514,7 @@ export function buildGround(parent,ctx,textures,frame,ridge){
     g.setAttribute('axleAxis',axis);
     g.setAttribute('uv',uv);
     g.setIndex(new T.BufferAttribute(topologyByMask[0].slice(),1).setUsage(T.DynamicDrawUsage));
-    g.computeVertexNormals();
+    finishSurface(g);
     const mesh=new T.Mesh(g,material);
     mesh.receiveShadow=true;
     mesh.layers.set(landLayer);
@@ -522,10 +523,15 @@ export function buildGround(parent,ctx,textures,frame,ridge){
     return {mesh,mask:0};
   }
   let oldX,oldZ,oldView,oldReach;
-  const update=(t,metres)=>{
+  const movingReplay=!!ctx.log?.entry.frames;
+  // A road replay covers a short, finite strip. A tile just behind the
+  // jeep can be needed again on the next pointermove. Keep a bounded
+  // reserve of inactive tiles only on these drives.
+  const parked=new Map();
+  function* refresh(t,metres,ahead){
     clock.value=t;
-    const pos=ctx.free?(ctx.flight?.ground??ctx.driver):ctx.along(metres);
-    updateStones(metres);stubble(pos.x,pos.z,!!ctx.flight);
+    const pos=ahead??(ctx.free?(ctx.flight?.ground??ctx.driver):ctx.along(metres));
+    if(!ahead){updateStones(metres);stubble(pos.x,pos.z,!!ctx.flight)}
     const near=CELLS*.25;
     const x=floor(pos.x/near)*near+near/2,z=floor(pos.z/near)*near+near/2;
     const river=ctx.passage?.r;
@@ -539,12 +545,28 @@ export function buildGround(parent,ctx,textures,frame,ridge){
     const patches=tilesFor(x,z,study?{x:ax,z:az}:null,reach);
     const needed=new Set(patches.map(({a,b,size})=>id(a,b,size)));
     for(const [key,{mesh}] of live)if(!needed.has(key)){
-      mesh.removeFromParent();mesh.geometry.dispose();live.delete(key);
+      mesh.removeFromParent();
+      if(movingReplay){
+        parked.set(key,live.get(key));
+        if(parked.size>520){
+          const [retired,block]=parked.entries().next().value;
+          block.mesh.geometry.dispose();parked.delete(retired);
+        }
+      }else mesh.geometry.dispose();
+      live.delete(key);
     }
     for(const {a,b,size} of patches){
       const key=id(a,b,size);
       let block=live.get(key);
-      if(!block){block=populate(a,b,size);live.set(key,block)}
+      if(!block){
+        if(parked.has(key)){
+          block=parked.get(key);parked.delete(key);world.add(block.mesh);
+        }else{
+          block=populate(a,b,size);
+          yield;
+        }
+        live.set(key,block);
+      }
       const twice=size*2;
       const larger=(u,v)=>needed.has(id(floor(u/twice)*twice,floor(v/twice)*twice,twice));
       const mask=+larger(a-1,b)+2*larger(a+size,b)+4*larger(a,b-1)+8*larger(a,b+size);
@@ -556,8 +578,12 @@ export function buildGround(parent,ctx,textures,frame,ridge){
         block.mask=mask;
       }
     }
-  };
+  }
+  const update=(t,metres)=>{for(const _ of refresh(t,metres)){}};
+  update.prepare=refresh;
   update.dispose=()=>{
+    for(const {mesh} of parked.values())mesh.geometry.dispose();
+    parked.clear();
     world.removeFromParent();
     world.traverse(o=>{
       if(o.isInstancedMesh)o.dispose();

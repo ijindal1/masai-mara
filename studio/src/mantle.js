@@ -214,10 +214,13 @@ function bind(m,name){
       const flank=gauss((x+.331+.37*v)*10.81)*gauss((v-.01)*5.49);
       const haunch=gauss((x+.569-.18*v-.57*v*v)*9.7)*gauss((v+.044)*4.06);
       const seam=gauss((x+.406+.58*v)*24.65)*gauss((v+.054)*5);
-      const contour=.018*blade-.012*groove-.012*flank+.019*haunch-.009*seam+.0022*ribs*sin(73*x+22*v+56*v*v);
+      // Lion shoulder blades have a second, moving layer. A shallower
+      // stationary fold lets the skin travel with the foreleg.
+      const fixed=name==='Lion'?.55:1;
+      const contour=fixed*(.018*blade-.012*groove-.009*seam)-.012*flank+.019*haunch+.0022*ribs*sin(73*x+22*v+56*v*v);
       pos[j+2]+=side*(z>0?1:-1)*contour;
       pos[j+1]+=(.024*blade+.014*haunch-.016*flank)*ease((v+.03)/.21);
-      ao*=1+contour*2.96-.065*groove-.087*seam-.066*flank;
+      ao*=1+contour*2.96-fixed*(.065*groove+.087*seam)-.066*flank;
     }
     if(name==='Elephant'){
       // The underside still catches light from the pale soil. Keep

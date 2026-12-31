@@ -2,6 +2,8 @@
 // belongs to one animal and fires only on crossing it during playback.
 import {grassLanding,breath,alarmSnort,cubMew,woodSpring,leaves} from './field-audio.js';
 const moments={
+  lion:[[.91,0,breath,.89,.61],[2.59,0,leaves,.38,1.2],[3.29,0,leaves,.6,.79],
+    [4.24,0,breath,.94,.56],[7.7,0,leaves,.39,.97],[11.67,0,breath,.73,.68]],
   cubs:[[2.02,1,leaves,.47,1.4],[5.49,1,leaves,.38,1.86],
     [5.72,1,cubMew,.73,1.13],[7.79,1,grassLanding,.35,1.31],
     [8.23,0,breath,.91,.79],[9.78,0,breath,.74,.68],[11.32,1,leaves,.39,1.37],[13.46,1,leaves,.61,.78]],

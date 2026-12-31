@@ -1,5 +1,6 @@
 import {passengerView} from './view-layers.js';
-import {groundContact} from './underfoot.js';
+import {yieldToBrowser} from './scene-loading.js';
+import {groundContact,closePatch} from './underfoot.js';
 import {projectWildlife} from './sightings.js';
 import * as T from 'three';
 import {apparent} from './night-sky.js';
@@ -74,9 +75,12 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
   const suspension=rideMotion();
   const live={s:0,clock:0,speed:1,lookout:false,aim:null};
   let ground,bush,animals,horizon,root,ctx,balloon,hideGround,above=false,first=true,studying=0;
+  // Run for the water, bonnet and wing mirrors as well as the passenger.
+  // Each has a different lens and may face away from the main camera.
+  scene.onBeforeRender=(renderer,world,view)=>horizon?.frame(view);
   const dispose=()=>{
     if(!root)return;
-    ground.dispose();bush.dispose();
+    crews.reset();ground.dispose();bush.dispose();delete ctx.frameColumn;
     const mats=new Set(),textures=new Set();
     root.traverse(o=>{
       o.geometry?.dispose();o.skeleton?.dispose();if(o.isInstancedMesh)o.dispose();
@@ -88,6 +92,8 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
   };
   function start(trip,s){
     dispose();
+    // A close-up from the previous drive may be kilometres away.
+    closePatch.strength=0;
     ctx=trip.free?trip:planDrive(trip);ctx.texture=sky.norm;ctx.flow=sky.sphere.material.uniforms.airNoise;root=new T.Group();scene.add(root);
     ctx.climate=climate;
     camera.far=15500;
@@ -101,9 +107,9 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     // These hides are far from the parked vehicle. Fix the map around
     // the opening pair, allowing room for the full path of each animal.
     hideGround=null;
-    const radius={family:18,cubs:9,stripes:12,gazelle:16}[ctx.log?.entry.id];
+    const radius={family:18,cubs:9,lion:19,stripes:12,gazelle:16,hunt:37,stand:34}[ctx.log?.entry.id];
     if(radius){
-      const [a,b]=ctx.log.entry.actors.map(id=>ctx.creatures.find(q=>q.id===id));
+      const [a,b=a]=ctx.log.entry.actors.map(id=>ctx.creatures.find(q=>q.id===id));
       if(a&&b){
         const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
         hideGround={centre:new T.Vector3(x,ctx.height(x,z),z),radius};
@@ -111,6 +117,58 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     }
     Object.assign(live,{ctx,s,clock:0,speed:1,lookout:false,aim:null,focus:null,hour:14,atReception:false});
     first=true;lean=0;return live;
+  }
+  function skyline(view){
+    // Distant ridges are fixed for short recorded drives. Rewinding
+    // should not resurvey the horizon every 60 metres.
+    const frames=ctx.log?.entry.frames;
+    if(frames){
+      const [,x,z]=frames[frames.length>>1];
+      horizon(x,z);
+    }else horizon(view.x,view.z);
+  }
+  // Keep the trip clock still while the first view is built. Yield at
+  // real work boundaries so input and the loading indicator still paint.
+  async function prepare(progress){
+    const trip=ctx,view=trip.free?(trip.flight?.ground??trip.driver):trip.along(live.s);
+    function* layers(){
+      progress(.11);
+      yield* animals.prepare();
+      progress(.29);
+      // Start linking the new animal shaders while building the ground.
+      optics?.prepare(root,camera,scene);
+      yield;
+      // A recorded drive can jump the length of the track in a
+      // single pointer event. Stock the far end and two intermediate
+      // bends first, leaving the actual frame active for the first draw.
+      const frames=trip.log?.entry.frames;
+      if(frames){
+        for(const fraction of [1,2/3,1/3]){
+          const [,x,z]=frames[Math.round((frames.length-1)*fraction)];
+          if((view.x-x)**2+(view.z-z)**2<12**2)continue;
+          yield* ground.prepare(live.clock,live.s,{x,z});
+          yield* bush.roadside({x,z});
+          progress(.33+(1-fraction)*.31);
+        }
+      }
+      yield* ground.prepare(live.clock,live.s);
+      progress(frames?.66:.54);
+      yield;
+      yield* bush.prepare(view,live.clock);
+      progress(.86);
+      yield;
+      skyline(view);
+      progress(.96);
+    }
+    await yieldToBrowser();
+    let until=performance.now()+9;
+    for(const _ of layers()){
+      if(performance.now()<until)continue;
+      await yieldToBrowser();
+      if(trip!==ctx||!root)return;
+      until=performance.now()+9;
+    }
+    await yieldToBrowser();
   }
   function render(t,yaw,pitch,zoom,moving,lens,glassTarget){
     ctx.glassTarget=glassTarget;
@@ -248,7 +306,7 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
       sun.shadow.normalBias=.042;sun.shadow.bias=-.00016;
     }
     places.onMap(scene,ctx,t,visual,night);
-    horizon?.(visual.x,visual.z);
+    skyline(visual);
     ctx.drawRiver?.(renderer,scene,camera,jeep,small,t,uniforms.sunDir.value);
     if(!outside){
       const steer=ctx.free?p.steer:curve*.384;
@@ -256,10 +314,9 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
       const turn=company(t,motion,lens,self,steer,speed,night,-Math.sin(direction)*.67*(1-Math.min(1,Math.abs(speed)*.12)),-camera.rotation.y,camera.rotation.x);
       if(lens<.84)reflection(camera,t,steer,turn,night,climate.rainAmount.value,uniforms.dawn.value,speed);
     }
-    horizon?.frame(camera);
     let stats;
     if(optics)stats=optics(scene,camera,night,1-night,t,motion.shutter,animals.targets,null,
-      photo?[photo.subject.id]:ctx.log?.follow?ctx.log.entry.actors:null,!!photo,photo?.sunset?uniforms.sunDir.value:null);
+      photo?[photo.subject.id]:ctx.log?.follow?ctx.log.entry.actors:null,!!photo||first||!!ctx.log?.paused,photo?.sunset?uniforms.sunDir.value:null);
     else {renderer.render(scene,camera);stats=renderer.info.render}
     const canvas=renderer.domElement;
     canvas.dataset.triangles=stats.triangles;
@@ -271,5 +328,5 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     if(ctx.free)return ctx.traffic;
     return ctx.traffic.filter(v=>v.velocity!==0).map(v=>ctx.at(trafficPosition(v,live.clock,ctx.length)));
   }
-  return {start,camera,render,dispose,traffic,scene};
+  return {start,prepare,camera,render,dispose,traffic,scene};
 }

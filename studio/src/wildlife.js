@@ -1,3 +1,4 @@
+import {finishSurface} from './mesh-surface.js';
 import {bullAngle,bullSkull,bullProfile,bullEye,bullLips,bullNostril,crescent,forelock,brindling,keratin} from './brindled.js';
 import {zebraCheek,zebraMane,zebraSkull,muzzleAngle,grassLip,zebraEye,zebraNose,orbit,zebraEar} from './stripes.js';
 import {cheek,giraffeEye,giraffeNose,crown,profile,listening,earFuzz,whiskers} from './giraffe.js';
@@ -398,7 +399,7 @@ export class Form {
     const g=new T.BufferGeometry();
     const add=(key,arr,n=3)=>g.setAttribute(key,new T.Float32BufferAttribute(arr,n));
     add('position',this.pos);add('zone',this.zone);add('color',this.cols);
-    g.setIndex(this.indices);g.computeVertexNormals();
+    g.setIndex(this.indices);finishSurface(g);
     g.setAttribute('skinIndex',new T.Uint16BufferAttribute(this.joints,4));
     add('skinWeight',this.weights,4);
     const mesh=new T.SkinnedMesh(g,mat);
@@ -406,7 +407,6 @@ export class Form {
     mesh.bind(new T.Skeleton(this.bones));
     mesh.castShadow=true;mesh.receiveShadow=true;
     // Conservative rest envelope, including lowered neck and tail swish.
-    g.computeBoundingSphere();
     mesh.boundingSphere=g.boundingSphere.clone();
     mesh.boundingSphere.radius+=.82;
     return mesh;

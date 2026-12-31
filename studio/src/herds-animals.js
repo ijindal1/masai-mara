@@ -25,13 +25,14 @@ const {lerp}=T.MathUtils;
 const dark=0x231c18;
 const hide=0x837c72, seal=0x625852, fur=0xac8056;
 
-export function hideMaterial(species,cub=false){
+export function hideMaterial(species,cub=false,male=false){
   if(species==='Spotted hyena')return roughCoat();
   const mat=new T.MeshStandardMaterial({
     roughness:species==='Hippo'?.53:.87,vertexColors:true,side:T.DoubleSide
   });
   const spotted=species==='Leopard',cat=spotted||species==='Lion';
   const wet={value:0},film={value:0},wildTime={value:0};
+  if(cat)mat.userData.eyeLine=new T.Vector3();
   mat.onBeforeRender=()=>{wildTime.value=mat.userData.time??0;wet.value=weather.rain?1:0;film.value=mat.userData.soaked||0};
   mat.customProgramCacheKey=()=>species+' skin2';
   mat.onBeforeCompile=s=>{
@@ -41,6 +42,17 @@ export function hideMaterial(species,cub=false){
       region=zone;
       juvenile=${spotted?'0.':'1.-smoothstep(.703,.852,length(modelMatrix[0].xyz))'};
     `);
+    if(species==='Lion'){
+      // Time comes from the safari clock so seeking to a frame also
+      // restores the wind. The underlying mane and the roots are fixed.
+      s.vertexShader='uniform float wildTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        if(zone.x>5.&&zone.x<5.5){
+          float curl=sin(wildTime*4.6+position.y*11.+position.x*7.);
+          float gust=sin(wildTime*2.49+position.z*5.+position.y*4.);
+          transformed+=4.*(zone.x-5.)*vec3(-.004*gust,.0026*curl,.007*gust+.0031*curl);
+        }`);
+    }
     if(cat)s.vertexShader='attribute vec3 coatPoint;\n'+s.vertexShader.replace('bindCoord=position;', 'bindCoord=coatPoint;');
     s.fragmentShader=`
       varying vec3 bindCoord, region;
@@ -101,8 +113,10 @@ export function hideMaterial(species,cub=false){
         s.fragmentShader='#define PANTHER\nuniform sampler2D rosetteMap;\n'+s.fragmentShader;
       }
       s.uniforms.wildTime=wildTime;
-      s.uniforms.portrait={value:spotted?scans.panther:cub?scans.cub:scans.lioness};
-      s.fragmentShader='uniform float wildTime;\nuniform sampler2D portrait;\n'+s.fragmentShader;
+      s.uniforms.eyeLine={value:mat.userData.eyeLine};
+      s.uniforms.maleLion={value:male?1:0};
+      s.uniforms.portrait={value:spotted?scans.panther:cub?scans.cub:male?scans.lion:scans.lioness};
+      s.fragmentShader='uniform float wildTime,maleLion;\nuniform vec3 eyeLine;\nuniform sampler2D portrait;\n'+s.fragmentShader;
     }
     if(cat){
       // A whisker or a folded ear can occupy a single multisample.
@@ -126,11 +140,11 @@ export function hideMaterial(species,cub=false){
 const profiles={
   // A fuller forequarter, the soft low line of the belly, a much
   // narrower loin and the round top of the hip below the shoulder.
-  Lion:[[-.809,.739,.014,.016],[-.783,.731,.107,.093],[-.725,.733,.169,.146],
-    [-.619,.736,.223,.183],[-.507,.741,.211,.193],[-.399,.735,.199,.18],
-    [-.327,.73,.2,.169],[-.197,.711,.218,.179],[-.032,.69,.242,.194],
-    [.115,.689,.247,.207],[.234,.701,.255,.205],[.381,.742,.278,.19],
-    [.472,.73,.251,.172],[.572,.732,.189,.155],[.633,.763,.115,.131],[.692,.814,.008,.016]],
+  Lion:[[-.812,.731,.016,.019],[-.784,.736,.102,.085],[-.727,.744,.171,.141],
+    [-.622,.751,.204,.168],[-.506,.756,.204,.173],[-.399,.756,.191,.158],
+    [-.324,.749,.19,.151],[-.197,.724,.219,.177],[-.032,.696,.241,.191],
+    [.105,.692,.249,.199],[.22,.705,.251,.198],[.344,.714,.255,.181],
+    [.438,.724,.239,.167],[.522,.744,.197,.144],[.596,.748,.135,.113],[.644,.775,.013,.016]],
   Leopard:[[-.773,.729,.019,.022],[-.724,.728,.132,.119],[-.637,.731,.187,.173],[-.537,.746,.201,.187],[-.351,.75,.181,.16],[-.169,.723,.19,.17],[.059,.694,.226,.184],[.237,.704,.249,.195],[.417,.743,.254,.183],[.531,.737,.217,.155],[.633,.763,.115,.131],[.692,.814,.008,.016]],
   Hippo:[[-1.514,.917,.01,.011],[-1.474,.911,.233,.244],[-1.394,.907,.387,.363],[-1.166,.908,.521,.49],
     [-.881,.909,.575,.56],[-.483,.913,.616,.651],[-.127,.895,.645,.684],[.292,.924,.614,.652],
@@ -182,7 +196,7 @@ function familyShape(species,seed,mat,variant,cub){
   const p=profiles[species];
   if(E)barrel(m,body,c,variant);
   else if(!L)muscle(m,'Hippo',p.map(([x,y,h,w])=>[x,y,0,h,w]),body,0,c,0,20,3);
-  const f=E?elephant(m,{body,head},variant,c):L?felineFace(m,{body:spine.chest,head},variant&&!spotted,c):hippo(m,{body,head},c);
+  const f=E?elephant(m,{body,head},variant,c):L?felineFace(m,{body:spine.chest,head},variant&&!spotted,c,spotted):hippo(m,{body,head},c);
   const joints=L?catLegs(m,body,spine,c):legs(m,{body},E,c);
   const [x,y]=E?[-1.763+(variant?.047:0),2.285]:L?[-.697,.776]:[-1.394,1.14];
   const chain=L?brush(m,spine.hips,c,dark,spotted):E?switchTail(m,body,variant):null;
@@ -227,13 +241,27 @@ export function newMammal(species,seed,mat,variant,cub=false){
       mat.userData.time=t;
       let asleep=animateFace(f,a,state,run,stalk,rest);
       if(state.invitation){
-        const {pair:{tap,ask,listen,mew,greet,nudge},sleep,wake}=state.invitation;
+        const {pair:{tap,ask,listen,mew,greet,nudge,watch,bow},sleep,wake}=state.invitation;
+        // The cub looks down at the resting mother. Her eyes find
+        // the cub just ahead of her chin lifting from her forepaws.
+        const elevation=cub?-.82-2.93*watch+1.96*greet:4.42-2.58*wake-2.43*bow;
+        mat.userData.eyeLine?.set(1.52+2.12*greet+.69*watch,elevation,.96);
         asleep=1-wake;
         f.blink.scale.y=Math.max(.071,(1-.93*sleep)*(1-.21*greet));
         f.blink.position.y=.199-.00255*(1-f.blink.scale.y);
         f.ears[0].rotation.y+=cub?.39*ask+.17*mew:.82*listen;
         f.ears[1].rotation.y-=cub?.32*tap+.37*nudge:.35*listen+.18*nudge;
         f.mandible.rotation.z=cub?-.009-.231*mew:-.009-.056*listen;
+      }
+      if(state.rising){
+        const {lift,listen,wake,blink,attention,first}=state.rising;
+        // The eyes pick up the sound first, then settle on the track.
+        mat.userData.eyeLine?.set(1.2*attention+.84*listen,1.42*attention-1.96*first,.91);
+        asleep=1-lift;
+        f.blink.scale.y=.074+.926*wake*(1-blink);
+        f.blink.position.y=.199-.00255*(1-f.blink.scale.y);
+        f.ears[0].rotation.y+=.723*listen;
+        f.ears[1].rotation.y-=.27*listen;
       }
       settling=asleep;
       flexSpine(spine,step,stride,run,rest,stalk,cub);
@@ -286,9 +314,9 @@ export function newMammal(species,seed,mat,variant,cub=false){
         head.rotation.y+=.103*state.nuzzle*cos(3.9*a);
         head.rotation.x+=.126*state.nuzzle*sin(3.2*a);
       }
-      head.position.x=headRest+(state.young?(cub?.022:.046):0);
+      head.position.x=headRest+(state.young?(cub?-.046:.046):0);
       if(state.young){
-        head.scale.set(cub?.986:.962,1.17,cub?1.213:1.168);
+        head.scale.set(cub?1.106:.962,cub?1.216:1.17,cub?1.248:1.168);
         // Preserve nose clearance when a resting cub rolls its head.
         head.rotation.z=max(head.rotation.z,-.349+.036*rest);
       }else if(spotted){
@@ -315,7 +343,7 @@ export function newMammal(species,seed,mat,variant,cub=false){
           body.position.y+=.102*h;
           head.rotation.z+=.084*h;
         }
-      }else head.scale.setScalar(1);
+      }else head.scale.setScalar(variant?.948:1);
       if(!spotted){
         const high=rest*(1-asleep)*(1-(state.nuzzle||0))*(1-(state.young?.67:0));
         head.position.x-=.046*high;
@@ -328,9 +356,16 @@ export function newMammal(species,seed,mat,variant,cub=false){
           // Rock back over the haunches before bending the elbows.
           body.rotation.z+=.017*ask-.065*tap+.23*fold;
           body.position.y-=.104*fold;
-          body.position.z-=.064*(ask+tap);
+          body.position.z-=.049*(ask+tap);
+          // Brace on the planted paw and lift the near shoulder first.
+          // Let the elbow clear the ribs on the way back down.
+          const brace=.038*tap+.031*ask+.023*arc;
+          spine.chest.position.y+=brace;
+          spine.blades[1].position.y+=.042*(tap+ask);
+          spine.blades[1].position.x+=.044*(tap+ask)-.062*arc;
+          head.position.y-=.83*brace;
           const bowing=bow*(1-handover);
-          head.rotation.y=.119*ask-.085*greet-.119*watch+.056*sin(1.8*a);
+          head.rotation.y=.106*ask-.086*greet-.174*watch+.039*sin(1.8*a)-.092*(1-greet);
           head.rotation.z=-.165-.195*watch-.083*tap-.046*ask+.18*mew-.36*bowing-.23*fold+.028*sin(2.21*a)+.077*nudge+.037*arc;
           head.rotation.x=.126*tap-.14*greet-.077*nudge;
           head.position.x+=.036*tap+.061*ask-.014*greet+.044*nudge;
@@ -342,6 +377,15 @@ export function newMammal(species,seed,mat,variant,cub=false){
           head.position.x+=.034*greet;
           head.position.y-=.023*wake;
         }
+      }
+      if(state.rising){
+        const {attention,first}=state.rising;
+        const tuck=rest*(1-rest);
+        body.rotation.z+=.32*tuck;
+        head.rotation.y=lerp(.36+.178*attention+.107*state.rising.lift*attention*rest,head.rotation.y*.48,first*(1-attention));
+        head.rotation.z=lerp(.049-.56*tuck,head.rotation.z,first);
+        head.rotation.x+=.032*attention;
+        head.rotation.z-=.042*attention+.024*first;
       }
       if(!spotted&&asleep>0){
         // The chin settles over one foreleg. An alert, a nudge from a

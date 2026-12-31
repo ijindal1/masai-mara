@@ -30,6 +30,9 @@ export function greetCub(rig,animal){
     .lerp(point.set(.427,.311,-.068),bow)
     .lerp(point.set(.43,.225,-.137),handover);
   aim.x-=.06*bow*(1-bow); // Dip into the concave bridge of the nose.
+  // The bridge widens below the brow. Ride over it as the cub ducks.
+  const bridge=(bow-.65)/.129;
+  aim.x+=.012*Math.exp(-bridge*bridge);
   cub.localToWorld(aim).sub(mother.localToWorld(point.set(.598,.076,0))).multiplyScalar(greet);
   follow(mother,.61);
   follow(cub,-.39);

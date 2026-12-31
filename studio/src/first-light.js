@@ -1,6 +1,8 @@
 // The first preview is a glimpse ahead. Entering it starts at Sekenani.
 // The other three previews hand their current seat and subject to the guest.
-import {timeAt,DURATION} from './route.js';
+import {timeAt,DURATION,START,CAMP,HERD} from './route.js';
+import {HERD_APPROACH,nextBend} from './transfer.js';
+import {reserveTime} from './ecology.js';
 import {flightPath} from './wind.js';
 import {pauses} from './pauses.js';
 import {waitingGuard} from './walk.js';
@@ -42,6 +44,9 @@ export function firstLight({reduce,enter,returning}){
     nav.insertBefore(b,toggle);
     return b;
   });
+  // The opening shares its stretch of road with the zebra preview.
+  // While it plays, prepare the gate for a visitor who starts a drive.
+  const nextView=[START,null,null,34.4];
   let clock=0,paused=!!reduce,at=-1,frame,primary,which,air,guest,held=false;
   const pause=value=>{
     paused=value;
@@ -52,8 +57,9 @@ export function firstLight({reduce,enter,returning}){
   };
   const select=i=>{
     const n=(i+slides.length)%slides.length;
-    clock=slides[n][1]+(n===0?0:1.28);
-    pause(true);
+    // Changing subjects keeps the visitor's Play or Pause choice.
+    // On a still preview, pick the frame after the camera has settled.
+    clock=slides[n][1]+(paused&&n!==0?1.28:0);
     at=-1;
   };
   function fireside(){
@@ -89,15 +95,17 @@ export function firstLight({reduce,enter,returning}){
   const stay=()=>{if(frame)enter(frame)};
   toggle.onclick=()=>pause(!paused);
   join.onclick=stay;
-  const actions=[join,arrival,photograph,elephants,hunt,$('continueStay')];
+  // Only these two invitations can change under the pointer. The other
+  // cards stay in place, including when they regain focus on return.
+  const actions=[join,arrival];
   for(const button of actions){
-    button.onpointerenter=()=>held=true;
-    button.onpointerleave=()=>held=false;
+    button.onpointerenter=e=>{if(e.pointerType!=='touch')held=true};
+    button.onpointerleave=button.onpointercancel=()=>held=false;
   }
   pause(paused);change(0);
   function key(e){
     if(e.code==='ArrowRight'||e.code==='ArrowLeft'){
-      select(at+(e.code==='ArrowRight'?1:-1));return true;
+      select(slides.findLastIndex(row=>row[1]<=clock)+(e.code==='ArrowRight'?1:-1));return true;
     }
     if(e.target.closest?.('button,input,textarea'))return false;
     if(e.code==='Space'){if(!e.repeat)pause(!paused);return true}
@@ -108,7 +116,7 @@ export function firstLight({reduce,enter,returning}){
     // A pointer or keyboard focus holds the shot at its end so the
     // destination never changes under a finger, mouse or return key.
     if(!paused&&$('load').hidden){
-      const stayHere=held||actions.includes(document.activeElement);
+      const stayHere=actions.includes(document.activeElement)||held&&actions.some(b=>b.matches(':hover'));
       const next=slides[at+1]?.[1]??end;
       clock=stayHere?Math.min(clock+dt,next-.0001):(clock+dt)%end;
     }
@@ -118,6 +126,7 @@ export function firstLight({reduce,enter,returning}){
     const aspect=innerWidth/innerHeight,portrait=1-clamp((aspect-.55)/.8);
     const changed=at!==i;
     if(changed)change(i);
+    else if(!paused||i===0)world.prepareRoad(nextView[i]);
     buttons[i].style.setProperty('--at',k.toFixed(4));
     if(i===0){
       frame={i,sec:0,yaw:0,pitch:0,zoom:1};
@@ -144,7 +153,7 @@ export function firstLight({reduce,enter,returning}){
       for(let left=span-air.age;left>.0001;left-=.05)air.update(Math.min(left,.05),31,false);
       const yaw=-.19+(.21-.153*portrait)*easeIn;
       const pitch=-.485+.551*ease(clamp(.13+k*1.03));
-      frame={i,air,yaw,pitch,sec:timeAt(680),zoom:1};
+      frame={i,air,yaw,pitch,sec:timeAt(HERD),zoom:1};
       return world.render(t,frame.sec,yaw,pitch,1,0,0,air.elapsed,air.level,null,false,air);
     }
     guest.momentTime=age;
@@ -157,22 +166,38 @@ export function firstLight({reduce,enter,returning}){
     if(!on||!frame){sound.update(0,false,false);return}
     sound.update(frame.sec,false,true,undefined,undefined,undefined,true,frame.yaw);
     if(frame.guest)sound.grounds(frame.guest);
-    sound.surroundings({speed:0,s:at===1?38:at===2?680:33,
+    sound.surroundings({speed:0,s:at===1?38:at===2?HERD:33,
       air:frame.air,walk:frame.guest,yaw:frame.yaw});
   }
   async function prepare(world,stage){
     // Warm the two other camera and lighting setups beneath the cover.
     // Never advance visit time, start audio, or move the user's seat.
-    if(reduce||new URLSearchParams(location.search).has('drive'))return;
+    // Reduced motion keeps the preview still. These hidden draws also
+    // prepare a real drive, including the first view of the lodge.
+    if(new URLSearchParams(location.search).has('drive'))return;
     const renderSoon=()=>new Promise(r=>requestAnimationFrame(r));
     stage('Opening camp');
     await renderSoon();
     const seat=fireside();seat.yaw=.47;seat.pitch=-.15;
     world.render(0,DURATION,0,0,1,0,0,null,24,seat);
+    nextView[2]=world.camera.getWorldPosition(world.camera.position.clone());
+    // The arrival court in daylight also draws the jeep's mirrors
+    // and window glass. Compile those views before the first ride.
+    await renderSoon();
+    world.render(0,timeAt(CAMP-25),0,0,1,0);
+    // At road level the large herd also appears in both mirrors. Prepare
+    // those draws only if this route could come up in the next minute.
+    // Picking the actual bend still happens in the jeep at the checkpoint.
+    const now=reserveTime();
+    if(nextBend(world.seed,now)===HERD_APPROACH||nextBend(world.seed,now+60)===HERD_APPROACH){
+      await renderSoon();
+      world.render(0,timeAt(HERD_APPROACH),0,0,1,0);
+    }
     stage('Preparing the balloon');
     await renderSoon();
     const balloon=flightPath(null,14);
-    world.render(0,timeAt(680),-.19,-.364,1,0,0,6.67,14,null,false,balloon);
+    world.render(0,timeAt(HERD),-.19,-.364,1,0,0,6.67,14,null,false,balloon);
+    nextView[1]=world.station().clone();
     stage('Waiting for the giraffes');
   }
   return {draw,stay,key,listen,prepare};

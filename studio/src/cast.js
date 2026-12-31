@@ -1,6 +1,7 @@
 import {passenger} from './rail-grip.js';
 import {landscapeMap} from './land-texture.js';
-import {bytes} from './inline-bytes.js';
+import {castArray} from './cast-array.js';
+import {unpackLand} from './land-files.js';
 // All residents share fitted meshes, each keeps an independent skeleton,
 // eye blinks, posture and sight line. Camp units are metres, +Z is forward.
 import {rangerPost} from './entry.js';
@@ -30,12 +31,13 @@ const {PI,sin,cos,atan2,hypot}=Math;
 const {clamp,lerp,smoothstep}=T.MathUtils;
 const wrap=x=>atan2(sin(x),cos(x));
 
-function shape(part,kind,head){
+function shape(part,kind,head,table){
+  const bytes=ref=>castArray(table,ref);
   const g=new T.BufferGeometry();
   const attr=(name,s,Type,n,normal=false)=>g.setAttribute(name,new T.BufferAttribute(new Type(bytes(s).buffer),n,normal));
   const metres=s=>new T.BufferAttribute(Float32Array.from(new Int16Array(bytes(s).buffer),n=>n*.0001),3);
   g.setAttribute('position',metres(part.p));
-  if(part.shade)attr('sunAccess',part.shade,Uint8Array,1,true);
+  if(part.shade!=null)attr('sunAccess',part.shade,Uint8Array,1,true);
   if(part.type==='brow')settleBrow(g,kind);
   if(part.type==='shoes'&&kind==='maker'){
     // This shoe mesh includes socks. Tuck the cuff under the fitted
@@ -63,9 +65,7 @@ function shape(part,kind,head){
   return g;
 }
 export async function createCast(){
-  const inline=globalThis.__MARA_ASSETS__?.visitors;
-  const response=inline?new Response(bytes(inline)):await fetch('./land/visitors.bin');
-  const db=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  const db=await unpackLand('visitors','json');
   const textures={};
   await Promise.all(Object.entries(db.maps).map(async([id,url])=>{
     const map=await landscapeMap(url);
@@ -74,8 +74,9 @@ export async function createCast(){
     textures[id]=map;
   }));
   for(const [kind,actor] of Object.entries(db.actors))actor.parts=actor.parts.map(p=>({
-    type:p.type,geometry:shape(p,kind,actor.bind[db.names.indexOf('head')]),map:textures[p.map],normal:textures[p.normal],occlusion:textures[p.ao]
+    type:p.type,geometry:shape(p,kind,actor.bind[db.names.indexOf('head')],db.arrays),map:textures[p.map],normal:textures[p.normal],occlusion:textures[p.ao]
   }));
+  delete db.arrays;
   return Object.assign(camp=>populate(camp,db),{
     passenger:()=>passenger(db),
     vehicle:group=>carCompany(group,character(db,'driver',0xbda16a),character(db,'friend',0x8c9185),pose),

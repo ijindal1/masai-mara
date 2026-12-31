@@ -43,7 +43,7 @@ export function footing(a,ctx){
   return {feet,tilt,stage,soak};
 }
 
-function middleDistance(root){
+function middleDistance(root,ctx){
   const n=512,mesh=columnMesh(n,true,'passage');
   const step=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   mesh.geometry.setAttribute('signal',step);
@@ -51,8 +51,18 @@ function middleDistance(root){
   mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;root.add(mesh);
   const item=new T.Object3D(),tint=new T.Color();
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  return {
-    add(a,f){
+  mesh.setColorAt(0,tint);
+  const animals=[],bounds=new T.Sphere();
+  // Keep the full simulation and its ripples. Compact only the bodies
+  // drawn by this camera, including offscreen animals casting shadows.
+  ctx.frameColumn=(view,light,lamp)=>{
+    mesh.count=0;
+    for(const a of animals){
+      const f=a.foot;
+      bounds.center.set(a.x,f.feet+.91*a.size,a.z);
+      bounds.radius=2.3*a.size;
+      if(!view.intersectsSphere(bounds)&&!light?.intersectsSphere(bounds)&&
+         !(lamp&&bounds.distanceToPoint(lamp)<57))continue;
       const i=mesh.count++;
       item.position.set(a.x,f.feet,a.z);
       item.rotation.set(0,a.angle,f.tilt,'YXZ');
@@ -60,12 +70,17 @@ function middleDistance(root){
       item.updateMatrix();mesh.setMatrixAt(i,item.matrix);
       mesh.setColorAt(i,tint.setScalar(a.coat*(1-.34*f.soak)));
       step.setXYZW(i,a.step,a.run,a.stride,f.soak);
-    },
-    begin(){mesh.count=0},
-    end(){
-      mesh.visible=mesh.count>0;
-      if(mesh.visible)step.needsUpdate=mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
     }
+    mesh.visible=mesh.count>0;
+    if(!mesh.visible)return;
+    for(const attr of [step,mesh.instanceMatrix,mesh.instanceColor]){
+      attr.clearUpdateRanges();attr.addUpdateRange(0,mesh.count*attr.itemSize);
+      attr.needsUpdate=true;
+    }
+  };
+  return {
+    add(a){animals.push(a)},
+    begin(){animals.length=0}
   };
 }
 
@@ -199,7 +214,7 @@ function wakes(root,ctx){
 }
 
 export function riverLife(root,ctx){
-  const column=middleDistance(root),water=wakes(root,ctx);
+  const column=middleDistance(root,ctx),water=wakes(root,ctx);
   return {
     begin(){
       column.begin();water.begin();ctx.splash=0;ctx.surge=0;
@@ -215,7 +230,7 @@ export function riverLife(root,ctx){
         a.detail=i++<17&&a.range<69||(a.id===ctx.passage.leader||a.head>.015)&&a.range<128||
           a.id===lead||a.id===ctx.riverPhoto?.subject?.id||a.id===ctx.glassTarget||chosenForFocus({species:a.kind,animal:a});
         const f=a.foot=footing(a,ctx);
-        if(!a.detail)column.add(a,f);
+        if(!a.detail)column.add(a);
         water.add(a,f,ctx.animalTime);
         const gain=1-smoothstep(a.range,21,104);
         ctx.splash+=gain*(a.impact*.83+min(1,f.soak)*.037);
@@ -225,6 +240,6 @@ export function riverLife(root,ctx){
       ctx.surge=min(1,ctx.surge);
     },
     ripple:water.add,
-    end(){water.end();column.end()}
+    end(){water.end()}
   };
 }

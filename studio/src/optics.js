@@ -398,6 +398,12 @@ export function campCamera(renderer,small){
   // WebGL can discard the front buffer after presentation. Keep the actual
   // view at shutter time by presenting the same scene texture and exposure.
   // No extra world pass or GPU readback during ordinary play.
+  render.smooth=enabled=>{
+    const samples=enabled?0:(small?2:4);
+    if(samples===target.samples)return;
+    target.samples=samples;
+    target.dispose();
+  };
   render.present=()=>{
     renderer.getDrawingBufferSize(size);
     if(lastTime===undefined||size.x!==target.width||size.y!==target.height)return false;
@@ -407,11 +413,11 @@ export function campCamera(renderer,small){
   };
   // Compile against the same linear target used by the lens. Link the
   // programs while CPU work on the trees and herds can still overlap.
-  render.prepare=(world,eye)=>{
+  render.prepare=(world,eye,lighting)=>{
     const previous=renderer.getRenderTarget();
     try{
       renderer.setRenderTarget(target);
-      renderer.compile(world,eye);
+      renderer.compile(world,eye,lighting);
       renderer.getContext().flush();
     }finally{renderer.setRenderTarget(previous)}
   };

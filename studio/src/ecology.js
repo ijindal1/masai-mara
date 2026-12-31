@@ -654,8 +654,38 @@ export function ecology(ctx,seed){
           at-=delay*u*u*(3-2*u);
           pace-=6*delay*u*(1-u)/duration;
         }
+        const rising=ctx.log?.entry?.id==='lion'&&m.id===ctx.log.entry.actors[0];
+        if(rising){
+          // Spend less time on the first few centimetres of the path.
+          // Both feet and shoulders use distance along the original arc.
+          const start=h.trip.depart+m.delay,elapsed=age-start;
+          if(elapsed>0){
+            const f=1.24*elapsed,rate=4.9/Math.sqrt(1+f);
+            at=start+elapsed*rate;
+            pace=rate*(1+.5*f)/(1+f);
+          }
+        }
         const p=sample(h,m,h.trip,at,time,space);
-        if(pace<1){p.vx*=pace;p.vz*=pace;p.speed*=pace}
+        if(rising){
+          // The male is already lying along his route. At the sound
+          // he turns his head, rather than swivelling on folded paws.
+          const t=time-ctx.log.entry.start;
+          const attention=smooth(.83,2.01,t)*(1-smooth(5.09,7.45,t));
+          const listen=smooth(.49,.83,t)*(1-smooth(1.24,1.85,t));
+          const wake=smooth(.84,1.54,t);
+          const lift=smooth(1.04,2.27,t);
+          const first=smooth(4.85,6.12,t);
+          p.angle=angleMix(1.655,p.angle,first);p.pivot=null;
+          const blink=smooth(5.38,5.46,t)*(1-smooth(5.51,5.64,t))
+            +smooth(10.15,10.21,t)*(1-smooth(10.26,10.39,t));
+          p.rising={attention,listen,lift,wake,first,blink};
+          p.rising.progress=max(0,(p.step-m.phase)/tau);
+          p.step=tau*(restingPhase(false)+p.rising.progress);
+        }
+        if(pace!==1){
+          p.vx*=pace;p.vz*=pace;p.speed*=pace;
+          if(rising)p.stride=smooth(.09,.61,p.speed);
+        }
         if(hypot(p.x-x,p.z-z)<282)active.push(p);
       };
       for(const m of h.members)include(m);

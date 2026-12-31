@@ -1,12 +1,14 @@
+import {lionCamera,malePortrait} from './lion-camera.js';
 import takes from './radio-takes.json' with {type:'json'};
 import {treelineCamera} from './treeline-camera.js';
 import {youngCamera} from './young-camera.js';
-import {aimAt,guideDrive} from './signals.js';
+import vehicles from './road-vehicles.json' with {type:'json'};
+import {aimAt} from './signals.js';
 import {clamp,dist} from './reserve.js';
 import {wrap} from './wheel.js';
 import {beginMemory,sampleMemory} from './rewind.js';
 import {canOrbit,wildlifeView} from './replay-orbit.js';
-const {min,max,hypot,abs}=Math;
+const {min,max,hypot}=Math;
 const stories={
   stripes:['Paradise Plain','Zebra and foal','A distracted foal draws its mother back through the herd.',
     [[.6,'Naserian','Can you see the smaller one? Follow the tips of its ears.']]],
@@ -22,6 +24,7 @@ const stories={
     [[.65,'Naserian','Look to the right. Their path runs across ours.'],[12.36,'Naserian','I’ll stay back. Let them through.'],[18.53,'Naserian','One last look before we go.']]],
   hunt:['Paradise Plain','Out of the grass','A shape in the shade. Then the whole plain is moving.',
     [[.27,'Leah','Look low. Watch where the stripes break.'],[6.3,'Naserian','There she goes!']]],
+  lion:['Paradise Plain','Male lion','One ear turns. A male lion rises from the grass.',[]],
   cubs:['Paradise Plain','A small greeting','A restless cub tries to coax its mother into playing.',
     [[.63,'Naserian','Look at the little one.']]],
   spar:['Keekorok plains','The clack of horns','Two bulls test each other as the herd grazes.',
@@ -39,9 +42,10 @@ const stories={
 };
 export const reports=Object.entries(stories).map(([id,[land,title,copy,lines]])=>{
   const e=takes[id],h=Math.floor(e.minutes/60),time=(h%12||12)+':'+String(e.minutes%60).padStart(2,'0')+(h>=12?' pm':' am');
-  return {...e,id,land,title:({"stand":"Lioness and wildebeest","spotted":"Leopard in the branches","road":"Wildebeest on the road","hunt":"Lioness and zebra","cubs":"Lion and cub","spar":"Wildebeest sparring","gazelle":"A leaping gazelle","family":"Elephants and calf","pod":"Hippos at the bend","browse":"A browsing giraffe","giraffe":"Giraffes at dusk"})[id]||title,copy,lines,time};
+  if(id==='road')return {...e,id,land,title:'Wildebeest on the road',copy,lines,time,frames:vehicles};
+  return {...e,id,land,title:({"stand":"Lioness and wildebeest","spotted":"Leopard in the branches","hunt":"Lioness and zebra","cubs":"Lioness and cub","spar":"Wildebeest sparring","gazelle":"A leaping gazelle","family":"Elephants and calf","pod":"Hippos at the bend","browse":"A browsing giraffe","giraffe":"Giraffes at dusk"})[id]||title,copy,lines,time};
 });
-const order=['cubs','family','hunt','spotted','giraffe','stand','road','pod','browse','gazelle','spar','stripes','reeds','whoop'];
+const order=['cubs','family','lion','hunt','spotted','giraffe','stand','road','pod','browse','gazelle','spar','stripes','reeds','whoop'];
 export const reportRows=reports.slice().sort((p,q)=>order.indexOf(p.id)-order.indexOf(q.id))
   .map(e=>['report-'+e.id,e.time,e.title,e.land+'  ·  '+e.copy]);
 export const getReport=id=>reports.find(e=>e.id===id);
@@ -49,8 +53,7 @@ export function startReport(ctx,entry,previous){
   const guided=entry.id==='road';
   ctx.traffic.length=0;ctx.passenger=true;ctx.hour=entry.minutes/60;
   ctx.log={entry,previous,guided,sec:0,nextLine:0,paused:false,follow:true};
-  if(entry.personal){beginMemory(ctx);return}
-  if(guided)ctx.meetJeep?.(234);
+  if(entry.frames){beginMemory(ctx);return}
   ctx.advance(0,0,0,false,entry.start);
   if(entry.id==='cubs'||entry.id==='stripes'){
     const adult=ctx.creatures.find(a=>a.id===entry.actors[0]);
@@ -63,6 +66,28 @@ export function startReport(ctx,entry,previous){
         return .98*u*u*(3-2*u);
       };
     }
+  }
+  if(entry.id==='lion'){
+    const male=ctx.creatures.find(a=>a.id===entry.actors[0]);
+    if(male){
+      const {x,z}=male;
+      // Short stems in the hollow where he was sleeping.
+      ctx.log.grazingLane=(X,Z)=>{
+        const bed=1-((X-x)/2.78)**2-((Z-z+.45)/3.16)**2;
+        const track=.77*(1-((X-x+.91)/2.41)**2-((Z-z+4.7)/6.39)**2);
+        const u=clamp(max(bed,track),0,1);
+        return .95*u*u*(3-2*u);
+      };
+    }
+  }
+  if(entry.id==='hunt'){
+    // Two cropped patches at the edges of the tall cover. The long
+    // grass between them still hides her until she breaks into a run.
+    ctx.log.grazingLane=(X,Z)=>{
+      const x=X-entry.x,z=Z-entry.z+30;
+      const u=clamp(1-Math.min(((x+28)/5)**2+((z+3)/3.7)**2,((x-3)/5)**2+(z/3.6)**2),0,1);
+      return .77*u*u*(3-2*u);
+    };
   }
   if(entry.id==='family'){
     // A worn strip along the herd's route. The grass stays short in
@@ -79,22 +104,21 @@ export function startReport(ctx,entry,previous){
     }
   }
 }
-// The replay contains only a road position, population seed and starting
-// time. Wildlife, viewfinder, driver brakes and sound run in the game.
+// The parked replays use a seed and an absolute reserve clock. In
+// the two kinds of moving replay, sample the vehicles on that same
+// clock. A long scrub costs one population update in either direction.
+function sampleReport(ctx){
+  const {entry,sec}=ctx.log;
+  if(entry.frames)sampleMemory(ctx);
+  else ctx.advance(0,0,0,true,entry.start+sec);
+}
 export function advanceReport(ctx,elapsed,say){
-  const log=ctx.log,{entry,guided}=log;
-  let remaining=log.paused?0:min(elapsed,entry.length-log.sec);
-  if(entry.personal){
-    log.sec+=Math.max(0,remaining);
-    sampleMemory(ctx);
-    if(log.sec>=entry.length-.0001){log.paused=true;log.done=true}
-    return;
-  }
-  while(remaining>1e-7){
-    const dt=min(1/12,remaining);
-    remaining-=dt;log.sec+=dt;
-    const gas=guided?guideDrive(ctx,dt):0;
-    ctx.advance(dt,gas,0,!guided,entry.start+log.sec);
+  const log=ctx.log,{entry}=log;
+  if(log.paused)return;
+  const sec=min(entry.length,log.sec+max(0,elapsed));
+  if(sec!==log.sec){
+    log.sec=sec;
+    sampleReport(ctx);
   }
   const line=entry.lines[log.nextLine];
   if(line&&log.sec>=line[0]){
@@ -110,7 +134,8 @@ export function reportFrame(ctx,aspect,camera=false){
   const b=ctx.creatures.find(a=>a.id===entry.actors[1])||a;
   if(!a)return {yaw:0,pitch:0,zoom:1,lift:1};
   const range=dist(a,ctx.driver),span=dist(a,b);
-  const fight=entry.id==='stand',chase=entry.id==='hunt';
+  if(entry.id==='lion')return malePortrait(ctx,aspect,a,sec);
+  if(entry.id==='stand'||entry.id==='hunt')return lionCamera(ctx,aspect,a,b,sec);
   if(entry.id==='stripes'||entry.id==='cubs')return youngCamera(ctx,aspect,a,b,sec);
   if(entry.id==='browse'||entry.id==='spotted'||entry.id==='giraffe')return treelineCamera(ctx,aspect,a,b,sec);
   if(entry.id==='whoop'||entry.id==='reeds'){
@@ -152,23 +177,6 @@ export function reportFrame(ctx,aspect,camera=false){
     const zoom=2*d*Math.tan(base)/max(height,width/aspect);
     return wildlifeView(ctx,eye,tx,tz,ty,clamp(zoom,.57,13));
   }
-  if(chase&&!camera){
-    const left=aimAt(ctx,a),right=aimAt(ctx,b);
-    const spread=wrap(right.yaw-left.yaw);
-    const release=ramp(8.44,11.82);
-    const wide=ramp(3.35,5.84);
-    const distB=dist(ctx.driver,b);
-    const centre=(.392+.092*wide)*(1-release);
-    // Frame actual angles, not half the distance between the animals.
-    // At the end of the burst, let the zebras run out of the shot and
-    // come to rest on the lioness as she catches her breath.
-    const screen=2*Math.tan((56+max(0,1.55-aspect)*25)*Math.PI/360)*aspect;
-    const cover=max(.012,Math.abs(spread))*(1-release)+(
-      5.97+1.51*wide-1.31*release)/min(range,distB);
-    const power=screen/(2*Math.tan(min(1.19,cover*.607)));
-    return {yaw:wrap(left.yaw+spread*centre),pitch:left.pitch+centre*(right.pitch-left.pitch)-.343/range,
-      zoom:clamp(power,1,9.45),lift:1};
-  }
   if(entry.id==='family'){
     // A stationary wildlife camera. The herd moves past the lens.
     // The visitor can still pan, use binoculars, and return to the jeep.
@@ -191,51 +199,21 @@ export function reportFrame(ctx,aspect,camera=false){
     const zoom=2*d*Math.tan(base)/max(height,width/aspect);
     return wildlifeView(ctx,eye,tx,tz,target,clamp(zoom,.57,8));
   }
-  const weight=fight?.701-.185*ramp(2.23,6.32):.53;
+  const weight=.53;
   const target={...a,x:a.x+weight*(b.x-a.x),z:a.z+weight*(b.z-a.z),size:1};
-  if(fight)target.kind='Wildebeest';
-  if(camera&&span>4.6){
-    const who=fight&&sec<4?b:a;
-    Object.assign(target,who);
-  }
+  if(camera&&span>4.6)Object.assign(target,a);
   const p=aimAt(ctx,target);
-  // Lead the chase, then leave a little negative space as they separate.
-  if(!camera&&fight){
-    const clock=ramp(4.6,9.61)*(1-ramp(11.3,17.9));
-    const width=span+6.3-3.07*clock;
-    const targetDist=dist(ctx.driver,target);
-    const portrait=min(1,Math.pow(aspect/1.52,.73));
-    const lens=clamp(targetDist*1.658/width*portrait,1,9);
-    return {yaw:p.yaw,pitch:p.pitch-.367/max(2,targetDist),zoom:lens,lift:1};
-  }
-  const room=entry.id==='spar'?9:fight?9.2:11;
-  const base=clamp(1.24*range/max(room,span+6.25),1.07,7.1);
-  const zoom=chase?clamp(1.38*range/18,1.41,3.61):base;
+  const room=entry.id==='spar'?9:11;
+  const zoom=clamp(1.24*range/max(room,span+6.25),1.07,7.1);
   const gear=min(1,Math.pow(aspect/1.42,.61));
   return {yaw:wrap(p.yaw),pitch:p.pitch+.007,zoom:max(1,zoom*gear),lift:1};
 }
 const $=id=>document.getElementById(id);
-// On a reverse seek the jeep also needs to return to the same lane.
-// The wildlife is evaluated from its original seed and the replay clock.
-// Ordinary scenery never consults this clock.
 export function moveToFrame(ctx,value){
   const r=ctx.log,entry=r.entry;
   const at=clamp(+value,0,entry.length);
-  if(r.guided){
-    if(at<r.sec){
-      ctx.rejoin(entry,entry.start);
-      ctx.traffic.length=0;ctx.odometer=0;
-      Object.assign(ctx.driver,{x:entry.x,z:entry.z,angle:entry.angle});
-      ctx.meetJeep?.(234);r.sec=0;
-      ctx.advance(0,0,0,false,entry.start);
-    }
-    r.paused=r.done=false;
-    advanceReport(ctx,at-r.sec,()=>{});
-  }else{
-    r.sec=at;
-    if(entry.personal){r.paused=true;advanceReport(ctx,0,()=>{})}
-    else ctx.advance(0,0,0,true,entry.start+at);
-  }
+  r.sec=at;
+  sampleReport(ctx);
   r.paused=true;r.done=at>=entry.length-.0001;
   r.nextLine=entry.lines?.filter(line=>line[0]<=at).length||0;
 }

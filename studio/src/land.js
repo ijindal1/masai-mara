@@ -443,22 +443,41 @@ export function addGrass(scene,clearance,climate){
     contactGrass(s,time);
     s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal *= faceDirection;');
   };
-  // Stream seeded grass squares around the passenger, independent of route length.
+  // Four vertices per card, at most two cards per root. Reuse one
+  // scratch tile and upload a single tightly packed vertex buffer.
+  const roots=1030,stride=13;
+  const data=new Float32Array(roots*8*stride);
+  const elements=new Uint16Array(roots*12);
+  for(let k=0;k<roots*2;k++){
+    const v=k*4;
+    elements.set([v,v+1,v+2,v+2,v+3,v],6*k);
+  }
+  const colour=new T.Color();
   function plant(xi,zi){
     const rand=rng(2739+xi*7639+zi*432167);
-
-    const ps=[],cs=[],us=[],ix=[],ns=[],hs=[],stem=[];
+    let offset=0;
     const emit=(x,y,z,w,h,a,ti,f)=>{
-      const n=ps.length/3,dx=w*Math.cos(a)*.5,dz=w*Math.sin(a)*.5;
+      const c=Math.cos(a),s=Math.sin(a),dx=w*c*.5,dz=w*s*.5;
       const bend=.068+h*.48*(rand()-.5);
-      hs.push(h,h,h,h);
-      ps.push(x-dx,y,z-dz,x+dx,y,z+dz,x+dx+bend,y+h,z+dz,x-dx+bend,y+h,z-dz);
       const u=(ti%4)*.25+.0007,v=.5*Math.floor(ti*.25)+.002;
-      us.push(u,v,u+.248,v,u+.248,v+.496,u,v+.496);stem.push(0,0,1,1);
-      for(let k=0;k<4;k++){ns.push(.10*Math.cos(a),1,.14*Math.sin(a));let light=k<2?.761:1.08;cs.push(f.r*light,f.g*light,f.b*light)}
-      ix.push(n,n+1,n+2,n+2,n+3,n);
+      for(let k=0;k<4;k++){
+        const right=k===1||k===2,tip=k>=2,light=tip?1.08:.761;
+        data[offset++]=(right?x+dx:x-dx)+(tip?bend:0);
+        data[offset++]=tip?y+h:y;
+        data[offset++]=right?z+dz:z-dz;
+        data[offset++]=.10*c;
+        data[offset++]=1;
+        data[offset++]=.14*s;
+        data[offset++]=f.r*light;
+        data[offset++]=f.g*light;
+        data[offset++]=f.b*light;
+        data[offset++]=right?u+.248:u;
+        data[offset++]=tip?v+.496:v;
+        data[offset++]=h;
+        data[offset++]=+tip;
+      }
     };
-    for(let i=0;i<1030;i++){
+    for(let i=0;i<roots;i++){
       const x=xi+rand()*16,z=zi+rand()*16,q=nearest(x,z),d=margin(x,z,q);
       if(d<-.4)continue;
       const dist=q.dist;
@@ -474,22 +493,26 @@ export function addGrass(scene,clearance,climate){
       const h=(.571+rand()*.584+patch*.112)*tuft*smooth(-2,13,edge)*fading;
       const w=(.692+rand()*.676)*(dist>19?1.32:1)*(.43+.57*Math.min(1,tuft*1.41));
       const a=rand()*3.14, type=Math.floor(rand()*8);
-      const f=new T.Color().setRGB(1.029,.917,.871).multiplyScalar(.643+rand()*.344+patch*.086);
+      const f=colour.setRGB(1.029,.917,.871).multiplyScalar(.643+rand()*.344+patch*.086);
       if(patch<-.34){f.r*=.781;f.g*=.937;f.b*=.651}
       if(q.s<15 || q.s>TURNOFF){f.r*=.685;f.g*=.876;f.b*=.712}
       let y=height(x,z,q)-.039;
       emit(x,y,z,w,h,a,type,f);
       if(dist<18)emit(x,y,z,w*.89,h*.89,a+1.57,(type+5)%8,f);
     }
-    if(!ps.length)return null;
+    if(!offset)return null;
     const geom=new T.BufferGeometry();
-    for(const [key,ar,n] of [['position',ps,3],['normal',ns,3],['bladeHeight',hs,1],['stem',stem,1],['color',cs,3],['uv',us,2]])geom.setAttribute(key,new T.Float32BufferAttribute(ar,n));
-    geom.setIndex(ix);geom.computeBoundingSphere();
-    let mesh=new T.Mesh(geom,mat);mesh.layers.set(landLayer);mesh.receiveShadow=true;scene.add(mesh);return mesh;
+    const vertices=new T.InterleavedBuffer(data.slice(0,offset),stride);
+    for(const [name,width,start] of [['position',3,0],['normal',3,3],['color',3,6],['uv',2,9],['bladeHeight',1,11],['stem',1,12]]){
+      geom.setAttribute(name,new T.InterleavedBufferAttribute(vertices,width,start));
+    }
+    geom.setIndex(new T.BufferAttribute(elements.slice(0,vertices.count*1.5),1));
+    geom.computeBoundingSphere();
+    const mesh=new T.Mesh(geom,mat);mesh.layers.set(landLayer);mesh.receiveShadow=true;return mesh;
   }
   let fromX,fromZ,extraX,extraZ;
-  const tiles=new Map();
-  return (t,x,z)=>{
+  const tiles=new Map(),prepared=new Map();
+  function update(t,x,z){
     time.value=t;
     drift(x,z);tips(x,z);
     const cx=Math.floor(x/16),cz=Math.floor(z/16);
@@ -502,7 +525,11 @@ export function addGrass(scene,clearance,climate){
       for(let i=a-n;i<=a+n;i++)for(let j=b-n;j<=b+n;j++){
         const k=i*10000+j;
         used.add(k);
-        if(!tiles.has(k))tiles.set(k,plant(i*16,j*16));
+        if(tiles.has(k))continue;
+        const mesh=prepared.has(k)?prepared.get(k):plant(i*16,j*16);
+        prepared.delete(k);
+        if(mesh)scene.add(mesh);
+        tiles.set(k,mesh);
       }
     };
     request(cx,cz,4);
@@ -511,5 +538,35 @@ export function addGrass(scene,clearance,climate){
       if(m){scene.remove(m);m.geometry.dispose()}
       tiles.delete(k);
     }
+  }
+  // Only one landing is pending. Keep one extra ring for nearby turns
+  // but never let a long drive retain every patch it has passed.
+  function* ahead(x,z){
+    const a=Math.floor(x/16),b=Math.floor(z/16);
+    for(let r=0;r<=4;r++)for(let i=a-r;i<=a+r;i++)for(let j=b-r;j<=b+r;j++){
+      if(Math.max(Math.abs(i-a),Math.abs(j-b))!==r)continue;
+      const k=i*10000+j;
+      if(tiles.has(k)||prepared.has(k))continue;
+      prepared.set(k,plant(16*i,16*j));
+      if(prepared.size>100)prepared.delete(prepared.keys().next().value);
+      yield;
+    }
+    yield* drift.ahead(x,z);
+    yield* tips.ahead(x,z);
+  }
+  let upcoming,targetX,targetZ;
+  update.ahead=destination=>{
+    if(destination==null)return;
+    const {x,z}=typeof destination==='number'?along(destination):destination;
+    const a=Math.floor(x/16),b=Math.floor(z/16);
+    if(a!==targetX||b!==targetZ){
+      targetX=a;targetZ=b;upcoming=ahead(x,z);
+    }
+    if(!upcoming)return;
+    const until=performance.now()+2;
+    do{
+      if(upcoming.next().done){upcoming=null;break}
+    }while(performance.now()<until);
   };
+  return update;
 }

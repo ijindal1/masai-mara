@@ -1,6 +1,6 @@
 import {ahead} from './wheel.js';
 import {relative,lineOfSight} from './signals.js';
-import {guideSearch} from './guide-search.js';
+import {guideSearch,lionBearingCost} from './guide-search.js';
 
 // A map area covers a stretch of the track. Naserian can choose where to
 // pull up when visiting it directly. Read the same population at the same
@@ -47,6 +47,7 @@ function overlap(eye,a,list,time){
   return worst+min(5,near);
 }
 function composition(eye,a,list){
+  if(a.kind==='Lion')return lionBearingCost(eye,a)+.61*overlap(eye,a,list,1)+.39*overlap(eye,a,list,4.6);
   if(a.kind!=='Elephant'&&a.kind!=='Giraffe'&&a.kind!=='Zebra')return 0;
   const dx=a.x-eye.x,dz=a.z-eye.z;
   const away=(cos(a.angle)*dx-sin(a.angle)*dz)/hypot(dx,dz);

@@ -12,14 +12,14 @@ export function youngCamera(ctx,aspect,a,b,sec){
   const cats=ctx.log.entry.id==='cubs';
   const near=cats?ramp(.8,6.04)*(1-ramp(15.12,18.47)):ramp(2.17,9.61)*(1-ramp(11.94,15.3));
   const {x:ox,z:oz}=ctx.log.nursery??a;
-  const x=ox+(cats?-.89:-9.16),z=oz+(cats?5.7:-7.64);
-  const eye={x,z,y:ctx.height(x,z)+(cats?.74:1.21)};
+  const x=ox+(cats?-1.38:-9.16),z=oz+(cats?6.24:-7.64);
+  const eye={x,z,y:ctx.height(x,z)+(cats?.683:1.21)};
   const focus=cats?.5+.075*near:.53;
   const tx=a.x+(b.x-a.x)*focus;
   const tz=a.z+(b.z-a.z)*focus+(cats?.023:-.42+.62*near);
   const target=ctx.height(tx,tz)+(cats?.407+.046*near-.131*ramp(11.36,14.21)*near:.904);
-  const width=cats?5.61-3.04*near:9.01-4.65*near;
-  const height=cats?2.67-1.22*near:4.68-2.27*near;
+  const width=cats?5.19-2.684*near:9.01-4.65*near;
+  const height=cats?2.71-1.16*near:4.68-2.27*near;
   const d=hypot(tx-x,tz-z);
   const base=(56+max(0,1.55-aspect)*25)*PI/360;
   const zoom=2*d*tan(base)/max(height,width/aspect);

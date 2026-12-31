@@ -3,7 +3,7 @@
 // A named place never triggers a search outside that area.
 import {newSafari} from './roam.js';
 import {planting} from './standing-cover.js';
-import {fieldStops,fieldRequest} from './guide-search.js';
+import {fieldStops,fieldRequest,lionBearingCost} from './guide-search.js';
 import {places} from './reserve.js';
 import {stopForView} from './lookout.js';
 import {lineOfSight} from './signals.js';
@@ -26,7 +26,7 @@ export function survey(place,subject,seed,time,hour){
     const moving=a.speed>.3||a.jump;
     const active=moving||a.alarm||a.browse||a.young||a.call>=0||a.perch;
     const ideal=a.kind==='Elephant'||a.kind==='Giraffe'?34:25;
-    const weight=abs(distance-ideal)+max(0,distance-59)*.52+(open?0:38)+(active?0:5)-profile*3;
+    const weight=lionBearingCost(ctx.driver,a)+abs(distance-ideal)+max(0,distance-59)*.52+(open?0:38)+(active?0:5)-profile*3;
     let closing=false;
     if(moving||a.dive!=null||a.waterborne){
       // A short extrapolation of this animal's path, independent of any

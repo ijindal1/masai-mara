@@ -16,6 +16,14 @@ export const lionPelage=`
     y-=18.*smoothstep(1.012,1.135,p.y);
     float sideX=1400.+(p.x-.995)*1816.-31.*jowl+10.*nose;
     float sideY=y-22.*nose+12.*jowl;
+    if(maleLion>.5){
+      // The male's fur parts lower on the brow. Register the eyes and
+      // the nose separately so the tear ducts follow the blinking lids.
+      y=336.+(1.012-p.y)*(2220.+112.*nose-216.*jowl);
+      x=459.-p.z*(1956.-121.*nose);
+      sideX=1410.+(p.x-.995)*1820.-42.*jowl+17.*nose;
+      sideY=y-24.*nose+14.*jowl;
+    }
     if(juvenile>.85){
       y=372.+(1.012-p.y)*(p.y<1.012?1874.-165.*jowl:2409.);
       x=453.-p.z*(1780.-329.*(1.-smoothstep(.832,.964,p.y)));
@@ -33,6 +41,12 @@ export const lionPelage=`
     sideAmount=mix(sideAmount,0.,(1.-smoothstep(1.52,3.48,orbit))*cheek);
     float edge=max(1.-smoothstep(32.,126.,x),smoothstep(811.,867.,x));
     sideAmount=max(sideAmount,edge);
+    if(maleLion>.5){
+      // Use the front view up to the edge of the ruff. In profile
+      // the frame behind the nose bridge is outside the animal.
+      sideAmount*=1.-smoothstep(.886,.995,p.x+.027*warp);
+      sideAmount=max(sideAmount,smoothstep(.13,.17,z)*(1.-smoothstep(.928,1.014,p.x)));
+    }
     if(ear){
       x=454.-2017.*p.z;
       y=164.+(1.078-p.y)*1971.;
@@ -91,11 +105,44 @@ export const lionPelage=`
     vec3 albedo=fur*tint*(.86+.088*smoothstep(.43,.65,luma)+.28*mask);
     diffuseColor.rgb=mix(diffuseColor.rgb,albedo,.942*useMap);
     #ifndef PANTHER
-      float brush=(1.-smoothstep(.785,.842,p.y+.004*warp))*smoothstep(.82,1.001,p.x);
-      float chinRim=smoothstep(.68,.87,p.x)*(1.-smoothstep(.685,.799,p.y+.008*warp));
-      float tuft=max(brush,chinRim);
-      vec3 white=vec3(.917,.844,.728)*(.726+.443*coat+.137*grain);
-      diffuseColor.rgb=mix(diffuseColor.rgb,white,.87*tuft*(1.-smoothstep(.095,.129,z)));
+      float yFur=p.y+.003*warp+.002*(mask-.5);
+      vec3 white=vec3(.957,.868,.724)*(.757+.38*coat+.084*grain);
+      if(face){
+        float muzzle=smoothstep(.968,1.062,p.x);
+        // Two pale whisker beds, a dark lip folded under the cheek and
+        // a narrow line of white below the outer corner of the eye.
+        float pad=length(vec2((z-.05)/.067,(yFur-.871-.142*(z-.046))/.044));
+        float cream=(1.-smoothstep(.37,1.17,pad))*muzzle*smoothstep(.839,.856,yFur);
+        float lid=1.-smoothstep(.002,.013,abs(yFur-.989-.22*(z-.074)));
+        lid*=smoothstep(.04,.065,z)*(1.-smoothstep(.085,.117,z))*cheek;
+        float duct=abs(z-.041-.145*(yFur-.947));
+        float tear=(1.-smoothstep(.002,.009,duct))*smoothstep(.933,.997,yFur)*(1.-smoothstep(1.005,1.017,yFur));
+        float arch=smoothstep(.994,1.027,yFur)*(1.-smoothstep(1.026,1.069,yFur));
+        float brow=arch*(1.-smoothstep(.017,.049,abs(z-.074)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,white,mix(.544,.307,maleLion)*cream+mix(.36,.105,maleLion)*lid);
+        float eyeMask=smoothstep(.94,.983,p.x)*(1.-smoothstep(.033,.046,length(vec2(z-.073,p.y-1.014))));
+        float whiskers=1.-smoothstep(.015,.047,abs(yFur-.862-.16*(z-.041)));
+        float pepper=noiseHide(vec2(191.,162.)*vec2(z,yFur-.13*z));
+        float dots=smoothstep(.675,.904,pepper)*whiskers*muzzle*smoothstep(.023,.052,z)*close;
+        diffuseColor.rgb*=1.-cheek*(.36*tear+.187*brow)-.121*eyeMask-mix(.365,.151,maleLion)*dots;
+      }
+      if(face&&maleLion>.5){
+        // Warm reflected light from the muzzle falls off under the
+        // brow. Keep the dark tear line anchored outside the blink.
+        float shadow=smoothstep(.003,.02,abs(z-.046+.295*(.993-yFur)));
+        float lacrimal=(1.-shadow)*smoothstep(.95,1.003,yFur)*(1.-smoothstep(1.002,1.015,yFur));
+        diffuseColor.rgb*=1.-.63*lacrimal*cheek-.22*crease*cheek;
+        diffuseColor.rgb*=.92+.33*coat+.12*grain;
+      }
+      if(beard){
+        float beardTip=smoothstep(.914,1.024,p.x+.012*warp)*(1.-smoothstep(.062,.097,z));
+        float edge=1.-smoothstep(.81,.841,yFur);
+        float corner=smoothstep(.94,1.04,p.x)*(1.-smoothstep(1.048,1.114,p.x));
+        float rim=smoothstep(.81,.843,yFur)*smoothstep(.899,.981,p.x);
+        diffuseColor.rgb=mix(diffuseColor.rgb,white,beardTip*edge*(.91-.49*maleLion));
+        diffuseColor.rgb*=1.-.87*rim-.09*corner;
+        diffuseColor.rgb*=mix(.72,1.,smoothstep(.767,.806,p.y+.019*warp));
+      }
     #endif
   }
 `;

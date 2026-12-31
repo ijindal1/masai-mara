@@ -97,7 +97,7 @@ const guidetext={
   figs:'A long table in the shade of the figs. Join the group for lunch.',
   gate0:'Return to the gate, or stop to talk with Leah.'
 };
-const recordings={wild7:['Lion and cub','cubs'],wild2:['Elephants at Keekorok','family'],wild4:['Elephants and calf','family'],wild5:['Leopard','spotted'],wild6:['Giraffe','browse'],wild11:['Hippos','pod'],wild3:['Gazelle','gazelle'],gate0:['Crossing the road','road']};
+const recordings={wild7:['Lioness and cub','cubs'],wild2:['Elephants at Keekorok','family'],wild4:['Elephants and calf','family'],wild5:['Leopard','spotted'],wild6:['Giraffe','browse'],wild11:['Hippos','pod'],wild3:['Gazelle','gazelle'],gate0:['Crossing the road','road']};
 const invitations={wild0:['Go to the riverbank','river'],wild11:['Guided night drive','night'],sarova:['Check in on foot','camp'],town1:['Meet Sian','talek'],figs:['Join the picnic','figs']};
 $('atlasTitle').textContent='Mara map';
 $('atlasTitle').previousElementSibling.textContent='Masai Mara   /   Kenya';

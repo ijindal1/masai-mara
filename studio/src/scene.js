@@ -18,6 +18,7 @@ import {makeFlight} from './flight.js';
 import {valleyMinute} from './wind.js';
 import {makeJeep} from './vehicle.js';
 import {makeLand,addGrass,smooth} from './land.js';
+import {yieldToBrowser} from './scene-loading.js';
 import {addPlaces} from './places.js';
 import {campCamera} from './optics.js';
 import {setupDisplay} from './display.js';
@@ -100,7 +101,8 @@ export async function build(canvas,progress=()=>{},seed=0) {
     key.shadow.camera.updateProjectionMatrix();
     key.shadow.normalBias=above?.042:.021;
   }
-  const end=along(CAMP),places=addPlaces(scene,end,cast);
+  await yieldToBrowser();
+  const end=along(CAMP),places=await addPlaces(scene,end,cast);
   places.hearth.volume=!!optics;
   const shower=campWeather(scene,sky,small,end);
   const visitor=new T.Group();
@@ -120,8 +122,11 @@ export async function build(canvas,progress=()=>{},seed=0) {
   await sky.ready;
   const ahead=optics&&renderer.extensions.has('KHR_parallel_shader_compile');
   if(ahead)optics.prepare(scene,camera);
+  progress('Finding the animals');
+  await yieldToBrowser();
   const stop=createPicnic(scene,cast);
   const grass=addGrass(scene,stop.clearance,sky);
+  await yieldToBrowser();
   const wildlife=addWildlife(scene,route,seed);
   const crossing=titleCrossing(scene);
   const hoofprints=grasslandMigration(scene,seed,sky.sphere.material.uniforms);
@@ -130,7 +135,7 @@ export async function build(canvas,progress=()=>{},seed=0) {
   const parties=new T.Group();scene.add(parties);
   const updateParties=trafficLayer(parties,{...route,traffic:[319,754,1294,1838].map(s=>({s,velocity:0}))},cast.convoy(parties));
   progress('Looking out through the gate');
-  const display=setupDisplay(renderer,small);
+  const display=setupDisplay(renderer,small,optics);
   let aspect;
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -367,5 +372,5 @@ export async function build(canvas,progress=()=>{},seed=0) {
     ({campHour,evening,night,morning,lastTime,atWindow}=saved);
     return view;
   }
-  return {render,sunsetDrive,camera,seed,campNorth,station,sightlines,renderer,sky,cast,small,stop,optics,lower:display.lower,scene,flora,places};
+  return {render,sunsetDrive,prepareRoad:grass.ahead,camera,seed,campNorth,station,sightlines,renderer,sky,cast,small,stop,optics,lower:display.lower,adapt:display.adapt,scene,flora,places};
 }

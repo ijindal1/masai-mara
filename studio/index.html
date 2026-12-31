@@ -77,7 +77,7 @@
   </button>
   <button type="button" id="joinNight" hidden>Ride with Naserian in Mara North <svg><use href="#arrow"/></svg></button>
 </section>
-<section id="intro">
+<section id="intro" inert>
   <h1>Masai Mara</h1>
   <p>Through Sekenani Gate to your tent at Sarova.</p>
   <div class="row"><button class="primary" id="continueStay" hidden>Continue stay<svg><use href="#arrow"/></svg></button>
@@ -248,7 +248,7 @@
 <div id="toast" role="status" hidden></div>
 <div id="travelStatus" role="status" hidden><span></span></div>
 <button id="proof" hidden aria-pressed="false" aria-label="Favourite this photo" title="Keep as a favourite"><img alt=""><span role="status"></span><i aria-hidden="true">☆</i></button>
-<div id="load"><img id="arrivalImage" src="./land/opening.jpg" alt="" fetchpriority="high"><div class="kicker" role="status" id="wait">Opening the reserve</div></div>
+<div id="load"><img id="arrivalImage" src="./land/opening.jpg" alt="" fetchpriority="high"><div class="kicker" role="status" id="wait">Opening the reserve</div><button class="primary" id="retryLoad" hidden>Reload the reserve</button></div>
 </main>
 <dialog id="sunsetView" aria-label="Giraffes at sunset">
   <button id="leaveSunset" class="glass dismiss">Back to my trip</button>

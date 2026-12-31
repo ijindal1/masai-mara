@@ -1,5 +1,6 @@
-// Keep thumbnails available for the map and replay list without a network connection.
-const images=import.meta.glob('./frames/*.jpg',{query:'?inline',import:'default',eager:true});
+// Web visitors fetch only the pictures they open. The standalone
+// build embeds all the pictures for offline trips.
+const images=import.meta.glob('./frames/*.jpg',{query:'?url',import:'default',eager:true});
 export const placeFrames=Object.fromEntries(
   Object.entries(images).map(([path,data])=>[path.split('/').pop().replace('.jpg',''),data])
 );

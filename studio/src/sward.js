@@ -99,7 +99,7 @@ export function understory(parent,time,place,climate){
   };
   // The tiles stay anchored to the ground. Move only the outer rows as
   // the car advances. Frustum culling skips the grass behind the passenger.
-  const tiles=new Map(),reuse=[],pose=new T.Object3D(),tint=new T.Color();
+  const tiles=new Map(),prepared=new Map(),reuse=[],pose=new T.Object3D(),tint=new T.Color();
   function tile(i,j){
     const seed=Math.imul(i,1579873)+Math.imul(j,793243)+18951;
     const r=field(seed);
@@ -121,7 +121,6 @@ export function understory(parent,time,place,climate){
     }
     m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;
     m.computeBoundingSphere();
-    parent.add(m);
     return m;
   }
   let a,b,c,d;
@@ -143,12 +142,31 @@ export function understory(parent,time,place,climate){
     for(const [key,m] of tiles)if(!wanted.has(key)){
       m.removeFromParent();reuse.push(m);tiles.delete(key);
     }
-    for(const [key,[x,z]] of wanted)if(!tiles.has(key))tiles.set(key,tile(x,z));
+    for(const [key,[x,z]] of wanted)if(!tiles.has(key)){
+      const m=prepared.get(key)??tile(x,z);
+      prepared.delete(key);
+      parent.add(m);tiles.set(key,m);
+    }
   }
+  // Keep prepared leaves out of the scene until the jeep reaches them.
+  spool.ahead=function*(x,z){
+    const i=floor(x/step),j=floor(z/step);
+    for(let l=-range;l<=range;l++)for(let m=-range;m<=range;m++){
+      if(l*l+m*m>(range+.28)**2)continue;
+      const key=(i+l)*100000+j+m;
+      if(tiles.has(key)||prepared.has(key))continue;
+      prepared.set(key,tile(i+l,j+m));
+      if(prepared.size>(2*range+1)**2){
+        const oldest=prepared.keys().next().value;
+        reuse.push(prepared.get(oldest));prepared.delete(oldest);
+      }
+      yield;
+    }
+  };
   spool.dispose=()=>{
-    for(const m of [...tiles.values(),...reuse]){m.removeFromParent();m.dispose()}
+    for(const m of [...tiles.values(),...reuse,...prepared.values()]){m.removeFromParent();m.dispose()}
     for(const g of geometry)g.dispose();
-    material.dispose();tiles.clear();reuse.length=0;
+    material.dispose();tiles.clear();prepared.clear();reuse.length=0;
   };
   return spool;
 }

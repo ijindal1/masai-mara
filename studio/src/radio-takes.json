@@ -1,4 +1,19 @@
 {
+  "lion": {
+    "place": "wild7",
+    "x": -26765.608,
+    "z": -17524.972,
+    "angle": 1.935,
+    "seed": 188,
+    "start": 48.23,
+    "length": 13.66,
+    "green": false,
+    "actors": [
+      "-1270083/0"
+    ],
+    "at": 6.1,
+    "minutes": 987
+  },
   "stand": {
     "place": "wild4",
     "x": -9391.766,
@@ -29,7 +44,7 @@
       "-1260080/4"
     ],
     "at": 8.5,
-    "minutes": 1070
+    "minutes": 993
   },
   "spar": {
     "place": "wild4",
@@ -61,7 +76,7 @@
       "-1260080/1"
     ],
     "at": 7,
-    "minutes": 770
+    "minutes": 586
   },
   "spotted": {
     "place": "wild5",

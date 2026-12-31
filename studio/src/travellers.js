@@ -88,6 +88,12 @@ export function travellers(scene,make,pose){
     return {group,driver,guest};
   }
   function begin(){for(const item of crews)item.group.visible=false}
+  // A fresh road or backwards seek starts on an earlier clock. Keep
+  // the models, release the old cars and expire their half-second hold.
+  function reset(){
+    begin();
+    for(const c of crews){c.last=null;c.shown=-Infinity}
+  }
   function crew(car,v,viewer,distance,t,dt,weather){
     if(distance>84)return;
     let c=crews.find(a=>a.last===v);
@@ -140,5 +146,5 @@ export function travellers(scene,make,pose){
       }
     }
   }
-  return {begin,crew};
+  return {begin,crew,reset};
 }

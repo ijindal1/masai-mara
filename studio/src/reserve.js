@@ -1,5 +1,5 @@
 import {gateTrack,approachAt} from './entry.js';
-import {bytes} from './inline-bytes.js';
+import {unpackLand} from './land-files.js';
 // All regional positions use the same local projection as the scout. The
 // origin is the Sekenani checkpoint, X east, Z south, distances in metres.
 import {driveIn,drop} from './forecourt.js';
@@ -29,17 +29,12 @@ export function exposure(x,z,channel=0){
   const i=Math.floor(u),j=Math.floor(v),n=(i+721*j)*3+channel,a=u-i,b=v-j;
   return ((light[n]*(1-a)+light[n+3]*a)*(1-b)+(light[n+2163]*(1-a)+light[n+2166]*a)*b)/(channel?600:1024);
 }
-async function decode(name){
-  const inline=globalThis.__MARA_ASSETS__?.[name];
-  const source=inline?new Response(bytes(inline)):await fetch('./land/'+name+'.bin');
-  return new Response(source.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
 export async function loadRelief(){
   if(grid)return grid;
   const withLight=typeof window!=='undefined'||globalThis.__MARA_ASSETS__?.horizon;
   const renderFields=globalThis.__MARA_ASSETS__?!!globalThis.__MARA_ASSETS__.hollows:typeof window!=='undefined';
   const [terrain,e,vegetation,flow]=await Promise.all([
-    decode('relief'),withLight?decode('horizon'):null,decode('cover'),renderFields?decode('hollows'):null
+    unpackLand('relief'),withLight?unpackLand('horizon'):null,unpackLand('cover'),renderFields?unpackLand('hollows'):null
   ]);
   if(flow)hollows=new Uint8Array(flow);
   installCover(vegetation);
