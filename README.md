@@ -1,6 +1,75 @@
 # Masai Mara
 
-A first-person safari inspired by a visit to Kenya in 2016. Start at Sekenani Gate, take the wheel or ride with Naserian, visit camp, and watch the river from the jeep or from the air. The animals move on a shared clock. Encounters change with light, rain and season. The people, dialogue, camp interior and wildlife encounters are imagined.
+[**Play in your browser**](https://ishita.space/masai-mara/) · [Follow the lioness](https://ishita.space/masai-mara/#hunt) · [Meet the elephant family](https://ishita.space/masai-mara/#elephants) · [Prompts on Astra Games](https://astra-games.ycombinator.com/g/masai-mara-1ra#prompt)
+
+[![View from the jeep in Masai Mara](studio/public/land/opening.jpg)](https://ishita.space/masai-mara/)
+
+I went on safari in Kenya in 2016. Ten years later I tried to build the trip I remembered with GPT-6.3 Astra in Codex. I wanted you to be able to miss the animals. I got so lost looking for them that I eventually asked Codex where they were.
+
+We kept the herds on a shared clock and changed the map. You can follow a lead, drive off on your own or ride with Naserian. The roads, elevation and land cover draw on geographic data. The people, dialogue, camp interior and encounters are imagined. This is an independent recreation for storytelling.
+
+| [The lioness hunt](https://ishita.space/masai-mara/#hunt) | [Elephants and calf](https://ishita.space/masai-mara/#elephants) | [Mara River](https://ishita.space/masai-mara/) |
+|---|---|---|
+| ![Hunt](studio/src/frames/hunt.jpg) | ![Family](studio/src/frames/replay-family.jpg) | ![River](studio/src/frames/river.jpg) |
+| Switch between the hunter and the first zebra to see her. | Orbit the moment the mother and calf touch trunks. | Choose **Step into a photograph** to reframe the crossing. |
+
+## What changed after the first safari
+
+I used Three.js and Web Audio to build the first version over five days and at least 68 builds. The second pass focused on what happens between animals and what happens between footfalls. Here are two experiments against the [December 26](https://github.com/ijindal1/masai-mara/tree/d046d56) and [December 30](https://github.com/ijindal1/masai-mara/tree/3faff4f) snapshots. The hunt is new in the latter.
+
+### One zebra got the warning 330 ms earlier
+
+[Watch the 17-second overhead comparison](https://github.com/ijindal1/masai-mara/raw/main/Fieldwork/Hunt.mp4) · [Experiment](Fieldwork/hunt-range.mjs) · [Pursuit solver](studio/src/hunt-sim.js)
+
+At 5.20 s, zebra 1 spots the lioness. A neighbour can react to a change in posture within a fixed radius. The reaction delay depends on distance, orientation and individual phase. We vary that radius while keeping the same ten zebras, terrain, initial poses and chase rules.
+
+| Neighbour radius | Who warned zebra 6 | Time of warning | Final target | Smallest gap to current target |
+|---|---|---:|---|---:|
+| 11.0 m | Zebra 3 | 6.144 s | Zebra 8 | 5.13 m |
+| **11.3 m (shipped)** | Zebra 3 | 6.144 s | Zebra 6 | **3.88 m** |
+| 11.5 m | Zebra 1 | 5.813 s | Zebra 1 | 9.23 m |
+| 12.0 m | Zebra 1 | 5.813 s | Zebra 1 | 9.23 m |
+
+Zebras 1 and 6 start 11.427 m apart. At 11.5 m the warning can go directly from 1 to 6. At 11.3 m it travels through 3. Both runs alert the last zebra at 7.097 s. Only zebra 6 changes its warning time.
+
+The lioness weighs predicted intercepts and pays a penalty for switching. At 11.3 m she switches at 10.383 s. At 11.5 m she stays with zebra 1. Block only the directed link 1 → 6 in the wider run and all 1,201 sampled states match the original. Enable just that extra link in the original and the wider run is reproduced.
+
+We measure horizontal distance between the origins of the lioness and her current target at 60 Hz over the full 20 seconds, including deceleration. The minimum can occur after the chase starts winding down. It says nothing about physical contact. This is a sensitivity test of a staged encounter. At half range some zebras never get the cue and return invalid coordinates. We excluded that run. The video plots simulation data, including an experimental setting the game UI does not expose.
+
+### A planted foot can still look wrong
+
+[Watch the side-by-side stride study](https://github.com/ijindal1/masai-mara/raw/main/Fieldwork/Stride.mp4) · [Measurement](Fieldwork/stride-study.mjs) · [Gait checks](Fieldwork/tests/elephant-steps.mjs)
+
+Both rigs walk at 1.5 m/s on level ground over a 2.35 m stride. Measure each pad bone in world space over 600 equal intervals. The biggest change is in the swing. The newer rig gives the feet more time to move forward and reshapes acceleration and braking.
+
+| Peak forward pad speed | Dec 26 | Dec 30 | Reduction |
+|---|---:|---:|---:|
+| Forefeet | 9.42 m/s | 7.78 m/s | 17.4% |
+| Hindfeet | 8.36 m/s | 6.62 m/s | 20.8% |
+
+The clip renders both skinned meshes with neutral shading at the same slowed pace. Dots mark the near pads. The graph shows the faster of the two forefeet at each interval. These measurements describe one adult walk cycle. They are useful for regression testing and do not establish biological accuracy.
+
+## Reproduce the measurements
+
+After installing dependencies as described below, run these from the repository root in a clone with history. Choose an unused sibling directory for the earlier checkout.
+
+```sh
+node Fieldwork/hunt-range.mjs
+git worktree add --detach ../mara-dec26 d046d56b7772f86e4070df5d0cd17c3a6ff6ff69
+(cd ../mara-dec26 && npm ci)
+node Fieldwork/stride-study.mjs ../mara-dec26
+```
+
+The hunt experiment compiles variants in memory. It checks the shipped version against the unmodified module, verifies both single-link interventions and rejects non-finite positions. To export the trajectories, append an output path to the hunt command.
+
+## The brief I gave Astra
+
+From the [public prompt](https://astra-games.ycombinator.com/g/masai-mara-1ra#prompt), combined from four prompts and edited for clarity.
+
+> Open in daylight at the height of the migration. I’m in a jeep entering the reserve, on my way to check in. There are animals on both sides of the road. In the first fifteen seconds, give me a reason to ask the driver to stop.
+
+<details>
+<summary>Field guide and controls</summary>
 
 ## Play
 
@@ -52,6 +121,8 @@ Choose **The lioness hunt** on the opening screen or open [the hunt](https://ish
 **How it happened** shows the encounter from above at half speed. Jump to the first alarm, the chase, the target change or the escape. Tap a zebra to see which animal it reacted to and the slope of its route. Solid lines trace recent movement. Dotted lines show the spread of the alarm and the routes ahead. The gold line connects the lioness to her target. The controls let you change speed again, down to a quarter of real time.
 
 This is one repeatable, fictional encounter west of Sekenani. The starting positions are staged. The simulation uses sight direction and distance to identify the first alert, relays it to nearby animals, then scores escape paths for slope, obstructions and space between zebras. The lioness compares predicted positions and the turn needed to intercept each animal. The cameras, overhead tracks and dust all use the same simulation time. The model illustrates a possible chase and makes no claim to predict real wildlife behaviour. Both opening encounters leave your saved drive alone.
+
+</details>
 
 ## Run locally
 
