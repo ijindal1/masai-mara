@@ -3182,7 +3182,10 @@ setUI();
 function loadingStage(stage){if(!failed)el('wait').textContent=stage}
 // Prepare the jeep sounds while the landscape is loading.
 setTimeout(sound.prepare,0);
-Promise.all([build(canvas,loadingStage,wildlifeSeed),loadAlbum()])
+// A shared replay opens out in the reserve. It never draws the camp,
+// balloon or opening sequence while its animal materials are linking.
+const prepareOpening=!(sharedWildlife()||sharedRiver||sharedHunt);
+Promise.all([build(canvas,loadingStage,wildlifeSeed,prepareOpening),loadAlbum()])
  .then(async ([result])=>{
    if(failed)return;
    world=result;updateJournalCount();

@@ -83,6 +83,8 @@ The [offline bake](../tools/bake-skins.mjs) uses [three-mesh-bvh](https://github
 
 Baked shade has a limit. It follows the moving skin, so an ear that swings away cannot uncover every patch of its own resting shadow. The limited ray distance and live sun help. I tried six times of day, eight camera positions and three aperture settings on the elephant encounter. A side view gave the mother a strong profile but hid part of the calf behind the tusk. I kept the original horizontal position, raised the camera from 1.09 to 1.74 metres and moved the encounter from 17:15 to 07:38. The final replays use a simulated f/2.05 for pairs and f/1.78 for a single subject. Ordinary driving keeps the existing lens.
 
+Opening a replay used to ask the GPU to prepare shaders for the camp and jeep as well. In a Mac WebKit test at 390 × 844, I opened the elephant link and advanced to 10.3 seconds. I counted 201 WebGL program links with the original loading sequence and 47 when I skipped the opening shaders. This measures the amount of work requested. Startup times varied with the cache. The regular title screen still prepares the opening scenes.
+
 ## Reproduce the tests
 
 Run from the game root with Node 24 or newer. Install Chrome for the interactive checks.
@@ -99,7 +101,10 @@ npm run test:elephants
 npm run test:elephants -- --phone
 npm run test:wildlife
 npm run test:wildlife -- --phone
+npm run test:hunt
+npm run test:photo
 npm run test:playback -- --full --frames
+npm run test:playback -- --full --frames --phone
 ```
 
 Use `npm run bake:skins` after a mesh or weighting change. Use `npm run bake:skins -- --force` to trace every surface again. The default regression test samples at 8 Hz. For one encounter, run `SAMPLES=30 npm run measure:skin -- family`.

@@ -13,6 +13,7 @@ await testGame(async({page,$,advance,shot,open,click,press,go})=>{
   // A visitor can meet the pair before choosing a route. Neither the
   // opening card nor its Back button may start or replace a stay.
   const initial=await saved();
+  const opening=await page.evaluate(()=>window.linkedPrograms);
   await tap('elephantStart');await button.waitFor();await advance(.75);
   await phase(.75);assert.equal(await saved(),initial);
   assert.equal(await $('returnTrip').getAttribute('aria-label'),'Return to the opening screen');
@@ -74,6 +75,9 @@ await testGame(async({page,$,advance,shot,open,click,press,go})=>{
   await phase(0);await press('Escape');await advance(.5);
   assert(await $('continueStay').isVisible());assert.equal(await saved(),resumed);
   await open((live?path+'&':'?')+'start=1#elephants');
+  const direct=await page.evaluate(()=>window.linkedPrograms);
+  console.log('WebGL programs linked at arrival',opening,'and at the elephant link',direct);
+  assert(direct>0&&direct<opening,'Direct elephant link compiled the opening scenes');
   await phase(0);await active(false);assert.equal(await $('reportToggle').innerText(),'Play');
   await tap('reportToggle');await advance(.75);await phase(.75);
   await press('o');await advance(.25);await active(true);await phase(.75);
@@ -85,4 +89,12 @@ await testGame(async({page,$,advance,shot,open,click,press,go})=>{
   assert(await button.isHidden());
   await shot('live',0);
 },{prefix,path,touch,width:touch?390:1440,height:touch?844:900,
-  init:()=>Object.defineProperty(navigator,'clipboard',{value:{async writeText(url){window.copied=url}}})});
+  init:()=>{
+    Object.defineProperty(navigator,'clipboard',{value:{async writeText(url){window.copied=url}}});
+    window.linkedPrograms=0;
+    const gl=WebGL2RenderingContext.prototype,link=gl.linkProgram;
+    gl.linkProgram=function(program){
+      window.linkedPrograms++;
+      return link.call(this,program);
+    };
+  }});

@@ -38,7 +38,7 @@ import {along,nearest,height,journey,CAMP,HERD} from './route.js';
 
 groomInBackground(GroomWorker);
 
-export async function build(canvas,progress=()=>{},seed=0) {
+export async function build(canvas,progress=()=>{},seed=0,prepareOpening=true) {
   const small=matchMedia('(pointer:coarse)').matches&&innerWidth<1100;
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   renderer.toneMapping=T.NeutralToneMapping;
@@ -120,7 +120,9 @@ export async function build(canvas,progress=()=>{},seed=0) {
   const moonlight=new T.Vector3();
   let evening=0,night=0,morning=0,lastTime=0,atWindow=0;
   await sky.ready;
-  const ahead=optics&&renderer.extensions.has('KHR_parallel_shader_compile');
+  // Precompile both lighting setups only when the arrival sequence
+  // will need them. A direct link prepares its own regional materials.
+  const ahead=prepareOpening&&optics&&renderer.extensions.has('KHR_parallel_shader_compile');
   if(ahead)optics.prepare(scene,camera);
   progress('Finding the animals');
   await yieldToBrowser();
