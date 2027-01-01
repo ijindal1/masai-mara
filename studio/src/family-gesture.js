@@ -4,7 +4,7 @@ import {Vector3,Quaternion} from 'three';
 // Use the same clock as the steps, including while the feet are still.
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 export function familyGesture({age,small,side},head,face){
-  const pulse=(a,b,c,d)=>smooth((age-a)/(b-a))*(1-smooth((age-c)/(d-c)));
+  const pulse=(a,b,c,d,t=age)=>smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)));
   const listen=pulse(9.16,9.77,10.08,11.64);
   const nose=pulse(4.91,6.38,8.99,9.7);
   const call=pulse(7.31,9.41,11.74,13.68);
@@ -25,14 +25,26 @@ export function familyGesture({age,small,side},head,face){
   }
   for(let i=0;i<2;i++){
     const s=i?1:-1;
-    face.ears[i].rotation.y+=s*(small?.32*listen:.32*call-.28*bow);
-    face.folds[i].rotation.y-=s*(small?.12*listen:.13*call+.22*bow);
+    const {hinge,fold,fringe,lobe,corner}=face.fans[i];
+    const lift=small?.32*listen:.32*call-.28*bow;
+    hinge.rotation.y+=s*lift;
+    fold.rotation.y-=s*(small?.12*listen:.13*call+.22*bow);
+    // The lower edge trails the pinna during a sudden listening
+    // gesture too. Evaluate it at the earlier time for deterministic seeks.
+    const t=age-(small?.126:.188);
+    const delayed=small?.32*pulse(9.16,9.77,10.08,11.64,t)
+      :.32*pulse(7.31,9.41,11.74,13.68,t)-.28*pulse(10.14,13.52,14.62,16.28,t);
+    const lag=delayed-lift;
+    lobe.rotation.x-=s*.7*lag;
+    lobe.rotation.z+=.49*lag;
+    fringe.rotation.y+=s*.57*lag;
+    corner.rotation.y+=s*.65*lag;
     if(!small){
       const near=s*side<0;
       const relax=pulse(11.29,13.61,15.33,17.59);
-      face.ears[i].rotation.y+=s*(near?-.231:.492)*relax;
-      face.folds[i].rotation.y+=s*(near?-.101:.423)*relax;
-      face.fringes[i].rotation.y-=side*.078*pulse(11.69,14.07,15.45,17.92);
+      hinge.rotation.y+=s*(near?-.231:.492)*relax;
+      fold.rotation.y+=s*(near?-.101:.423)*relax;
+      fringe.rotation.y-=side*.078*pulse(11.69,14.07,15.45,17.92);
     }
   }
   face.joints.forEach((j,i)=>{

@@ -344,27 +344,35 @@ export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0,gait=rush
     const s=i?1:-1;
     // Flex and hold between flaps. Left and right have separate lag.
     const lag=u+i*.239+.227*sin(seed*31.+i),beat=lag*1.42+1.03*cos(lag*.86)+.245*sin(seed*.77+i);
-    const flap=max(0,cos(beat))**3,tail=max(0,cos(beat-.43))**3;
-    // Turning the head carries the inside fan across the shoulder.
-    // Counter-rotate the hinge as the rim approaches the rib cage.
-    const fold=-.21+.351*flap+.131*sniff+.051*sin(lag*.79)+.022*strideSway+.049*sin(seed*2.69+i*2.11);
-    f.ears[i].rotation.y=s*max(-.19-.856*s*head.rotation.y,fold);
-    f.ears[i].rotation.x=s*(.051*sin(lag*2.1)+.031*strideSway+.068*(1-flap));
-    f.folds[i].rotation.y=s*(-.114+.236*(tail-flap)+.071*cos(lag*1.872)+.021*strideSway);
-    f.folds[i].rotation.x=s*(.056*sin(lag*2.27)+.065*tail);
-    const hem=max(0,cos(beat-.718))**3;
-    f.fringes[i].rotation.set(
-      s*(.065*sin(lag*1.947-.76)+.072*hem+.091*rush*cos(step-1.64)),
-      s*(-.067+.169*(hem-tail)+.055*sin(lag*1.62)+.113*rush*sin(step-1.4)),
-      .045*cos(lag*2.21-.49)+.05*strideSway
-    );
+    // Sample successive parts of the same beat. The rolled edge
+    // straightens first. The thinner lower margin keeps moving after
+    // the hinge has reversed. The delayed poses also work on a seek.
+    const {hinge,fold,fringe,lobe,outer,corner}=f.fans[i];
+    const flap=max(0,cos(beat))**3,tip=max(0,cos(beat-.285))**3;
+    const tail=max(0,cos(beat-.561))**3,hem=max(0,cos(beat-.877))**3;
+    const rest=-.21+.351*flap+.131*sniff+.051*sin(lag*.79)+.022*strideSway+.049*sin(seed*2.69+i*2.11);
+    const limit=-.19-.856*s*head.rotation.y;
+    // Blend the shoulder limit into the free swing over a few degrees.
+    const angle=.5*(rest+limit+sqrt((rest-limit)**2+.0044));
+    const sweep=tip-flap,wave=tail-tip,trail=hem-tail;
+    hinge.rotation.y=s*angle;
+    hinge.rotation.x=s*(.051*sin(lag*2.1)+.031*strideSway+.068*(1-flap));
+    fold.rotation.y=s*(-.078+.331*sweep+.049*cos(lag*1.872)+.021*strideSway);
+    fold.rotation.x=s*(.04*sin(lag*2.27)+.049*tip);
+    outer.rotation.set(s*(.046*sin(lag*2.27-.51)+.076*tail),
+      s*(-.064+.342*wave+.048*cos(lag*1.872-.52)),.044*sin(lag*1.728+.37));
+    const trailing=.229*wave+.153*sweep+.041*cos(lag*2.01-.72)-.038*strideSway+.051*rush*cos(step-1.64);
+    const flutter=.274*trail+.18*wave+.045*cos(lag*1.86-.92)-.039*strideSway;
+    lobe.rotation.set(-s*trailing,s*(.061*sweep+.035*sin(lag*1.62)),.56*trailing);
+    fringe.rotation.set(-s*(.89*trailing+.12*trail),s*(-.033+.125*wave+.035*sin(lag*1.62)+.113*rush*sin(step-1.4)),.627*trailing);
+    corner.rotation.set(-s*.81*flutter,s*(-.028+.13*trail+.035*sin(lag*1.62)),.699*flutter);
     if(rush){
       // A soft rim trails the cartilage at the root as the weight shifts.
       const beat=step-.34-.17*s+.08*sin(seed);
-      f.ears[i].rotation.y+=s*rush*(.074+.072*sin(beat));
-      f.ears[i].rotation.x+=s*rush*.066*cos(beat-.24);
-      f.folds[i].rotation.y+=s*rush*(.108*sin(beat-.91)-.068);
-      f.folds[i].rotation.x+=s*rush*.073*cos(beat-1.13);
+      hinge.rotation.y+=s*rush*(.074+.072*sin(beat));
+      hinge.rotation.x+=s*rush*.066*cos(beat-.24);
+      fold.rotation.y+=s*rush*(.108*sin(beat-.91)-.068);
+      fold.rotation.x+=s*rush*.073*cos(beat-1.13);
     }
     f.eyes[i].scale.y=1-.863*ease((cos(1.193*u+.469*sin(.817*u))-.977)/.021);
   }

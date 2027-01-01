@@ -1,5 +1,5 @@
 // Anatomical surface for the herd. Bind space is in metres with the
-// head facing +X. Every fan folds over its own second, softer joint.
+// head facing +X. The upper and lower margins flex at separate joints.
 import {Vector3,Color,CatmullRomCurve3,MathUtils} from 'three';
 import {muscle} from './mantle.js';
 import {proboscis} from './heavy.js';
@@ -51,7 +51,10 @@ function pinna(m,head,s,young){
   const seed=m.seed+5.29*s;
   const hinge=m.bone('pinna',head,[1.63,2.75,.376*s]);
   const fold=m.bone('ear tip',hinge,[1.33,2.67,.863*s]);
+  const lobe=m.bone('ear lobe',hinge,[1.558,2.445,.592*s]);
   const fringe=m.bone('ear fringe',fold,[1.211,2.475,1.031*s]);
+  const outer=m.bone('ear rim',fold,[.961,2.654,1.166*s]);
+  const corner=m.bone('ear corner',outer,[.959,2.444,1.168*s]);
   // The high rolled margin runs over the shoulder. The lower margin
   // falls back toward the jaw. Last two columns pin the skin study
   // to the rim so a nick, crease or patch of mud bends with the ear.
@@ -118,19 +121,28 @@ function pinna(m,head,s,young){
         p.y+=.186*(2.7-p.y)-.071*lower;
         p.z-=.081*free;
       }
-      const weight=smoothstep(p.z,.577,1.382),fixed=1-smoothstep(p.z,.355,.575);
-      const loose=(1-smoothstep(p.y,1.783,2.726))*smoothstep(t,.25,.95);
+      // Measure span along the fan. The end of the longer fold drops
+      // behind the shoulder, where depth alone barely changes.
+      const span=.78*(1.63-p.x)+.633*(p.z-.376);
+      const anchor=smoothstep(p.y,2.246,2.824);
+      const root=.122+.189*anchor;
+      const fixed=(1-smoothstep(span,-.067,root))*anchor;
+      const outerHalf=span>.878;
+      const across=outerHalf?smoothstep(span,.878,1.615):smoothstep(span,root,.878);
+      const below=1-smoothstep(p.y,1.688,2.912);
+      const high=outerHalf?fold:hinge,low=outerHalf?fringe:lobe;
+      const top=outerHalf?outer:fold,foot=outerHalf?corner:fringe;
       p.z*=s;
       const color=skin.clone().lerp(warm,.14+.23*lower).lerp(rim,edge*.27).lerp(scuff,5*bite);
       const pigment=.961+.045*free+.052*roll-.086*furrow+.055*ridge;
-      m.skin(p,color,4+.5*edge,fold,weight,hinge,pigment,tex.x/1536,1-tex.y/1024);
+      m.skin(p,color,4+.5*edge,high,1,low,pigment,tex.x/1536,1-tex.y/1024);
       const k=m.weights.length-4;
-      m.weights[k]=weight*(1-loose);
-      m.weights[k+1]=1-weight-fixed;
-      m.weights[k+2]=weight*loose;
-      m.joints[k+2]=fringe.slot;
-      m.weights[k+3]=fixed;
-      m.joints[k+3]=head.slot;
+      m.weights[k]=(1-below)*(1-across)*(1-fixed);
+      m.weights[k+1]=below*(1-across)*(1-fixed);
+      m.weights[k+2]=(1-below)*across;
+      m.joints[k+2]=top.slot;
+      m.weights[k+3]=below*across+fixed;
+      m.joints[k+3]=fixed?head.slot:foot.slot;
     }
     if(j)join(m,start,n,s>0);
   }
@@ -153,7 +165,7 @@ function pinna(m,head,s,young){
     }
     join(m,start,n,s>0);
   }
-  return {hinge,fold,fringe};
+  return {hinge,fold,fringe,lobe,outer,corner};
 }
 
 function eye(m,head,s,young){
@@ -302,15 +314,15 @@ function skull(m,b,young,joints,n){
 }
 
 export function elephant(m,b,young,hide){
-  const ears=[],folds=[],fringes=[],eyes=[];
+  const ears=[],fans=[],eyes=[];
   for(const s of [-1,1]){
-    const {hinge,fold,fringe}=pinna(m,b.head,s,young);
-    ears.push(hinge);folds.push(fold);fringes.push(fringe);
+    const fan=pinna(m,b.head,s,young);
+    ears.push(fan.hinge);fans.push(fan);
     eyes.push(eye(m,b.head,s,young));
     if(!young)tusk(m,b.head,s);
   }
   const trunk=proboscis(m,b.head,hide,(joints,n)=>skull(m,b,young,joints,n));
-  return {ears,folds,fringes,eyes,...trunk};
+  return {ears,fans,eyes,...trunk};
 }
 
 // A shallow saddle between the shoulder blade and rump, with the

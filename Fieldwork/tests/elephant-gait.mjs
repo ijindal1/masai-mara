@@ -103,6 +103,24 @@ function calfClearance(trunk){
   }
   return gap;
 }
+// Follow two actual vertices in head space. When the ear opens, the
+// lower lobe should trail the rolled upper margin, even during a turn.
+function earVertex(x,y,z){
+  const {zone,position}=mother.mesh.geometry.attributes;
+  const target=new Vector3(x,y,z),p=new Vector3();
+  let best=-1,distance=Infinity;
+  for(let i=0;i<position.count;i++)if(zone.getX(i)>=4&&zone.getX(i)<=4.5){
+    const d=p.fromBufferAttribute(position,i).distanceToSquared(target);
+    if(d<distance){best=i;distance=d}
+  }
+  assert(best>=0);
+  return ()=>{
+    mother.mesh.getVertexPosition(best,p);
+    return mother.head.worldToLocal(mother.mesh.localToWorld(p)).x;
+  };
+}
+const upper=earVertex(.8,2.98,1.18),lower=earVertex(1.39,1.779,.887);
+const beats=[5,11].map(start=>({start,top:[],bottom:[]}));
 let previousTip,previousBird,lift,clearance=Infinity;
 for(let frame=0;frame<=entry.length*30;frame++){
   if(frame)advanceReport(ctx,1/30,()=>{});
@@ -137,6 +155,9 @@ for(let frame=0;frame<=entry.length*30;frame++){
     mesh.rotation.set(0,angle,Math.atan((front-rear)/(2*w)),'YXZ');
     rig.pose(ctx.animalTime,a.graze,a.stride,a.step,a.look,a.run,a.stalk,a,ctx.height);
     mesh.updateMatrixWorld();
+    if(rig===mother)for(const {start,top,bottom} of beats)if(t>=start&&t<start+1.24){
+      top.push(upper());bottom.push(lower());
+    }
     let contacts=0;
     pads.forEach((pad,i)=>{
       const fore=i%2===0,side=i<2?-1:1;
@@ -204,6 +225,13 @@ for(let frame=0;frame<=entry.length*30;frame++){
     }
   }
 }
+const peakIndex=a=>a.indexOf(Math.max(...a));
+for(const {start,top,bottom} of beats){
+  const lag=peakIndex(bottom)-peakIndex(top);
+  assert(Math.max(...bottom)-Math.min(...bottom)>.08,'Lower ear stopped following the flap');
+  assert(lag>=2&&lag<=9,'Ear lost its follow-through near '+start+' seconds');
+}
+console.log('Lower ear lag at 30 Hz:',beats.map(b=>peakIndex(b.bottom)-peakIndex(b.top)).join(', '),'frames');
 assert(clearance>.025,'A tusk came too close to the calf’s raised trunk');
 console.log('Minimum tusk to calf trunk clearance:',(clearance*100).toFixed(1),'cm');
 const young=rigs.get(calf().id);
