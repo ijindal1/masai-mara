@@ -105,10 +105,18 @@ for(const [i,at] of calls.entries()){
     else face=Math.max(face,point.y);
   }
   assert(face>.005&&back<-.01&&s.reach>.95,'Hippo surfaced flat or back first');
+  const lids=mesh.skeleton.bones.filter(b=>b.name==='lid');
+  const aperture=()=>lids.map(lid=>lid.scale.y);
+  assert.equal(lids.length,2);
+  const closed=aperture();
+  assert(closed.every(y=>y>.1&&y<.16),'Open eyes before emerging');
+  let opened=false;
   for(const offset of [0,.65,1.3]){
     const t=at+offset,a=pod(t)[i];
     const response=surfacing(a,start+t),base=surfacing({...a,blow:undefined},start+t);
     assert(a.submerge===0&&Math.abs(a.blow-offset)<1e-6);
+    pose(start+t,0,a.stride,a.step,a.look,a.run,0,{...a,inWater:1,surfacing:response});
+    if(aperture().every(y=>y>.9&&y<=1))opened=true;
     if(offset===0){
       assert(response.breath>.95&&response.ear>.95);
       assert(response.immersion<base.immersion-.1&&response.tilt>base.tilt+.05,'Muzzle failed to lift');
@@ -117,6 +125,9 @@ for(const [i,at] of calls.entries()){
       assert(response.immersion>base.immersion&&response.tilt<base.tilt,'Missed the settling motion');
     }else assert.deepEqual(response,base,'Breath altered the next call');
   }
+  assert(opened,'Eyes stayed shut after surfacing');
+  pose(start+t,0,a.stride,a.step,a.look,a.run,0,a);
+  assert.deepEqual(aperture(),closed,'Seeking changed the eyelids');
 }
 
 // Check the first frame crossing each cue, including exact frame boundaries.

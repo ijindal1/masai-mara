@@ -23,6 +23,7 @@ function bake(near){
     streams[name]=new Float32Array(len*3);
     for(let i=0;i<len;i++)for(let j=0;j<3;j++)streams[name][i*3+j]=values[3*vertices[i]+j];
   }
+  streams.cavity=Uint8Array.from(vertices,i=>geometry.attributes.cavity.array[i]);
   const data=new Float32Array(len*4*4*frames);
   const mats=skeleton.bones.map(()=>new T.Matrix4());
   const {skinIndex,skinWeight}=geometry.attributes;
@@ -66,7 +67,7 @@ export function columnMesh(count,near,kind,clock=null){
   if(!library.has(near))library.set(near,bake(near));
   const {streams,indices,map}=library.get(near);
   const g=new T.BufferGeometry();
-  for(const [name,array] of Object.entries(streams))g.setAttribute(name,new T.BufferAttribute(array,3));
+  for(const [name,array] of Object.entries(streams))g.setAttribute(name,name==='cavity'?new T.BufferAttribute(array,1,true):new T.BufferAttribute(array,3));
   g.setIndex(new T.BufferAttribute(indices,1));
   const mat=coat('Wildebeest'),depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
   const common=mat.onBeforeCompile;

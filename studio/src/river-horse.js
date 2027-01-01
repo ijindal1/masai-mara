@@ -35,12 +35,13 @@ function lid(m,head,s){
   const start=m.pos.length/3;
   const centre=v(1.247,1.248,.315*s);
   const normal=[.521,.181,.835*s];
+  const blink=m.bone('lid',head,[centre.x,centre.y-.007,centre.z]);
   const [u,up,n]=folds(m,head,centre,normal,[-.119,1,0],[
     [.001,.001,.043,0x130c0a,-5],
-    [.021,.013,.041,0x160f0e,-5],
-    [.032,.022,.034,0x1d140f,-5],
-    [.037,.022,.033,0x3f2117,-5],
-    [.041,.024,.037,0x231816],
+    [.018,.012,.041,0x211615,-5],
+    [.029,.019,.034,0x271b12,-5],
+    [.033,.019,.033,0x301e17,-5],
+    [.038,.021,.037,0x231816],
     [.044,.028,.041,0x71443b],
     [.051,.039,.038,0x865343],
     [.057,.046,.031,0x4b322e],
@@ -52,18 +53,35 @@ function lid(m,head,s){
     [.116,.102,-.021,0x73504b],
     [.148,.116,-.066,0x493a37]
   ],(i,w,h,z,x,y)=>{
-    const k=min(1,i/5),tip=x*x;
-    // An overhanging upper lid and two irregular folds underneath.
-    return [w*x,h*y*(.74+.26*abs(y))-.013*tip*k,
-      z+(.007*y-.017*tip+(i>6?.0017*sin(9*x+.43*i):0))*k,1-.18*max(0,-y)];
+    const k=min(1,i/5),tip=x*x,top=max(0,y);
+    const soft=min(1,max(0,(i-4)/7));
+    // The lower lid hangs in two bags. A heavy upper lid overhangs
+    // the iris and runs into the brow on its far side.
+    const fold=.009*soft*sin(4.*x*s+2.3*y+.58*i);
+    const corner=(.005+.005*k)*s*x;
+    return [w*x*(1+.11*soft*y)+.013*s*y*soft,
+      h*y*(.731+.269*abs(y)-.172*top+.19*soft*top)-.012*tip*k+fold+corner,
+      z+(.014*y-.017*tip+.53*fold)*k,1-.157*max(0,-y)];
   });
+  // The eyelight and iris disappear with the lid. Outer rows stay
+  // on the skull, even at full closure.
+  for(let i=start;i<m.pos.length/3;i++){
+    const row=Math.floor((i-start)/28),w=Math.max(0,Math.min(1,(10-row)/6));
+    m.joints[4*i]=blink.slot;m.joints[4*i+1]=head.slot;
+    m.weights[4*i]=w;m.weights[4*i+1]=1-w;
+  }
   const p=centre.clone().addScaledVector(u,-.011*s).addScaledVector(up,.009).addScaledVector(n,.021);
-  m.oval(head,0xc1d6e0,p.x,p.y,p.z,.0043,.0029,.0043,.2,6,-6);
-  const lip=[.019,.017,.013,.014,.016,.022,.019,.01,.014,.015,.006,.009,.005,.001,-.007];
+  m.oval(blink,0xbed0d4,p.x,p.y,p.z,.0043,.0029,.0043,.2,6,-6);
+  const lip=[.016,.015,.011,.009,.013,.022,.02,.012,.013,.015,.009,.008,.005,.001,-.007];
   contour(m,start,centre,n,.202,(i,d)=>{
     const k=Math.floor(i/28);
-    return k>=lip.length?.022+d-.021:lip[k]+(k>4?.003*sin(i*.2244):0);
+    const a=i*tau/28;
+    if(k>=lip.length)return .017+d-.021;
+    const hood=k>3&&k<10?.012*max(0,sin(a)):0;
+    const wrinkle=k>5?.0035*sin(a*4+k*.61)*sin(a):0;
+    return lip[k]+hood+wrinkle;
   });
+  return blink;
 }
 
 function nostril(m,head,s){
@@ -82,8 +100,8 @@ function nostril(m,head,s){
     [.1,.126,-.015,0x594744],
     [.106,.142,-.055,0x544240]
   ],(i,w,h,d,x,y)=>[w*x*(1-.255*y)+s*h*y*.167,h*y,
-    d+min(1,i/5)*(.019*y+.017*x*s)-.01*(i>6?1:0)*x*x,1-.13*abs(x)]);
-  const spread=[.003,.004,.006,.009,.018,.026,.024,.016,.008,.003,-.007];
+    d+min(1,i/5)*(.017*y+.017*x*s)-.01*(i>6?1:0)*x*x,1-.13*abs(x)]);
+  const spread=[.001,.002,.003,.007,.014,.022,.018,.013,.008,.003,-.007];
   contour(m,start,centre,n,.235,(i,d)=>{
     const k=Math.floor(i/28);
     return spread[k]+.009*min(1,k*.24)*sin(i*.2244)+.006*s*cos(i*.2244)*min(1,k*.24);
@@ -138,7 +156,7 @@ export function hippo(m,{head,body},seal){
       [1.899,.536,0,.051,.305],[1.976,.546,0,.005,.026]],jaw,-1,0x633732,-.117,26,3);
   m.oval(jaw,0x9a5552,1.597,.631,0,.359,.071,.235,-.15,16);
   m.oval(head,0x52302e,1.61,.642,0,.39,.094,.24,-.205,18);
-  const ears=[];
+  const ears=[],eyes=[];
   for(const s of [-1,1]){
     muscle(m,'Hippo',[[.963,1.171,.187*s,.068,.048,.838],[1.038,1.201,.211*s,.127,.134,.946],
         [1.149,1.246,.217*s,.167,.15],[1.227,1.246,.211*s,.146,.132],[1.315,1.196,.185*s,.121,.112],
@@ -152,9 +170,9 @@ export function hippo(m,{head,body},seal){
     m.sweep([[1.725,.527,.231*s,.061,.046],[1.83,.622,.251*s,.046,.037],[1.86,.725,.274*s,.033,.026],
       [1.85,.809,.278*s,.014,.011],[1.83,.837,.27*s,.003,.003]],jaw,-1,0xd9bf92,1.19,12,2);
     m.sweep([[1.709,.719,.221*s,.036,.041],[1.67,.628,.233*s,.031,.027],[1.652,.539,.257*s,.006,.006]],head,-1,0xe1c597,-2,10,2);
-    lid(m,head,s);nostril(m,head,s);
+    eyes.push(lid(m,head,s));nostril(m,head,s);
     ears.push(ear(m,head,s));
   }
   m.shapeMantle=(base,faces)=>fitContours(m,base,faces);
-  return {ears,jaw};
+  return {ears,eyes,jaw};
 }

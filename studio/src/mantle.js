@@ -3,11 +3,22 @@
 // union once in the bind pose, then let the ordinary GPU skeleton carry it.
 // Face, eyes, hair, digits and other small movable details keep their meshes.
 // All animals of a given build reuse the same topology and weights.
+import {loadWeights} from './animal-skin.js';
 const {cos,sin,max,min,abs,sqrt,floor,ceil}=Math;
 const unit=t=>min(1,max(0,t));
 const ease=t=>(t=unit(t),t*t*(3-2*t));
 const gauss=t=>Math.exp(-t*t);
 const cache=new Map();
+
+export const generatedMantles=()=>cache.entries();
+
+// The offline measurement tool can hold topology, poses and thresholds
+// fixed and change only the weight solver. Select this before any rigs exist.
+let control=false;
+export function useFivePassControl(){
+  if(cache.size)throw Error('Select the weight solver before constructing animals');
+  control=true;
+}
 
 // Attach a fitted loft to the existing Form. Use the exact rings and
 // blended joint weights the animator assigned, including subsequent edits.
@@ -143,12 +154,12 @@ function extract({field,x0,y0,z0,nx,ny,nz,nxy,step}){
 // needs to resolve anatomical contours. Fine coat detail lives on the skin.
 const fitting={
   Zebra:[.030,.126,1.06,.12],Wildebeest:[.029,.121,1.02,.109],
-  Giraffe:[.042,.186,2.15,.195],Elephant:[.052,.214,2,.336],Hippo:[.035,.204,.89,.178],
+  Giraffe:[.029,.186,2.15,.195],Elephant:[.052,.214,2,.336],Hippo:[.035,.204,.89,.178],
   Crocodile:[.0126,.064,.34,.071],
   Lion:[.023,.094,.736,.074],Leopard:[.023,.094,.736,.074]
 };
 
-function bind(m,name){
+function bind(m,name,key){
   const parts=m.muscles,[step,k,level,depth]=fitting[name];
   const long=name==='Giraffe',w=name==='Wildebeest',cat=name==='Lion'||name==='Leopard';
   for(const part of parts)part.soft=part.part===2?k*.54:part.part===1&&!cat?k*1.18:k;
@@ -253,25 +264,60 @@ function bind(m,name){
     if(total<1e-7){weights[4*i]=total=1}
     for(let b=0;b<4;b++)weights[4*i+b]/=total;
   }
+  if(!control&&loadWeights(key,weights,joints))return {indices,pos,weights,joints,partsAt,occlusion};
   // Spread bone influence across the skin, not across empty space
   // between the legs. The top four influences are renormalized after
   // diffusion. Leave the lowest joints close to the animator's solution.
   const used=Array.from(new Set(joints)),width=used.length;
-  const field=new Float32Array(n*width),adjacent=new Float32Array(n*width),count=new Uint8Array(n);
+  const field=new Float32Array(n*width),adjacent=new Float32Array(n*width);
   for(let i=0;i<n;i++)for(let a=0;a<4;a++)field[i*width+used.indexOf(joints[4*i+a])]+=weights[4*i+a];
-  for(const j of indices)count[j]++;
-  for(let pass=0;pass<5;pass++){
+  // At the centre of the belly two shoulders, two elbows and a trunk
+  // compete for four slots. Keeping the strongest four alone can bind
+  // neighbouring points to opposite knees. Give their common movement
+  // to the torso before diffusing over the connected skin.
+  const stride=!control&&(cat||long||name==='Zebra'||name==='Elephant');
+  const centre=used.indexOf(0);
+  const hips=cat?used.findIndex(id=>m.bones[id].name==='lumbar'):centre;
+  const chest=cat?used.findIndex(id=>m.bones[id].name==='chest'):centre;
+  const rate=new Float32Array(n),massAt=new Float32Array(n);
+  for(let j=0;j<n;j++){
+    const x=pos[3*j],y=pos[3*j+1]/level,z=pos[3*j+2]/level;
+    rate[j]=stride?.856*ease((y-.132)*3.85):.617*ease((y-.49)*3.85);
+    if(!stride)continue;
+    const hold=ease((y-.328)/.23)*gauss(z/.176);
+    const torso=x>0?chest:hips;
+    if(hold<.001||torso<0)continue;
+    for(let v=0;v<width;v++){
+      if(!m.origins[used[v]].z)continue;
+      const transfer=field[j*width+v]*hold;
+      field[j*width+v]-=transfer;
+      field[j*width+torso]+=transfer;
+    }
+  }
+  // Short edges near a joint deserve more weight than the long diagonal
+  // of a quad. Limit the effect near a very small triangle.
+  const weight=new Float32Array(indices.length);
+  for(let t=0;t<indices.length;t++){
+    const j=indices[t],a=3*j,b=3*indices[t%3===2?t-2:t+1];
+    const length2=(pos[a]-pos[b])**2+(pos[a+1]-pos[b+1])**2+(pos[a+2]-pos[b+2])**2;
+    weight[t]=stride?1/sqrt(.167+length2/(step*step)):1;
+    massAt[j]+=weight[t];
+  }
+  for(let pass=0;pass<(stride?43:5);pass++){
     adjacent.fill(0);
     for(let t=0;t<indices.length;t+=3){
       const a=indices[t]*width,b=indices[t+1]*width,c=indices[t+2]*width;
+      const ab=weight[t],bc=weight[t+1],ca=weight[t+2];
       for(let v=0;v<width;v++){
-        adjacent[a+v]+=field[b+v];adjacent[b+v]+=field[c+v];adjacent[c+v]+=field[a+v];
+        adjacent[a+v]+=field[b+v]*ab;
+        adjacent[b+v]+=field[c+v]*bc;
+        adjacent[c+v]+=field[a+v]*ca;
       }
     }
     for(let j=0;j<n;j++){
-      const k=.617*ease((pos[j*3+1]/level-.49)*3.85),a=j*width;
-      if(k<.001||!count[j])continue;
-      for(let v=a;v<a+width;v++)field[v]+=k*(adjacent[v]/count[j]-field[v]);
+      const k=rate[j],a=j*width;
+      if(k<.001||!massAt[j])continue;
+      for(let v=a;v<a+width;v++)field[v]+=k*(adjacent[v]/massAt[j]-field[v]);
     }
   }
   for(let j=0;j<n;j++){
@@ -292,7 +338,7 @@ export function mantle(m){
   const name=m.muscles[0].key;
   const key=name+':'+m.muscles.map(a=>a.slot).join(',');
   let skin=cache.get(key);
-  if(!skin){skin=bind(m,name);cache.set(key,skin)}
+  if(!skin){skin=bind(m,name,key);cache.set(key,skin)}
   const {weights,joints,indices,partsAt,occlusion,pos}=skin;
   const [r,g,b]=m.cols.slice(3*m.muscles[0].v,3*m.muscles[0].v+3);
   // Remove construction lofts. Other primitives keep their original
@@ -306,6 +352,7 @@ export function mantle(m){
   m.indices.length=out;
   for(let i=m.muscles.length-1;i>=0;i--){
     const {v,end}=m.muscles[i];
+    m.uv?.splice(v*2,(end-v)*2);
     for(const a of [m.pos,m.cols,m.zone])a.splice(v*3,(end-v)*3);
     for(const a of [m.joints,m.weights])a.splice(v*4,(end-v)*4);
   }
@@ -313,6 +360,7 @@ export function mantle(m){
   for(let i=0;i<pos.length;i++)m.pos.push(pos[i]);
   if(m.shapeMantle)m.shapeMantle(start,indices);
   for(let i=0;i<partsAt.length;i++){
+    m.uv?.push(0,0);
     m.zone.push(partsAt[i],m.seed,occlusion[i]);m.cols.push(r,g,b);
   }
   for(let i=0;i<joints.length;i++){m.joints.push(joints[i]);m.weights.push(weights[i])}

@@ -301,7 +301,10 @@ export function campCamera(renderer,small){
     uniforms.lens.value=size.y*.5*magnification;
     // Thin lens, 24 mm image height. Strong only at telephoto lengths.
     const f=.012*magnification;
-    uniforms.aperture.value=size.y*f*f/(2*.024*3.4)*T.MathUtils.smoothstep(magnification,2.1,4.65);
+    // A radio encounter already tells the AF system which animals
+    // to track. Keep more depth for a pair than for a single face.
+    const fstop=featured?.length?(featured.length===1?1.78:2.05):3.4;
+    uniforms.aperture.value=size.y*f*f/(2*.024*fstop)*T.MathUtils.smoothstep(magnification,2.1,4.65);
     uniforms.range.value.set(eye.near*eye.far/(eye.far-eye.near),eye.far/(eye.far-eye.near));
     uniforms.night.value=night;uniforms.veld.value=veld;
     const pit=uniforms.hearth.value;

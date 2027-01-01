@@ -4,11 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "bake:skins": "node tools/bake-skins.mjs",
+    "test:skins": "node tools/bake-skins.mjs --check",
+    "measure:skin": "node tools/measure-skin.mjs",
     "build": "npm run build:web && npm run build:offline",
     "build:web": "vite build && node tools/website.mjs",
     "build:offline": "node tools/standalone.mjs",
     "preview": "vite preview --base /masai-mara/",
-    "test": "node Fieldwork/tests/frame-rate.mjs && node Fieldwork/tests/river-view.mjs && node Fieldwork/tests/river-photo.mjs && node Fieldwork/tests/river-entry.mjs && node Fieldwork/tests/hunt.mjs && node Fieldwork/tests/lion-views.mjs && node Fieldwork/tests/lion-stride.mjs && node Fieldwork/tests/album-loading.mjs && node Fieldwork/tests/field-audio.mjs && node Fieldwork/tests/wind-field.mjs && node Fieldwork/tests/elephant-steps.mjs && node Fieldwork/tests/elephant-weight.mjs && node Fieldwork/tests/elephant-gait.mjs && node Fieldwork/tests/young-encounters.mjs && node Fieldwork/tests/cub-contact.mjs && node Fieldwork/tests/road-replay.mjs && node Fieldwork/tests/road-preparation.mjs && node Fieldwork/tests/wildlife-views.mjs && node Fieldwork/tests/mesh-surface.mjs && node Fieldwork/tests/treeline.mjs && node Fieldwork/tests/grass-and-river.mjs && node Fieldwork/tests/startle.mjs",
+    "test": "node Fieldwork/tests/frame-rate.mjs && node Fieldwork/tests/river-view.mjs && node Fieldwork/tests/river-photo.mjs && node Fieldwork/tests/river-entry.mjs && node Fieldwork/tests/hunt.mjs && node Fieldwork/tests/lion-views.mjs && node Fieldwork/tests/lion-stride.mjs && node Fieldwork/tests/album-loading.mjs && node Fieldwork/tests/field-audio.mjs && node Fieldwork/tests/wind-field.mjs && node Fieldwork/tests/elephant-steps.mjs && node Fieldwork/tests/elephant-weight.mjs && node Fieldwork/tests/elephant-gait.mjs && node Fieldwork/tests/young-encounters.mjs && node Fieldwork/tests/cub-contact.mjs && node Fieldwork/tests/road-replay.mjs && node Fieldwork/tests/road-preparation.mjs && node Fieldwork/tests/wildlife-views.mjs && node Fieldwork/tests/mesh-surface.mjs && node Fieldwork/tests/treeline.mjs && node Fieldwork/tests/grass-and-river.mjs && node Fieldwork/tests/startle.mjs && npm run test:skins && node tools/measure-skin.mjs --check",
     "test:hunt": "node tools/local-check.mjs tools/check-hunt.mjs",
     "test:wildlife": "node tools/local-check.mjs tools/check-wildlife.mjs",
     "test:elephants": "node tools/local-check.mjs tools/check-elephants.mjs",
@@ -28,6 +31,7 @@
   },
   "devDependencies": {
     "playwright-core": "1.58.2",
+    "three-mesh-bvh": "0.9.8",
     "vite": "7.3.5"
   },
   "description": "An interactive 3D safari in the Maasai Mara",

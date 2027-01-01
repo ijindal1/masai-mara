@@ -75,6 +75,13 @@ for(const id of ['browse','spotted','giraffe']){
         camera.rotation.set(pitch,ctx.driver.angle-yaw,0,'YXZ');
         camera.aspect=aspect;camera.zoom=zoom;camera.fov=56+Math.max(0,1.55-aspect)*25;
         camera.updateProjectionMatrix();camera.updateMatrixWorld();
+        if(cat&&t<=2.55){
+          const paws=mesh.skeleton.bones.filter(b=>b.name==='paw');
+          for(const paw of [paws[0],paws[2]]){
+            const wrist=world(paw).project(camera);
+            assert(Math.max(Math.abs(wrist.x),Math.abs(wrist.y))<.93,'Opening lost the hanging paws');
+          }
+        }
         const p=world(mesh.skeleton.getBoneByName('blink')).project(camera);
         assert(Math.max(Math.abs(p.x),Math.abs(p.y))<.94,id+' cropped at '+t+' for '+aspect);
       }

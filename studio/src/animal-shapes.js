@@ -1,3 +1,4 @@
+import {applySkylight} from './animal-skin.js';
 // Keep the expensive construction geometry in bind pose. Independent
 // skeletons, joints, coat seeds, approach responses and world clocks still
 // belong to each animal. Even on the long route no two poses share bones.
@@ -28,6 +29,7 @@ export function animalShape(key,build,material,seed){
   let template=stock.get(key);
   if(!template){
     template=build();
+    applySkylight(template.mesh.geometry,key);
     stock.set(key,template);
   }
   const {mesh:base}=template,source=base.skeleton.bones;

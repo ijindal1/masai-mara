@@ -232,9 +232,9 @@ function mouth(m,head,lion,male){
       m.oval(head,male&&rand(i+14*s)>.51?0x926d4d:lion?0x462e20:0x634431,x+(lion?.0007:.00015),y,s*z,
         lion?.00312:.0028,lion?.00201:.00194,lion?.00214:.00186,-.13,6);
       if(i%2===0){
-        const bow=(lion?.042:.014)+.044*rand(2*i+s)-row*(lion?.023:.01);
-        const len=(lion?.071+.033*rand(3.1*i-s):.081)+.055*rand(i+s*2);
-        const out=(lion?.047+.028*rand(1.7*i+s):.046)-.005*col;
+        const bow=(lion?.042:.046+.013*rand(8.1*i-s))+.044*rand(2*i+s)-row*(lion?.023:.019);
+        const len=(lion?.071+.033*rand(3.1*i-s):.068+.049*rand(3.7*i+s))+.055*rand(i+s*2);
+        const out=(lion?.047+.028*rand(1.7*i+s):.047+.042*rand(5.1*i+s))-.005*col;
         m.sweep([[x,y,s*z,lion?.00081:.00063,lion?.00076:.00066],[x+out*.74,y+.007,s*(z+.033),lion?.00069:.0006,lion?.00061:.00047],
           [x+out,y+.008-.29*bow,s*(z+len*.68),lion?.00052:.00043,lion?.00046:.0004],
           [x+out-.018*rand(i),y-bow,s*(z+len),.00009,.0001]],head,-6,0xd8c5a6,-.21,4,2);
@@ -262,12 +262,12 @@ function mouth(m,head,lion,male){
     const t=i/20,base=m.pos.length/3;
     for(let k=0;k<cuts;k++){
       const q=(k/(cuts-1)-.5)*2,d=abs(q);
-      const z=q*(.055*(1-t)**1.07+.002+(lion?.015:.008)*bell((t-.31)*5));
-      const y=.911-(lion?.046:.041)*t+(lion?.013:.009)*d*d-(lion?.002:.003)*bell(q*3)+.0032*bell((t-.52)*8);
+      const z=q*(.055*(1-t)**(lion?1.07:.808)+.002+(lion?.015:.008)*bell((t-.31)*5));
+      const y=.911-(lion?.046:.041)*t+(lion?.013:.009)*d*d-(lion?.002:.003)*bell(q*3)+(lion?.0032:.0049)*bell((t-.52)*8);
       const wing=bell((d-(lion?.748:.836))*(lion?4.51:5.3))*bell((t-.32)*5.41);
       const seal=lion?belt(t,0,.13)*(1-belt(d,.91,1)):1;
       const x=surface(y,z)-.0006+seal*(.0026+.014*(1-.56*d*d)*sin(.24+2.7*t)-(lion?.009:.007)*wing);
-      const shade=wing>.21?0x0b0807:t>.6?0x2e201f:lion?0x735950:0x553a32;
+      const shade=wing>(lion?.21:.126)?0x0b0807:t>.6?0x2e201f:lion?0x735950:0x553a32;
       add(m,V(x,y,z),shade,-3,head);
     }
     if(i)join(m,base,cuts,false);
@@ -483,7 +483,7 @@ export function felineFace(m,b,male,coat,spotted){
   cranium(m,b.head,coat);
   // Very short fur follows the arc between the ears. At the temples
   // it parts around the ear cups and joins the coarser hairs below.
-  if(!spotted)for(let i=0;i<716;i++){
+  for(let i=0;i<(spotted?428:716);i++){
     const angle=tau*rand(i+.761),f=rand(13.7*i);
     const y=1.097+.037*f,section=sample(y),r=section[2];
     const z=sin(angle)*r;
@@ -620,7 +620,29 @@ export function facialPlanes(mesh,spotted,male,cub,spine){
         yy+.031*baby+.018*high+.32*(y-1.012)*orbit,
         zz*(1+.047*puff-.042*baby));
     }else pos.setXYZ(i,xx,yy,zz);
-    if(spotted)continue;
+    if(spotted){
+      // A high bridge above paired whisker pads. Lower the muzzle and
+      // tuck the dark lip under the outer corners. The lashes and eyes
+      // move with the orbit, independently of the forehead and nose.
+      const side=abs(z);
+      const nose=belt(x,.909,1.087)*(1-belt(y,.916,1.012));
+      const corner=belt(side,.025,.097)*nose;
+      const lobe=bell((side-.046)*27)*bell((y-.875)*44)*nose;
+      const arc=bell((y-.973)*20)*(1-belt(side,.017,.084))*taper;
+      const brow=bell((y-1.044-.056*side)*58)*bell((side-.075)*23)*taper;
+      const eye=bell((y-1.012)*51)*bell((side-.074)*28)*taper;
+      const dome=high*skull;
+      const lower=(1-belt(y,.844,.881))*taper;
+      const cut=belt(side,.04,.108)*lower;
+      const cheek=bell((y-.941)*12)*belt(side,.067,.141)*taper;
+      const px=xx+.013*arc+.011*lobe+.024*front-.007*eye+.008*brow-.018*cut-.01*dome;
+      const py=yy-.023*nose-.016*corner-.012*cut+.007*brow+.009*dome-.099*(side-.073)*eye
+        +.118*(y-1.012)*eye-.007*arc-.006*cheek;
+      const pz=zz*(1-.098*taper-.062*pad-.044*lower+.067*cheek-.014*dome+.042*eye+.045*lobe);
+      pos.setXYZ(i,px,py,pz);
+      if(jaw)zone.setZ(i,zone.getZ(i)*(.92-.26*cut));
+      continue;
+    }
     // A broad cheekbone below the socket, a shallow stop at the
     // brow and a sloping bridge. Move the lids and lashes with the
     // skin, preserving the separate blink and jaw pivots.

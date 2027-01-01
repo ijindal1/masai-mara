@@ -1,3 +1,4 @@
+import {installSkins} from './animal-skin.js';
 import {landscapeMap} from './land-texture.js';
 import {unpackLand} from './land-files.js';
 import * as T from 'three';
@@ -5,17 +6,17 @@ import {loadRooms} from './room-light.js';
 import {gateLight} from './probe.js';
 export const scans={};
 export async function loadSurfaces(){
-  const images=['road','wood','rough','scree','bark','pasture','bays','laterite','rut','lioness','lion','cub','panther','rosettes','vinyl','graphite','hide','temple','giraffe','quagga','brindled','tawny','oats','portraits','portraits2','themeda','thorn','brush'].map(async name=>{
+  const images=['road','wood','rough','scree','bark','pasture','bays','laterite','rut','lioness','lion','pelt','spots','hippo','cub','panther','rosettes','vinyl','graphite','hide','matriarch','bridge','silt','flank','vine','muzzle','giraffe','quagga','mare','brindled','tawny','oats','portraits','portraits2','themeda','thorn','brush'].map(async name=>{
     const alpha=['themeda','thorn','brush'].includes(name);
     const file=name+(alpha?'.webp':'.jpg');
     const branch=name==='thorn'||name==='brush';
     const map=await landscapeMap(file,branch);
     map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4;
-    if(alpha||['bays','laterite','rut','lioness','lion','cub','panther','rosettes','hide','temple','giraffe','quagga','brindled','tawny','oats','portraits','portraits2'].includes(name))map.colorSpace=T.SRGBColorSpace;
+    if(alpha||['bays','laterite','rut','lioness','lion','pelt','spots','hippo','cub','panther','rosettes','hide','matriarch','bridge','silt','flank','vine','muzzle','giraffe','quagga','mare','brindled','tawny','oats','portraits','portraits2'].includes(name))map.colorSpace=T.SRGBColorSpace;
     if(name==='oats'||name==='laterite'||name==='rut'||name==='vinyl'||name==='graphite')map.anisotropy=10;
-    if(name==='tawny'||name==='graphite'||name==='oats')map.wrapS=map.wrapT=T.MirroredRepeatWrapping;
+    if(name==='vine'||name==='tawny'||name==='graphite'||name==='oats')map.wrapS=map.wrapT=T.MirroredRepeatWrapping;
     if(branch)map.premultiplyAlpha=true;
-    if(alpha||name==='giraffe'||name==='quagga'||name==='brindled'||name==='temple'||name==='portraits'||name==='portraits2'||name==='panther'||name==='cub'||name==='lioness'||name==='lion'){
+    if(alpha||name==='muzzle'||name==='giraffe'||name==='quagga'||name==='mare'||name==='brindled'||name==='matriarch'||name==='bridge'||name==='silt'||name==='flank'||name==='portraits'||name==='portraits2'||name==='panther'||name==='cub'||name==='pelt'||name==='spots'||name==='hippo'||name==='lioness'||name==='lion'){
       map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
       map.anisotropy=2;
     }
@@ -29,7 +30,7 @@ export async function loadSurfaces(){
     map.unpackAlignment=1;map.needsUpdate=true;
     scans.portal=map;
   }
-  await Promise.all([...images,visibility(),loadRooms()]);
+  await Promise.all([...images,visibility(),loadRooms(),unpackLand('skins').then(installSkins)]);
 }
 const access=`
   uniform highp sampler3D gateSky;

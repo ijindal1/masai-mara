@@ -158,14 +158,14 @@ export function heavyLeg(leg,body,step,stride,elephant,seed,track,ground){
 // Rings are perpendicular to the centreline, including around the curl.
 // Each ring follows two adjacent muscles. A continuous skin across all the
 // segments keeps the outside of a tightly flexed bend from opening up.
-export function proboscis(m,head,hide){
+export function proboscis(m,head,hide,upperFace){
   const path=[[1.91,2.79,.124],[2.054,2.616,.275],[2.136,2.408,.292],[2.193,2.207,.251],
     [2.233,1.994,.205],[2.235,1.777,.183],[2.215,1.557,.165],
     [2.19,1.338,.146],[2.167,1.119,.131],[2.161,.903,.12],
     [2.176,.7,.108],[2.209,.513,.097],[2.267,.347,.085],
     [2.352,.222,.074],[2.473,.172,.069],[2.596,.174,.064],[2.675,.22,.05]];
   const curve=new T.CatmullRomCurve3(path.map(([x,y])=>new T.Vector3(x,y,0)),false,'catmullrom',.47);
-  const n=path.length-1,rings=n*9,sections=28,color=new T.Color(hide);
+  const n=path.length-1,rings=n*9,sections=48,color=new T.Color(hide);
   // Derive the succession of muscle bends for a calf sampling the air
   // from a continuous line. The base stays attached to the forehead.
   const aim=[-.884,-1.192,-1.29,-1.17,-.95,-.72,-.44,-.16,.06,.24,.42,.597,.704,.728,.65,.526];
@@ -178,12 +178,13 @@ export function proboscis(m,head,hide){
   scent.push(0);
   const joints=[];
   for(const [x,y] of path)joints.push(m.bone('trunk',joints.at(-1)??head,[x,y,0]));
-  for(let j=0;j<=rings;j++){
+  upperFace(joints,sections);
+  for(let j=5*9;j<=rings;j++){
     const t=j/rings,p=curve.getPoint(t),d=curve.getTangent(t);
     const i=min(n-1,floor(t*n)),f=t*n-i;
     const blend=path[i][2]*(1-f)+path[i+1][2]*f;
     const groove=ease((t-.114)/.17)*(.75+.25*cos(47*t+m.seed));
-    const shift=t*161+1.39*sin(t*53)+.714*sin(t*91);
+    const shift=112*t+76*t*t+.97*sin(t*37)+.53*sin(t*73);
     const r=blend*(1+.008*cos(t*251)+.013*sin(t*86));
     const start=m.pos.length/3;
     for(let k=0;k<sections;k++){
@@ -192,11 +193,9 @@ export function proboscis(m,head,hide){
       const size=r*(1+groove*(.027*pleat+.009*cos(t*263+sin(a*2+t*9))));
       const dx=size*frontal*(1+.013*sin(5*a+t*27)+.012*sin(9*a+2.21*t));
       const q=new T.Vector3(p.x-d.y*dx,p.y+d.x*dx,.936*size*sin(a));
-      m.skin(q,color,3,joints[i+1],f,joints[i],.918+.075*frontal+.043*pleat*groove);
-      if(j>0){
-        const b=start+k,c=start+(k+1)%sections;
-        m.indices.push(b-sections,c-sections,b,c-sections,c,b);
-      }
+      m.skin(q,color,3,joints[i+1],f,joints[i],.964+.048*frontal+.052*pleat*groove,t,frontal);
+      const b=start+k,c=start+(k+1)%sections;
+      m.indices.push(b-sections,c-sections,b,c-sections,c,b);
     }
   }
   const tip=joints.at(-1);
@@ -204,20 +203,20 @@ export function proboscis(m,head,hide){
   for(const s of [-1,1]){
     // Two opposed mobile projections around the paired nostrils.
     const a=m.bone('finger',tip,[2.675-.02*s,.22+.034*s,0]);pinch.push(a);
-    m.oval(a,hide,2.704-.02*s,.24+.034*s,0,.054,.019,.027,.51,10,3);
-    m.oval(tip,0x30241d,2.68,.223,.018*s,.007,.015,.014,.51,8);
+    m.oval(a,hide,2.683-.019*s,.224+.031*s,0,.037,.021,.032,.51,12,3);
+    m.oval(tip,0x2f241f,2.686,.227,.018*s,.009,.016,.013,.51,10);
   }
-  m.oval(tip,0x54483e,2.669,.216,0,.012,.05,.046,.51);
+  m.oval(tip,0x605445,2.669,.216,0,.018,.049,.046,.51);
   const mouth=m.bone('mandible',head,[1.663,2.11,0]);
   // The lower lip tapers forward between the tusks. Round its rear
   // attachment into the cheek so only the moving lip opens in profile.
-  m.sweep([[1.386,2.171,0,.115,.166],[1.511,2.094,0,.191,.243],
-    [1.693,2.015,0,.173,.268],[1.788,1.967,0,.126,.225],
-    [1.882,1.921,0,.088,.135],[1.945,1.917,0,.049,.081],
-    [1.995,1.939,0,.008,.015]],mouth,2,0x67584a,-.21,20,3);
-  for(const s of [-1,1])m.sweep([[1.711,2,s*.292,.011,.006],
-    [1.832,1.963,s*.239,.027,.016],[1.918,1.952,s*.136,.029,.017],
-    [1.972,1.944,s*.064,.013,.006]],mouth,-1,0x33201c,-.126,10,2);
+  m.sweep([[1.313,2.108,0,.13,.177],[1.516,1.982,0,.184,.245],
+    [1.665,1.936,0,.151,.24],[1.781,1.868,0,.139,.159],
+    [1.855,1.813,0,.122,.129],[1.921,1.794,0,.071,.098],
+    [1.962,1.781,0,.008,.015]],mouth,2,0x6d5c4a,-.12,24,4);
+  for(const s of [-1,1])m.sweep([[1.684,2.013,s*.306,.007,.008],
+    [1.803,1.961,s*.268,.021,.016],[1.886,1.893,s*.176,.023,.017],
+    [1.946,1.851,s*.069,.009,.005]],mouth,-1,0x3f3127,-.126,10,3);
   return {joints,pinch,mouth,scent,along:joints.map(j=>j.position.clone())};
 }
 
@@ -348,10 +347,10 @@ export function elephantPose(b,f,step,stride,graze,t,seed,young,rush=0,gait=rush
     const flap=max(0,cos(beat))**3,tail=max(0,cos(beat-.43))**3;
     // Turning the head carries the inside fan across the shoulder.
     // Counter-rotate the hinge as the rim approaches the rib cage.
-    const fold=-.221+.443*flap+.142*sniff+.051*sin(lag*.79)+.022*strideSway+.049*sin(seed*2.69+i*2.11);
+    const fold=-.21+.351*flap+.131*sniff+.051*sin(lag*.79)+.022*strideSway+.049*sin(seed*2.69+i*2.11);
     f.ears[i].rotation.y=s*max(-.19-.856*s*head.rotation.y,fold);
     f.ears[i].rotation.x=s*(.051*sin(lag*2.1)+.031*strideSway+.068*(1-flap));
-    f.folds[i].rotation.y=s*(-.124+.304*(tail-flap)+.071*cos(lag*1.872)+.021*strideSway);
+    f.folds[i].rotation.y=s*(-.114+.236*(tail-flap)+.071*cos(lag*1.872)+.021*strideSway);
     f.folds[i].rotation.x=s*(.056*sin(lag*2.27)+.065*tail);
     const hem=max(0,cos(beat-.718))**3;
     f.fringes[i].rotation.set(

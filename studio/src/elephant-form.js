@@ -52,229 +52,264 @@ function pinna(m,head,s,young){
   const hinge=m.bone('pinna',head,[1.63,2.75,.376*s]);
   const fold=m.bone('ear tip',hinge,[1.33,2.67,.863*s]);
   const fringe=m.bone('ear fringe',fold,[1.211,2.475,1.031*s]);
-  const width=(young?.852:1.012)*(.917+.134*hash(seed*.473));
-  const depth=(young?.824:1.016)*(.973+.049*hash(seed));
-  const fall=young?.035+.076*hash(seed*1.107):.048+.106*hash(seed*1.107);
-  // Broad forehead attachment, rolled upper lip, scalloped back edge,
-  // and a lower point which hangs loose of the shoulder.
+  // The high rolled margin runs over the shoulder. The lower margin
+  // falls back toward the jaw. Last two columns pin the skin study
+  // to the rim so a nick, crease or patch of mud bends with the ear.
   const shape=[
-    [1.68,2.984,.314],[1.507,3.124,.475],[1.282,3.189,.744],[1.054,3.178,.985],
-    [.812,3.105,1.246],[.597,2.959,1.305],[.516,2.778,1.286],[.566,2.551,1.27],
-    [.683,2.399,1.243],[.884,2.264,1.169],[1.103,2.053,1.039],[1.284,1.875,.918],
-    [1.436,1.761,.788],[1.541,1.756,.684],[1.612,1.856,.556],
-    [1.678,2.019,.471],[1.771,2.253,.451],[1.789,2.498,.38],[1.775,2.917,.298]
+    [1.675,2.954,.285,759,92],[1.545,3.064,.459,619,44],
+    [1.291,3.132,.72,459,33],[1.085,3.118,.933,302,83],
+    [.792,3.054,1.122,159,183],[.593,2.877,1.229,69,316],
+    [.449,2.641,1.247,42,476],[.493,2.426,1.222,66,570],
+    [.628,2.242,1.232,130,662],[.887,2.11,1.201,214,739],
+    [1.04,2.041,1.113,363,836],[1.232,1.899,1.006,507,912],
+    [1.381,1.722,.849,663,969],[1.506,1.745,.72,810,974],
+    [1.61,1.832,.609,873,904],[1.632,2.032,.534,854,775],
+    [1.67,2.271,.501,796,631],[1.695,2.561,.444,764,439],
+    [1.714,2.788,.388,719,276],[1.71,2.908,.321,735,169]
   ];
-  const border=new CatmullRomCurve3(shape.map(p=>V(...p)),true);
-  const n=128,rings=27;
-  const nick=.28+.158*hash(seed*.18);
+  const curve=points=>new CatmullRomCurve3(points,true,'catmullrom',.439);
+  const border=curve(shape.map(([x,y,z])=>V(x,y,z)));
+  const plate=curve(shape.map(([,,,x,y])=>V(x,y,0)));
+  const n=128,rings=27,opening=.89+.172*hash(seed*.473);
+  const drape=hash(seed*4.55),fanAngle=hash(seed+24.44);
+  const notch=.324+.171*hash(seed*.18);
+  const fall=.197*(hash(seed*1.107)-.53);
+  const slope=.151*(hash(seed+.84)-.5);
   for(let j=0;j<=rings;j++){
-    const t=j/rings,edge=smoothstep(t,.74,1);
+    const t=.002+.998*j/rings,edge=smoothstep(t,.841,1);
     const start=m.pos.length/3;
     for(let i=0;i<n;i++){
-      const u=i/n,q=border.getPoint(u);
-      const p=V(1.316,2.584,.744).lerp(q,t);
-      const outside=smoothstep(p.z,.69,1.1);
-      const ripple=.0076*sin(193*u+seed)+.009*cos(273*u)+.019*cos(63*u+seed);
-      const bite=(gauss(129*(u-nick))+.41*gauss(181*(u-nick-.031))+.49*gauss(93*(u-.498-.061*hash(seed))))*(young?.023:.109);
-      const lower=1-smoothstep(p.y,1.79,2.93);
-      const crest=smoothstep(p.y,2.747,3.03);
-      // A heavy sheet hangs from the temple. Long folds converge below
-      // the eye, with a softer secondary curl following the rear margin.
-      const lobe=smoothstep(p.z,.35,.764);
-      const roll=gauss((t-.916)*18)*crest*lobe;
-      const vein=p.z-.44+.326*(p.y-2.527)+.073*sin(p.y*5.28+.71*seed);
-      const heel=1-smoothstep(p.y,1.744,2.219);
-      const drape=(.61*lower+.21+.18*edge)*(1-.72*heel);
-      const pleat=sin(15.3*vein+seed)+.44*sin(28.1*vein+seed*.91+2*p.y);
-      const cup=gauss((p.y-2.64)*2.41)*gauss((p.z-.948)*3.34);
-      const wave=(.55*sin(24*u+seed)+.31*sin(56*u-3*t+seed)+.12*sin(73*u+s))*(1-.68*heel);
-      p.x+=.056*edge*wave+.03*edge*lower+.082*crest*edge+.046*sin(6.51*p.y+seed);
-      p.x+=.051*roll+.051*pleat*drape*lobe-.055*cup;
-      const furrows=.69*sin(28*u+1.57*t+seed)+.31*sin(57*u+t*5.42+seed*.28);
-      p.x+=.078*bite*edge+.061*furrows*edge*lower;
-      p.x+=(.056*gauss((p.z-.55)*16)-.088*gauss((p.z-.679)*14))*(1-.92*heel);
-      p.x+=.033*heel*edge+.024*gauss((t-.952)*31)*lobe;
-      p.y-=.045*crest*edge*edge-.047*roll-.152*bite*edge;
-      p.y=2.731+(p.y-2.731)*depth+outside*edge*ripple-fall*lower-.051*wave*edge;
-      p.z=.376+(p.z-.376)*width+edge*(ripple-bite)*outside-.046*edge*crest;
-      const weight=smoothstep(p.z,.612,1.288);
-      p.z+=.079*lobe+.066*gauss((p.z-.672)*5.41)*smoothstep(p.z,.394,.62);
-      p.z+=.029*pleat*drape+.103*lower;
-      const undulation=sin(4.311*p.y+1.289*seed);
-      p.z+=.143*gauss((p.x-1.583)*10.67)*lobe+.038*undulation*edge;
-      p.x+=.028*gauss((p.z-.71)*6.32)*cos(17.234*p.y+.31*seed);
-      p.y+=.042*edge*crest-.023*undulation*lower;
-      p.x-=.065*edge*lower*lobe;
-      if(young)p.y-=.091*lower;
-      p.z+=.099*lower*(1-smoothstep(p.x,1.43,1.78))*(1-smoothstep(p.y,1.77,2.11));
-      // Curl over the scapula without letting the shoulder penetrate
-      // the thin lower membrane when the outer ear lags a head turn.
-      p.z+=.186*(1-smoothstep(p.x,1.033,1.571))*smoothstep(p.z,.39,.743);
-      // Gather the sheet into a long fold below the rolled crest.
-      // Pin the top to the temporal ridge and leave the lower lobe free.
-      const high=gauss((p.y-2.96+.207*(p.z-.61)+.029*wave)*12);
-      const line=p.x-1.459+.328*(p.y-2.424)-.041*sin(p.y*7.6+seed);
-      const valley=gauss(line*14)*(1-.35*lower);
-      const ridge=gauss((line-.119)*12.8);
-      const crimp=lobe*(.052*ridge-.066*valley+.039*high-.029*cup+.02*pleat*drape);
-      p.x+=crimp-.052*edge*outside;
-      p.z+=crimp+.019*wave*edge+.04*roll;
-      p.y-=.052*lower*outside+.045*edge*weight+.014*wave*lower;
-      p.y+=.111*heel*outside+.154*lower*weight*edge;
-      const loose=(1-smoothstep(p.y,1.998,2.73))*smoothstep(t,.25,.95);
+      const u=i/n;
+      const p=V(1.135,2.544,1.049).lerp(border.getPoint(u),t);
+      const centre=1-smoothstep(t,.15,.87);
+      p.z+=centre*(1.04-.712*(p.x-1.135)-.137*(p.y-2.544)-p.z);
+      const tex=V(446,486,0).lerp(plate.getPoint(u),t);
+      const lower=1-smoothstep(p.y,1.76,2.74);
+      const free=smoothstep(p.z,.433,.912);
+      const bite=(gauss(193*(u-notch))+.43*gauss(179*(u-notch-.039))+.46*gauss(220*(u-.542-.038*hash(seed))))*(young?.012:.067);
+      const worn=edge*free*(.006*sin(265*u+seed)+.011*cos(108*u+seed)-bite);
+      const crest=smoothstep(p.y,2.834,3.12);
+      const roll=crest*(gauss((t-.831)*11)-.58*gauss((t-.643)*11));
+      // A single heavy fold from the root of the ear, and much
+      // slighter fan folds radiating toward the unsupported hem.
+      const axis=p.x-1.511-.087*drape+(.162+.224*fanAngle)*(p.y-2.47)+.026*sin(6.*p.y+seed);
+      const furrow=gauss(axis*17)*(1-.74*lower);
+      const ridge=gauss((axis+.129)*13)*(1-.36*lower);
+      const ribs=sin(29*u+1.9*t+seed)+.41*cos(53*u-3.44*t+seed);
+      const ripple=free*t*t*(.71*lower+.29)*(.031*ribs+.055*sin(12*u+seed));
+      const beat=gauss((p.x-1.283+.223*(p.y-2.01))*17.9)*lower;
+      const crease=(.019+.017*drape)*ridge-(.021+.018*drape)*furrow;
+      const bulge=.093*roll+crease+.76*ripple-.025*beat;
+      p.x+=.71*bulge-.93*worn+slope*lower;
+      p.z+=.8*bulge+.62*worn+.052*lower+.093*free;
+      p.y+=.029*roll+lower*fall+(.69-1.69*lower)*worn+.011*ribs*edge*free;
+      p.x+=.011*crest*edge;
+      p.z-=.021*crest*edge;
+      // A shallow dish below the rolled rim. Stagger the low point
+      // between the ears so the large shadows sweep at different angles.
+      const rib=p.x-.798-.27*(fanAngle-.5)-(.176+.318*drape)*(p.y-2.407);
+      p.z+=.014*free*gauss(rib*8.6);
+      p.y-=.081*free*lower*gauss((p.x-1.136)*3.6);
+      p.x+=.050*lower*free*sin(8.31*p.y+seed);
+      p.y+=.055*free*gauss((p.x-.944)*6.53)*(1-.71*lower);
+      p.z=.376+(p.z-.376)*opening;
+      if(young){
+        p.x+=.161*(1.67-p.x);
+        p.y+=.186*(2.7-p.y)-.071*lower;
+        p.z-=.081*free;
+      }
+      const weight=smoothstep(p.z,.577,1.382),fixed=1-smoothstep(p.z,.355,.575);
+      const loose=(1-smoothstep(p.y,1.783,2.726))*smoothstep(t,.25,.95);
       p.z*=s;
-      const color=skin.clone().lerp(warm,.14+.23*lower).lerp(rim,edge*.38).lerp(scuff,8*bite);
-      const pigment=.754+.27*lobe+.157*crest+.04*pleat+.113*roll-.148*cup
-        -.175*gauss((t-.731)*19)*crest+.146*edge*crest-.088*edge*lower
-        +lobe*(.119*ridge-.212*valley+.076*high);
-      // Store the taper on the existing ear attribute. This follows
-      // the moving silhouette even when the outer rim curls inwards.
-      m.skin(p,color,4+.5*edge,fold,weight,hinge,pigment);
+      const color=skin.clone().lerp(warm,.14+.23*lower).lerp(rim,edge*.27).lerp(scuff,5*bite);
+      const pigment=.961+.045*free+.052*roll-.086*furrow+.055*ridge;
+      m.skin(p,color,4+.5*edge,fold,weight,hinge,pigment,tex.x/1536,1-tex.y/1024);
       const k=m.weights.length-4;
       m.weights[k]=weight*(1-loose);
+      m.weights[k+1]=1-weight-fixed;
       m.weights[k+2]=weight*loose;
       m.joints[k+2]=fringe.slot;
+      m.weights[k+3]=fixed;
+      m.joints[k+3]=head.slot;
     }
     if(j)join(m,start,n,s>0);
+  }
+  // Roll the cut edge away from the viewer. The thin, dark edge
+  // should be visible at grazing angles as the fan beats forward.
+  const last=m.pos.length/3-n;
+  for(const [depth,inset] of [[.009,.001],[.018,.014],[.022,.026]]){
+    const start=m.pos.length/3;
+    for(let i=0;i<n;i++){
+      const v=last+i,k=3*v;
+      const p=V(m.pos[k],m.pos[k+1],m.pos[k+2]);
+      const lip=.68+.64*smoothstep(p.y,2.726,3.128);
+      p.lerp(V(1.135,2.544,s*1.045),inset*lip);
+      p.x-=.631*depth*lip;p.z-=s*.784*depth*lip;
+      m.skin(p,rim,4.5,hinge,1,null,.73,m.uv[2*v],m.uv[2*v+1]);
+      for(let j=0;j<4;j++){
+        m.weights[4*(start+i)+j]=m.weights[4*v+j];
+        m.joints[4*(start+i)+j]=m.joints[4*v+j];
+      }
+    }
+    join(m,start,n,s>0);
   }
   return {hinge,fold,fringe};
 }
 
 function eye(m,head,s,young){
-  // Closely spaced wrinkles are part of the face. The visible opening
-  // is almond-shaped, with a fine upper lid folded over the globe.
-  const x=2.03,y=2.505,z=.411;
+  // A dark globe behind two heavy lids. Feather their outer rings
+  // back into the hollow below the brow, then hang the lashes from
+  // the lid so that all three move together when the elephant blinks.
+  const x=2.03,y=2.438,z=.408;
   const lid=m.bone('lid',head,[x,y,s*z]);
-  const size=young?.969:.852;
-  const point=(u,h,d)=>V(x+.72*u+.64*d,y+h+.205*u,s*(z-.64*u+.72*d));
-  const n=38;
+  const size=young?1.021:.924;
+  const point=(u,h,d)=>V(x+.921*u+.39*d,y+h-.077*u,s*(z-.39*u+.921*d));
+  const n=36;
   const levels=[
-    [.005,-.010,0x120e0c],[.188,.001,0x181515],[.275,.002,0x554131],
-    [.342,-.004,0x422e25],[.388,.004,0x493b32],[.53,.007,0x716153],
-    [.649,-.002,0x5b4c41],[.856,-.001,0x796d60],[1.097,-.038,0x7e746b]
+    [.003,.008,0x170f0d],[.173,.008,0x1a120e],[.271,.004,0x593921],
+    [.351,.001,0x2e1f18],[.384,.008,0x372b25],[.476,.013,0x66564a],
+    [.564,.005,0x4e4138],[.812,.013,0x806f60],[1.051,-.025,0x776a5e]
   ];
   levels.forEach(([r,d,c],k)=>{
     const off=m.pos.length/3;
     for(let i=0;i<n;i++){
       const a=tau*i/n,h=sin(a),u=cos(a);
-      const pinch=1-.24*abs(u)*(1-smoothstep(r,.21,.94));
-      const f=.018*h*gauss((r-.57)*5);
-      const p=point(.132*u*r*size,.066*h*r*pinch*size,d+f+.003*sin(3*a));
-      const w=1-smoothstep(r,.31,.81);
-      m.skin(p,new Color(c),k<4?-2:2,lid,w,head,.907+.11*h);
+      const pinch=1-.314*abs(u)*(1-smoothstep(r,.31,.93));
+      const fold=.014*h*gauss((r-.678)*6);
+      const p=point(.123*u*r*size,.062*h*r*pinch*size,d+fold+.002*sin(3*a));
+      m.skin(p,new Color(c),k<4?-2:2,lid,1-smoothstep(r,.34,.81),head,.885+.11*h);
     }
     if(k)join(m,off,n,s<0);
   });
-  const spec=point(.004,.0065,.012);
-  m.oval(lid,0xcbd2d2,...spec.toArray(),.0058,.0042,.0042,0,7,-3);
-  // Fine, sparse lashes, lit at the tip. Close the upper lid with them.
-  for(let i=-11;i<=11;i++){
-    const r=i/11,v=hash(i+2.723*s),u=r*.034*size;
-    const h=.009+.014*(1-r*r),reach=.014+v*.021;
-    const p=point(u,h,.011),tip=point(u-.004+.008*r,h+.014*v,reach+.009);
-    const tint=new Color(i%3?0x372a22:0x251e18);
+  const spec=point(.004,.0057,.0107);
+  m.oval(lid,0xafa99f,...spec.toArray(),.0043,.0024,.0028,0,7,-3);
+  for(let i=-12;i<=12;i++){
+    const r=i/12,v=hash(i+2.723*s),u=r*.043*size;
+    const h=.008+.012*(1-r*r),reach=.017+v*.019;
+    const p=point(u,h,.009),tip=point(u-.005+.011*r,h-.01*v,reach+.007);
+    const tint=new Color(i%3?0x382a21:0x281d16);
     const k=m.pos.length/3;
-    for(const q of [p,point(u+.0029,h,.013),tip])m.skin(q,tint,-1,lid,.94,head,.96);
+    for(const q of [p,point(u+.0026,h,.011),tip])m.skin(q,tint,-1,lid,.94,head,.96);
     m.indices.push(k,k+1,k+2);
   }
-  // A ridge integrated into the orbital fold, well above the opening.
-  m.sweep([[1.845,2.61,s*.389,.007,.014],[1.946,2.623,s*.426,.046,.039],
-    [2.033,2.619,s*.379,.049,.038],[2.109,2.597,s*.311,.048,.028],
-    [2.159,2.555,s*.241,.009,.01]],head,2,0x817468,-.173,14,3);
   return lid;
 }
 
 function tusk(m,head,s){
   const main=hash(3.54*m.seed+1),side=hash(m.seed+4.03*s);
   const worn=hash(8.446*m.seed+4*s);
-  const length=(.728+.621*main+.128*side)*(worn>.91?.862:1);
-  const curve=-.053+.166*hash(m.seed+.563)+.083*side;
-  const offset=.154+.133*hash(m.seed+7.368)+.085*(side-.5);
-  const radius=.069+.029*main+.007*side;
-  const tip=.008+.014*hash(m.seed+1.633*s)+(worn>.91?.016:0);
-  const n=22,base=new Color(0x7d6952),end=new Color(0xeadcc5);
-  // Tangents follow the falling then rising ivory to keep a circular
-  // cross section. Two tusks never have exactly the same length.
-  for(let i=0;i<=33;i++){
-    const t=i/33,first=m.pos.length/3;
-    const x=1.945+t*length;
-    const y=2.18-.966*t+.512*t*t+curve*t**3;
-    const z=s*(.251+offset*t-(.102+.073*side)*t**4);
-    const dy=-.966+1.024*t+3*curve*t*t;
-    const sideAxis=V(-dy,length,0).normalize();
-    const mid=V(x,y,z);
-    const r=(radius*(1-t)**.79+tip*t)*(1-.958*smoothstep(t,.958,1));
-    for(let j=0;j<n;j++){
-      const a=tau*j/n;
-      const q=mid.clone().addScaledVector(sideAxis,r*cos(a));
-      q.z+=r*sin(a);
-      const c=base.clone().lerp(end,smoothstep(t+.033*sin(3*a+s),.178,.471));
-      m.skin(q,c,-1,head,1,null,.868+.145*cos(a)+.047*sin(a*8+2*t)+.028*sin(91*t)+.04*cos(57*t+a*2));
+  const length=(.827+.413*main+.132*side)*(worn>.91?.87:1);
+  const curve=.046+.118*hash(m.seed+.563)+.039*side;
+  const offset=.251+.104*hash(m.seed+7.368)+.048*(side-.5);
+  const radius=.063+.026*main+.004*side;
+  const tip=.007+.007*hash(m.seed+1.633*s)+(worn>.91?.014:0);
+  const n=24,base=new Color(0x795733),end=new Color(0xdbccab);
+  // The upper lip and the stained root of the ivory follow the
+  // same falling arc. Taper the exposed end into a polished cap.
+  for(const lip of [true,false]){
+    const count=lip?12:35;
+    for(let i=0;i<=count;i++){
+      const u=i/count,t=lip?.232*u:u;
+      const x=1.928+length*t*(.735+.265*t);
+      const y=2.19-1.35*t+.673*t*t+curve*t**3;
+      const z=s*(.292+offset*t-(.116+.062*side)*t**4);
+      const axis=V(1.35-1.346*t-3*curve*t*t,length*(.735+.53*t),0).normalize();
+      const first=m.pos.length/3;
+      const r=lip?.136-.059*u-.025*u**7:(radius*(1-t)**.835+tip*t)*(1-.98*u**84);
+      for(let j=0;j<n;j++){
+        const a=tau*j/n;
+        const size=r*(1+.022*cos(3*a+side)+.009*sin(6*a+s*t));
+        const q=V(x,y,z).addScaledVector(axis,size*cos(a));
+        q.z+=size*sin(a);
+        if(lip){
+          q.z-=s*(.058*(1-u)**2+.015*(1-u));
+          q.y+=.012*sin(a*2+s)*u**3;
+          q.x+=.01*cos(a*2-s)*u**4;
+          m.skin(q,warm,1.35,head,1,null,.921-.24*u**4+.073*cos(a),u,sin(a));
+        }else{
+          const c=base.clone().lerp(end,smoothstep(t+.039*sin(3*a+s),.205,.502));
+          m.skin(q,c,-5,head,1,null,.918+.08*cos(a)+.035*sin(a*8+2*t),u,sin(a));
+        }
+      }
+      if(i)join(m,first,n);
     }
-    if(i)join(m,first,n);
   }
 }
 
-
-function skull(m,b,young){
-  const start=m.pos.length/3;
-  m.sweep([
-    [.58,2.295,0,.328,.39,0],[1.012,2.384,0,.612,.652,.08],
-    [1.284,2.46,0,.681,.573,.36],[1.542,2.495,0,.698,.561,.79],
-    [1.773,2.545,0,.695,.581,.991],[1.929,2.513,0,.653,.501],
-    [2.031,2.485,0,.595,.453],[2.124,2.46,0,.517,.373],
-    [2.21,2.465,0,.358,.27],[2.287,2.448,0,.274,.18],[2.317,2.434,0,.097,.072],
-    [2.335,2.433,0,.004,.006]
-  ],b.head,2,0x877e72,0,48,5,b.body);
-  for(let j=start;j<m.pos.length/3;j++){
-    const k=j*3,x=m.pos[k],y=m.pos[k+1],z=m.pos[k+2],d=abs(z);
-    const orbit=gauss((x-2.036)*9.38)*gauss((y-2.502)*13.31);
-    const temple=gauss((x-1.886)*8.63)*gauss((y-2.778)*5.13);
-    const cheek=gauss((x-1.954)*8)*gauss((y-2.26)*6);
-    const ridge=gauss((x-2.02)*9)*gauss((y-2.659)*11);
-    const dome=smoothstep(y,2.75,3.18);
-    const root=smoothstep(x,1.26,1.81);
-    const brow=gauss((y-2.684+.14*(x-2))*8.57)*gauss((x-2.067)*6.18);
-    const bridge=gauss(d*5.43)*gauss((x-2.17)*4.16);
-    const occ=1-.223*orbit-.17*temple-.112*brow;
-    const lift=young?-.042:-.062;
-    const cap=gauss((x-1.715)*5.32)*gauss(d*3.35);
-    const notch=gauss((x-1.47)*6.94)*gauss((y-2.609)*3.57);
-    const slope=gauss((x-2.086)*7.44)*gauss((y-2.841)*6.26);
-    m.pos[k]+=.038*gauss((y-2.83)*8)*gauss(d*6)*root-.067*brow+.071*bridge-.017*slope;
-    m.pos[k+1]+=root*dome*(lift+.046*cap+.036*sin(d*7.92)-.042*slope+.018*sin(17*x+m.seed));
-    m.pos[k+2]*=1-.164*orbit-.183*temple+.197*cheek+.146*ridge+.164*dome*root+.053*brow-.063*notch;
-    m.zone[k+2]*=occ;
-    // A hard crown flanked by temple hollows, and a less hollowed
-    // profile on a calf. Carry the bulge of the jowl back to the fan.
-    m.pos[k+2]*=1+(young?.074:.047)*root*gauss((y-2.247)*5.36)*gauss((x-1.782)*6.84);
-    m.pos[k+1]+=.054*dome*gauss((x-1.933)*9.7)*root;
-    if(young)m.pos[k+2]*=1+.085*dome*root;
-    m.pos[k+1]-=.033*gauss((x-1.867)*4.4)*gauss((y-1.907)*6.9);
-    m.pos[k]+=(.031+.01*sin(16.8*y))*gauss((x-2.142)*7.13)*dome;
-  }
-  for(const s of [-1,1]){
-    // The bulge above the ivory belongs to the skull, and narrows
-    // into the base of the tusk. Calves have no exposed ivory.
-    if(young)continue;
-    const r=1.071;
-    m.sweep([[1.774,2.307,s*.238,.137,.146],[1.926,2.231,s*.259,.169*r,.139*r],
-      [2.034,2.142,s*.267,.143*r,.113*r],[2.123,2.034,s*.275,.104*r,.091*r],
-      [2.15,2.034,s*.288,.061*r,.062*r],[2.151,2.028,s*.29,.012,.019]],
-    b.head,2,0x817365,-.746,18,3);
+// One surface from the crown down to the tip. Each horizontal section
+// gives the height, back and front of the skull and its half-width.
+// Under the chin the sections contract onto the fifth trunk joint.
+function skull(m,b,young,joints,n){
+  const profile=[
+    [3.094,1.534,1.542,.003],[3.087,1.443,1.692,.171],
+    [3.053,1.244,1.969,.344],[2.967,1.03,2.087,.463],
+    [2.821,.906,2.191,.541],[2.652,.865,2.287,.56],
+    [2.521,.898,2.34,.531],[2.438,.942,2.377,.518],
+    [2.359,.987,2.41,.51],[2.219,1.068,2.46,.473],
+    [2.081,1.203,2.471,.399],[1.972,1.344,2.455,.339],
+    [1.907,1.584,2.442,.275],[1.881,1.901,2.435,.202],
+    [1.841,2.018,2.427,.183],[1.777,2.052,2.418,.171]
+  ];
+  const loft=pts=>new CatmullRomCurve3(pts,false,'catmullrom',.42);
+  const contour=loft(profile.map(([y,x,front])=>V(x,y,front)));
+  const width=loft(profile.map(([,,,r])=>V(r,0,0)));
+  const rows=(profile.length-1)*4;
+  for(let j=0;j<rows;j++){
+    const t=j/rows,{x:back,y,z:front}=contour.getPoint(t);
+    const r=width.getPoint(t).x,start=m.pos.length/3;
+    for(let i=0;i<n;i++){
+      const a=tau*i/n,dx=cos(a),dz=sin(a);
+      const x=back+.5*(1+dx)*(front-back),z=abs(r*dz);
+      const eye=gauss((x-2.03)*12.95)*gauss((y-2.438)*19.47);
+      const temple=gauss((x-1.878)*7.64)*gauss((y-2.692)*6.37);
+      const cheek=gauss((x-1.88)*5.73)*gauss((y-2.191)*7.14);
+      const brow=gauss((x-2.037)*7.6)*gauss((y-2.537-.104*(x-2.01))*18);
+      const channel=gauss((x-1.751+.205*(y-2.61))*28)*gauss((y-2.567)*3.217);
+      const dome=smoothstep(y,2.763,3.074),bridge=gauss((x-2.268)*5.644)*gauss(z*5.26);
+      const bone=gauss((x-2.151-.29*(2.504-y))*14.47)*gauss((y-2.39)*5.37);
+      const flank=smoothstep(z,.128,.369);
+      const groove=gauss((x-2.139+.354*(y-2.354))*23.21)*gauss((y-2.266)*6.13);
+      const cheekbone=.156*cheek+.103*brow-.129*eye-.159*temple-.075*channel-.138*bone-.087*groove;
+      const q=V(x+.016*bridge-.028*temple,y,r*dz*(1+cheekbone));
+      // A flatter bony forehead gives way to the ribbed muscular bridge.
+      const base=smoothstep(x,2.193,2.401)*(1-smoothstep(y,2.4,2.611));
+      const fold=y-.22*z+.012*sin(14.3*z+3.856*y);
+      q.x+=base*(.032*gauss((z-.11)*16)-.019*flank+.008*sin(77.*fold)+.003*sin(97.*fold+.109));
+      q.z*=1-.104*base*flank;
+      q.z*=1+.049*gauss((x-1.63+.247*(y-2.33))*14);
+      q.z*=1+dome*(young?.126:.041);
+      q.y+=dome*(.014*sin(9.6*z)-.043*gauss((x-1.387)*6)-.042*smoothstep(x,1.76,2.104)+(young?.111:0));
+      q.x+=dome*(.027*gauss((x-1.995)*9)+.018*gauss(z*4.3));
+      q.z*=1-.036*gauss((x-1.784+.149*(y-2.64))*29)*smoothstep(y,2.21,2.88);
+      q.y-=.119*gauss((x-1.664)*5.314)*gauss((y-1.912)*9.7);
+      // Near the neck the skin stays with the shoulder. The moving
+      // bridge follows two trunk links, eased back onto the head at
+      // the cheeks. The first free trunk ring is fully articulated.
+      const neck=1-smoothstep(x,.948,1.608);
+      const trunk=(1-smoothstep(y,1.776,2.574))*smoothstep(x,1.608,2.039);
+      const root=1-smoothstep(x,1.815,2.17);
+      const link=MathUtils.clamp(5-(y-1.777)/.213-1.36*root*smoothstep(y,1.775,1.942),1,5);
+      const joint=Math.min(4,Math.floor(link)),f=link-joint;
+      const part=2+smoothstep(trunk,.33,.972)*smoothstep(x,1.95,2.09);
+      m.skin(q,skin,part,b.head,1-neck-trunk,b.body,.98-.19*eye-.083*channel-.074*temple,link/16,dx);
+      const k=m.weights.length-4;
+      m.weights[k+1]=neck;
+      m.joints[k+2]=joints[joint].slot;m.weights[k+2]=trunk*(1-f);
+      m.joints[k+3]=joints[joint+1].slot;m.weights[k+3]=trunk*f;
+    }
+    if(j)join(m,start,n);
   }
 }
 
 export function elephant(m,b,young,hide){
   const ears=[],folds=[],fringes=[],eyes=[];
-  skull(m,b,young);
   for(const s of [-1,1]){
     const {hinge,fold,fringe}=pinna(m,b.head,s,young);
     ears.push(hinge);folds.push(fold);fringes.push(fringe);
     eyes.push(eye(m,b.head,s,young));
     if(!young)tusk(m,b.head,s);
   }
-  const trunk=proboscis(m,b.head,hide);
+  const trunk=proboscis(m,b.head,hide,(joints,n)=>skull(m,b,young,joints,n));
   return {ears,folds,fringes,eyes,...trunk};
 }
 
@@ -299,13 +334,20 @@ export function barrel(m,body,hide,calf){
     const top=smoothstep(y,2.42,3.019);
     const shoulder=gauss((x-.691)*2.18)*gauss(z*1.83);
     const spine=gauss(z*7.3)*gauss((x+.11)*.72);
-    m.pos[j+1]+=top*(.024*shoulder+.038*spine-.013*rr+.084*flank);
+    m.pos[j+1]+=top*(.024*shoulder+.038*spine-.016*rr+.067*flank);
     const ahead=smoothstep(x,.33,.92),bottom=(1-smoothstep(y,1.01,2.12))*smoothstep(y,.71,1.01);
     const arm=gauss((x-.587-.158*(y-1.4))*8.6)*gauss((y-1.644)*1.67);
     const crease=gauss((x+1.066+.133*(y-1.82))*10)*gauss((y-1.58)*1.66);
-    m.pos[j+1]+=bottom*(.139*ahead+.054*rr-.063*flank);
+    m.pos[j+1]+=bottom*(.101*ahead+.048*rr-.031*flank);
+    // The last rib and the elbow form shallow ridges on either
+    // side of a narrow seam. Let the upper arm read separately
+    // from the barrel even at full extension.
+    const axilla=gauss((x-.637+.18*(1.51-y))*10.1)*gauss((y-1.413)*3.37);
+    const groin=gauss((x+.938+.161*(1.64-y))*11.38)*gauss((y-1.354)*3.03);
+    const inner=1-smoothstep(abs(z),.127,.509);
+    m.pos[j+1]+=.072*axilla+.055*groin+.036*inner*ahead*bottom;
     const young=calf?1:0;
-    m.pos[j+1]+=top*(.018*rr+.046*(sway-.29)*flank+.049*young*flank);
+    m.pos[j+1]+=top*(.027*rr+.141*(sway-.46)*flank+.073*young*flank);
     m.pos[j+1]+=young*bottom*(.015*rr-.082*flank)+.046*top*young;
     const mid=smoothstep(y,.97,1.945);
     const fold=(x-.557-.172*(y-1.56)+.11*(y-1.701)**2);
@@ -313,7 +355,7 @@ export function barrel(m,body,hide,calf){
     const muscle=gauss((fold-.23)*6.7)*gauss((y-1.79)*1.49);
     const flankSkin=gauss((x+.868+.407*(y-1.46))*15)*gauss((y-1.651)*2.03);
     m.pos[j+2]=z*(1+mid*(.029*rr+.041*scapula+.042*flank*young)-.048*arm-.044*crease
-      -.048*socket+.069*muscle-.029*flankSkin);
+      -.054*socket+.078*muscle-.039*flankSkin-.057*axilla-.035*groin);
     // Compress the soft underside into a flat contact patch. Resolution
     // of the body volume alone would otherwise leave the pad domed.
     if(y<.17)m.pos[j+1]=Math.max(.003,y-.041*(1-smoothstep(y,.039,.17)));
@@ -323,7 +365,8 @@ export function barrel(m,body,hide,calf){
       const wrist=gauss((y-.84)*9.31)-.49*gauss((y-.729)*39);
       const cuff=gauss((y-.395)*21)-.73*gauss((y-.322)*28);
       const centre=x>0?.954:-1.279;
-      const delta=(.042*wrist+.043*cuff)*low;
+      const band=.022*gauss((y-.64-.03*x)*36)-.016*gauss((y-.611-.03*x)*34);
+      const delta=(.063*wrist+.073*cuff+band)*low;
       m.pos[j]+=delta*(x-centre);
       m.pos[j+2]+=delta*(z-(z>0?.405:-.405));
     }
@@ -358,7 +401,7 @@ export function switchTail(m,body,young) {
     const off=m.pos.length/3;
     for(let j=0;j<4;j++){
       const t=j/3,w=.0055*(1-.92*t);
-      const q=V(p.x+.096*t*(v-.59)-.021*t*t,p.y-(.113+.143*v)*t,p.z+side*(.014+.058*u)*t*(1.67-t));
+      const q=V(p.x+.096*t*(v-.59)-.021*t*t,p.y-(.113+.143*v)*t,p.z+side*(.014+.044*u)*t*(1.67-t));
       for(let k=0;k<2;k++)m.skin(V(q.x+(k?1:-1)*w,q.y,q.z+(k?1:-1)*w*side),colour,-1,chain[8],u+(1-u)*t,chain[7],.63+.31*t);
       if(j){
         const n=off+j*2;m.indices.push(n-2,n-1,n,n,n-1,n+1);
@@ -374,11 +417,11 @@ export function swat(chain,t,phase,step,stride,young,rush=0){
     const time=period-.147*i;
     const throwOut=max(0,cos(time+.44*cos(.382*time)))**5;
     const ease=sin(.42+u*PI*.73);
-    const sway=.027*stride*sin(step-.282*i)+.051*sin(2.7*time+phase*.23);
+    const sway=.022*stride*sin(step-.282*i)+.035*sin(2.7*time+phase*.23);
     const direction=sin(.592*time-.14*i);
-    chain[i].rotation.x=(sway+.307*throwOut*direction)*ease;
-    chain[i].rotation.z=ease*(-.027-.116*throwOut-.028*sin(time*1.57)+.063*u
-      -rush*(.065+.021*sin(2*step-.38*i)));
+    chain[i].rotation.x=(sway+.158*throwOut*direction)*ease;
+    chain[i].rotation.z=ease*(-.024-.064*throwOut-.021*sin(time*1.57)+.049*u
+      -rush*(.039+.017*sin(2*step-.38*i)));
     chain[i].rotation.y=.045*sin(time*1.83);
   }
 }

@@ -31,19 +31,21 @@ export function treelineCamera(ctx,aspect,a,b,sec){
     const reach=ramp(.93,4.29),release=ramp(7.47,9.74),wide=ramp(11.42,14.71);
     const close=reach*(1-wide),look=release*(1-wide);
     const bite=tree.rest??{x:3.12,y:3.67};
-    const x=mix(1.42,bite.x-.31,close)-1.43*look;
-    // Look up just above the twig so the second giraffe stays clear
-    // of the close-up while the shoot bends down and springs back.
-    const y=mix(2.36,bite.y+.28-.09*(a.browse?.pull||0),close)+.56*look;
-    const height=(5.92-4.27*close-.41*look)*size;
-    return frame(tree,[4.5,-10.3],localSpot(tree,x*size,-.24*look),tree.height+y*size,
-      height,(5.86-3.84*close-.50*look)*size,1.37);
+    const x=mix(1.42,bite.x-.531,close)-1.21*look;
+    // A high sightline keeps the distant grass behind the face. Give
+    // the poll room while the giraffe lowers its head, then follow the
+    // moving tip. Keep the lens clear of the near side of the canopy.
+    const lower=.193*(1-ramp(3.36,4.99));
+    const y=mix(2.36,bite.y+.29+lower-.097*(a.browse?.pull||0),close)+.565*look;
+    const height=(5.92-4.81*close+.068*look)*size;
+    return frame(tree,[3.59,-9.43],localSpot(tree,x*size,-.06*look),tree.height+y*size,
+      height,(5.86-4.36*close-.29*look)*size,3.91);
   }
 
   // The tip below the fork is visible before the eyes. Ease back as
   // the cat rises, leaving the landing in view throughout the jump.
   const tree=branches[a.tree],base=ctx.height(tree.x,tree.z),fork=base+forkHeight;
-  const face=ramp(.71,4.26),rise=ramp(6.61,9.65),down=ramp(10.54,13.34),land=ramp(13.79,15.47);
+  const face=ramp(2.62,5.11),rise=ramp(6.61,9.65),down=ramp(10.54,13.34),land=ramp(13.79,15.47);
   const tight=face*(1-rise);
   const focus=localSpot(tree,1.56+.81*face,.059);
   const lead=.33+.43*ramp(7.53,12.54)-.5*land;
@@ -51,7 +53,7 @@ export function treelineCamera(ctx,aspect,a,b,sec){
   // Keep the forepaws larger against the leaves until she springs.
   // Follow them down without moving the observer or the landing point.
   const hold=down*(1-ramp(13.42,14.72));
-  const y=mix(fork-.09+.47*face+.11*rise-1.67*down,ctx.height(a.x,a.z)+.49,land)+.84*hold;
-  return frame(tree,[7.85,7.25],target,y,1.73-1.09*tight+3.24*down-3.36*land-1.14*hold,
-    2.57-1.77*tight+1.02*down-1.56*land-.54*hold,1.57);
+  const y=mix(fork+.033+.286*face+.163*rise-1.67*down,ctx.height(a.x,a.z)+.49,land)+.84*hold;
+  return frame(tree,[7.85,7.25],target,y,1.395-.79*tight+3.24*down-3.36*land-1.14*hold,
+    2.338-1.5*tight+1.02*down-1.56*land-.54*hold,2.92);
 }

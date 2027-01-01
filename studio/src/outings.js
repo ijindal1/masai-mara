@@ -52,7 +52,7 @@ const images={
  reports:'replay-cubs',lastMiles:'gate',fullRoad:'visit-day',leaving:'gate',base:'visit-camp',
  wild7:'animal-lion',wild2:'animal-elephant',wild6:'animal-giraffe',
  wild13:'animal-wildebeest',wild0:'animal-hippo',
- 'report-reeds':'animal-crocodile','report-whoop':'animal-hyena','report-stripes':'animal-zebra'
+ 'report-reeds':'animal-crocodile','report-whoop':'animal-hyena'
 };
 export function coverFor(id){
  const take=id.startsWith('find-')?id.replace('find-','animal-'):id.replace('report-','replay-');
