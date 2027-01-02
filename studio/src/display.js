@@ -9,13 +9,15 @@ export function setupDisplay(renderer,small,optics){
   const dialog=document.getElementById('instructions');
   const gl=renderer.getContext();
   const maxSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
-  const density=small?[1,1,.84,.76]:[1.36,1,.84,.76];
-  const pixels=small?[1150000,1150000,850000,660000]:[2860000,1800000,1450000,1250000];
+  // Preserve some high-DPI detail at a steady 30 Hz. A struggling
+  // device can still shed samples and reach the same Smooth budget.
+  const density=small?[1.36,1.1,.84,.76]:[1.36,1.22,.94,.76];
+  const pixels=small?[1150000,950000,850000,660000]:[2860000,2230000,1450000,1250000];
   let width,height,level=0,mode='auto',controls;
   const rate=frameRate(next=>{
     const previous=level,before=ratio(mode);
     level=next;
-    if(width&&height&&(ratio(mode)!==before||previous===3||next===3))resize(width,height);
+    if(width&&height&&(ratio(mode)!==before||previous===3||next===3||(!small&&(previous===0||next===0))))resize(width,height);
   });
   try{
     const saved=tripStorage.getItem(key);
@@ -55,7 +57,7 @@ export function setupDisplay(renderer,small,optics){
     width=w;height=h;
     renderer.setDrawingBufferSize(w,h,ratio(mode));
     // Use single-sample colour and depth only at the smoothest setting.
-    optics?.smooth(mode==='performance'||(mode==='auto'&&level===3));
+    optics?.smooth(mode==='performance'||(mode==='auto'&&level===3),mode==='auto'&&level>0);
     readout();
   }
   function lower(){if(mode==='auto')rate.lower()}

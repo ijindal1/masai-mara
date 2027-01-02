@@ -191,7 +191,7 @@ export function campCamera(renderer,small){
             float cover=.73*cloudNoise(q)+.27*cloudNoise(q*3.1+7.7);
             float shade=smoothstep(.37,.84,cover)*(1.-smoothstep(560.,1520.,front));
             c*=mix(vec3(1.06,1.04,1.02),vec3(.735,.791,.864),shade*.83);
-            float veil=.042*smoothstep(8.,102.,front)+.095*smoothstep(86.,740.,front);
+            float veil=.014*smoothstep(38.,165.,front)+.063*smoothstep(160.,810.,front);
             vec3 air=mix(vec3(.58,.46,.32),vec3(.41,.51,.64),smoothstep(83.,470.,front));
             c=mix(c,air,veil*(1.-smoothstep(970.,1550.,front)));
           }
@@ -206,8 +206,8 @@ export function campCamera(renderer,small){
         float support=mix(1.,farAO,veld*(1.-longer));
         float detail=1.-.894*smoothstep(.007,.21,edge);
         float ao=support<.003?0.:occlusion(front)*support*detail;
-        // A very small optical low pass rolls off subpixel contrast.
-        // Apply the residual only so it never cancels exposure or DOF.
+        // Keep fine texture on sunlit surfaces without sharpening depth
+        // edges (grass, hair, silhouettes) or amplifying defocused areas.
         if(front>2.2&&front<350.){
           vec2 tap=pixel*.438;
           vec3 l=texture2D(frame,st-tap).rgb;
@@ -219,7 +219,9 @@ export function campCamera(renderer,small){
           float spread=length(abs(l-r)+abs(a-b));
           float w=smoothstep(2.2,5.,front)*(1.-smoothstep(120.,350.,front));
           w*=mix(.096,.363,1.-detail)*(.77+.23*smoothstep(.03,.35,spread));
-          c+=clamp(mean-centre,-.169,.169)*w*(1.-.96*longer);
+          float inFocus=1.-smoothstep(.65,1.6,abs(1./front-texture2D(adaptation,vec2(.5)).g)*aperture);
+          float textureGain=.22*detail*veld*inFocus*(1.-smoothstep(45.,145.,front));
+          c+=clamp(mean-centre,-.065,.065)*(w*(1.-.96*longer)*(1.-.75*veld)-textureGain);
         }
         c*=1.-ao*vec3(.94,1.,1.03);
         // Subtle highlight bleed from practical lamps and bright openings.
@@ -231,7 +233,7 @@ export function campCamera(renderer,small){
           bloom+=clamp(bright-.76,0.,2.);
           v=mat2(-.737,.676,-.676,-.737)*v;
         }
-        c+=bloom*(.008+.018*night);
+        c+=bloom*(.004+.022*night);
         if(hearth.w>.01)c=inFlames(c,origin-hearth.xyz,axes*ray,front);
         float luma=dot(c,vec3(.2126,.7152,.0722));
         float chroma=.923+.025*night;
@@ -265,7 +267,7 @@ export function campCamera(renderer,small){
         vec3 emulsion=pow(max(c,vec3(0.)),vec3(1.116,1.103,1.093));
         float airDistance=smoothstep(39.,178.,front);
         emulsion*=mix(vec3(1.071,1.087,1.079),vec3(1.015,1.026,1.073),airDistance);
-        emulsion+=vec3(.0046,.0054,.0061);
+        emulsion+=vec3(.0028,.0033,.0039);
         c=mix(c,emulsion,strength*.88);
         if(dot(riverSun,riverSun)>.5){
           // Haze gathers behind the herd. Only a lens pointed into the
@@ -303,7 +305,7 @@ export function campCamera(renderer,small){
     const f=.012*magnification;
     // A radio encounter already tells the AF system which animals
     // to track. Keep more depth for a pair than for a single face.
-    const fstop=featured?.length?(featured.length===1?1.78:2.05):3.4;
+    const fstop=featured?.length?(featured.length===1?2.65:3.55):3.4;
     uniforms.aperture.value=size.y*f*f/(2*.024*fstop)*T.MathUtils.smoothstep(magnification,2.1,4.65);
     uniforms.range.value.set(eye.near*eye.far/(eye.far-eye.near),eye.far/(eye.far-eye.near));
     uniforms.night.value=night;uniforms.veld.value=veld;
@@ -406,8 +408,8 @@ export function campCamera(renderer,small){
   // WebGL can discard the front buffer after presentation. Keep the actual
   // view at shutter time by presenting the same scene texture and exposure.
   // No extra world pass or GPU readback during ordinary play.
-  render.smooth=enabled=>{
-    const samples=enabled?0:(small?2:4);
+  render.smooth=(enabled,reduced=false)=>{
+    const samples=enabled?0:(small||reduced?2:4);
     if(samples===target.samples)return;
     target.samples=samples;
     target.dispose();

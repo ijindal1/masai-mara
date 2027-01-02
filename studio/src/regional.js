@@ -62,7 +62,7 @@ export function region({renderer,seed,sky,small,cast,optics,scene:opening,flora,
     fill.color.setHex(0xd5e6ff).lerp(hour<12?cold:warm,warmth);
     fill.groundColor.setHex(0xe8c7a1).lerp(earth,warmth);
     scene.fog.color.setHex(0x8ca9d3).lerp(haze,warmth*.89);
-    scene.fog.density=.000787+warmth*(hour<12?.0016:.00081);
+    scene.fog.density=.00072+warmth*(hour<12?.00092:.0006);
     const hunting=ctx.guidedNight&&ctx.field?.lightsOut;
     const darkness=1-T.MathUtils.smoothstep(dir.y,-.356,.006);
     return weatherLayer.update(t,dt,ctx.free,first,lens,sun,fill,hunting,darkness,hour);

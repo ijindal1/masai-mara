@@ -13,7 +13,7 @@ svg{height:21px;width:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 #grade{background:linear-gradient(180deg,#0a110e77,transparent 21%,transparent 63%,#0b100c96),radial-gradient(ellipse farthest-corner,#fffff200 45%,#210f012b)}
 #grade:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 76% 58% at 12% 100%,#12170fe3,transparent);opacity:0;transition:opacity .6s}
 [data-mode=title] #grade:after,[data-mode=end] #grade:after{opacity:1}
-#view{filter:saturate(.85) contrast(1.035)}
+#view{filter:saturate(.95) contrast(1.035)}
 button,a,input{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button,a,.row,header,nav,#place,#tools,#driveRow,#strip,#zoom,#lookHint,.tip{display:flex;align-items:center;gap:12px}
 button,a{justify-content:center;flex:none;text-decoration:none;font-weight:550;cursor:pointer;background:none;border:none;padding:0;transition:background-color .2s,box-shadow .2s,transform .2s}
