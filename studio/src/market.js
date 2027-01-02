@@ -16,18 +16,22 @@ const close=[table.u-.335,table.v,1.297,-Math.PI/2,-1.241];
 export function marketCues(v,aspect=1.65){
   const elapsed=v?.elapsed??0;
   const walking=v?.stage==='walk',atTable=v&&!walking&&v.stage!=='hello';
+  // Lean in when the visitor chooses to stay and watch. Ease from that
+  // same pose into their own work, without jumping back to the wide seat.
+  const observe=v?.watchAt==null?0:smooth((v.age-v.watchAt)/.92);
   const zoom=v?.stage==='make'||v?.stage==='finish'?smooth(v.elapsed/.92):0;
   const portrait=smooth((1.32-aspect)/.56);
   const arrival=[...entry];arrival[3]-=.163*portrait;arrival[4]+=.061*portrait;
   const stride=clamp((elapsed-.83)*1.746,0,visitor[1]-entry[1]);
   const lead=smooth(elapsed/.84),turn=smooth((elapsed-9.93)/1.79),sit=smooth((elapsed-11.61)/.77);
+  const watch=[table.u-.593,table.v+.044,1.258,-Math.PI/2+.034,-.209];
   const [u,f,y,pan,down]=walking?[
     mix(entry[0]+.45*smooth(stride/6),visitor[0],turn),
     entry[1]+stride,
     mix(mix(entry[2],1.63,lead)+.018*Math.sin(stride*tau/1.49),visitor[2],sit),
     mix(mix(arrival[3],.084,lead),visitor[3],turn),
     mix(mix(arrival[4],-.119,lead),visitor[4],turn)
-  ]:atTable?visitor.map((a,i)=>mix(a,close[i],zoom)):arrival;
+  ]:atTable?visitor.map((a,i)=>mix(mix(a,watch[i],observe),close[i],zoom)):arrival;
   const host=hostPath(v);
   let height=y,bearing=pan,tilt=down;
   if(walking){
@@ -41,8 +45,9 @@ export function marketCues(v,aspect=1.65){
   }
   const range=walking?mix(mix(41,54,lead),42,turn):atTable?42:41;
   if(zoom>0&&aspect<.85){height+=.392*zoom*(1-aspect);tilt-=.123*zoom*(1-aspect)}
+  const angle=mix(range+Math.max(0,1.34-aspect)*21,35.4+portrait*23.2,observe);
   return {u,f,height,bearing,tilt,zoom,
-    fov:mix(range+Math.max(0,1.34-aspect)*21,2*Math.atan(.532/Math.min(1.32,Math.max(.64,aspect)))*180/Math.PI,zoom),
+    fov:mix(angle,2*Math.atan(.532/Math.min(1.32,Math.max(.64,aspect)))*180/Math.PI,zoom),
     host};
 }
 export function marketCamera(ctx,camera,aspect,yaw,pitch){
@@ -89,6 +94,8 @@ export function marketUI({setUI,voice,sound,reset,close,talk,flash,mark}){
   }
   function stage(key){
     const old=v.stage;
+    if(old==='walk'&&key==='seated')v.satAt=v.age;
+    if(key!=='make')delete v.watchAt;
     v.stage=key;v.elapsed=0;v.paused=false;reset();
     if(key==='finish'){
       v.elapsed=2;keepLoop(v.beads);sound.chime();mark('talek');
@@ -166,7 +173,7 @@ export function marketUI({setUI,voice,sound,reset,close,talk,flash,mark}){
          ['What changes when the herds come?','I hear more engines on this road. It gets busy at the market, too. Some of our neighbours work with the camps, and the drivers stop here on their way home.'],
          ['Back to the jeep',close]]];
       if(id==='table')return ['Sian','At the workshop','Take a piece of cord. Start with two or three colours you remember from your drive. Then you can repeat them all the way round.',
-        [['Choose my colours',()=>stage('make')],['Do I need to follow a pattern?','For this little loop, make your own. I like to put a pale bead between two darker ones. See how it catches the light?'],['Watch for a while',()=>{}]]];
+        [['Choose my colours',()=>stage('make')],['Do I need to follow a pattern?','For this little loop, make your own. I like to put a pale bead between two darker ones. See how it catches the light?'],['Watch for a while',()=>{v.watchAt=v.age}]]];
       if(id==='goodbye')return ['Sian','Talek','I’ll finish my strap before the light goes. Have a good drive.',
         [['Back to the jeep',close],['Make another loop',()=>stage('make')]]];
     },

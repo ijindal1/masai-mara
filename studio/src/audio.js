@@ -1,3 +1,4 @@
+import {followVoice,silenceVoice} from './speech-timing.js';
 import {locationAudio} from './location-audio.js';
 import {wildlifeCues} from './wildlife-cues.js';
 import {riverBlow,podLead,podReply,podHuff} from './field-audio.js';
@@ -576,28 +577,37 @@ export function makeSound() {
 
   // Narration can be cancelled while decoding as well as during play.
   // Keep the shutter and the nearby animal audible beneath the guide.
-  function guide(url){
+  function guide(take){
     const id=++guideId;
     if(speech){
+      silenceVoice(speech.take);
       fade(speech,ctx.currentTime);
       speech=null;
       master.gain.setTargetAtTime(enabled?.88:0,ctx.currentTime,.14);
     }
-    if(!url||!enabled)return;
+    if(!take||!enabled)return;
+    const url=take.clip;
+    // Do not animate the caption during network/device decode latency.
+    take.elapsed=()=>-1;
     ctx.decodeAudioData(bytes(url.slice(url.indexOf(',')+1)).buffer,buffer=>{
-      if(id!==guideId||!enabled)return;
+      if(id!==guideId||!enabled){silenceVoice(take);return}
       const bus=ctx.createGain(),now=ctx.currentTime;
+      followVoice(take,ctx,buffer,now);
       bus.gain.value=.77;
       bus.connect(ctx.destination);
       master.gain.setTargetAtTime(.58,now,.045);
       const source=play(buffer,now,1,bus);
-      speech={source,gain:bus.gain};
+      speech={source,gain:bus.gain,take};
       source.onended=()=>{
+        silenceVoice(take);
         if(id!==guideId)return;
         speech=null;
         master.gain.setTargetAtTime(enabled?.88:0,ctx.currentTime,.17);
       };
-    },()=>{ /* The safari can continue without this line. */ });
+    },()=>{
+      // Fall back to the silent, timed performance on an unsupported clip.
+      if(id===guideId)take.elapsed=null;
+    });
   }
   function fade({source,gain},now){
     gain.setTargetAtTime(0,now,.008);

@@ -10,11 +10,11 @@ const {lerp,smoothstep}=T.MathUtils;
 const V=(...a)=>new T.Vector3(...a);
 const cache=new Map();
 export const styled=id=>['desk','maker','host','naturalist','server','driver'].includes(id);
-function make(id){
+function make(id,gathered=false){
   let seed=atlas[id].length*id.charCodeAt(0);
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
   const data=new Uint16Array(bytes(atlas[id]).buffer);
-  const bun=id==='desk',driver=id==='driver',full=id==='maker',short=id==='naturalist';
+  const bun=id==='desk'||gathered,driver=id==='driver'&&!bun,full=id==='maker',short=id==='naturalist';
   const coord=(i,j)=>.0001*data[Math.max(0,Math.min(rings,j))*sections+(i+3*sections)%sections];
   const radius=(a,t)=>{
     const u=a*sections/turn,v=t*rings,i=floor(u),j=floor(v);
@@ -158,7 +158,7 @@ function make(id){
         strand(path,sizes,shade,5);
       }
     }
-    const centre=V(.004,.155,-.064);
+    const centre=gathered?V(0,.098,-.088):V(.004,.155,-.064);
     for(let j=0;j<32;j++){
       const path=[],sizes=[];
       for(let i=0;i<=25;i++){
@@ -245,9 +245,10 @@ hair.onBeforeCompile=shader=>{
   `);
 };
 export function styleHair(actor){
-  if(!styled(actor.kind))return;
-  if(!cache.has(actor.kind))cache.set(actor.kind,make(actor.kind));
-  const g=cache.get(actor.kind);
+  if(!styled(actor.kind)||actor.extra&&actor.kind==='maker')return;
+  const gathered=actor.extra&&actor.kind==='driver',key=gathered?'low bun':actor.kind;
+  if(!cache.has(key))cache.set(key,make(actor.kind,gathered));
+  const g=cache.get(key);
   const m=new T.Mesh(g,hair);m.name=actor.kind+' · curls';
   const here=V(),eye=V();
   const cull=cam=>{

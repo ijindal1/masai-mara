@@ -71,7 +71,7 @@ export function campCamera(renderer,small){
         gl_FragColor=vec4(ev,sharp,0.,1.);
       }`
   })));
-  let next=0,lastTime;
+  let next=0,lastTime,lastSpeaker;
   const forward=new T.Vector3();
   const size=new T.Vector2(),uniforms={
     swirls:{value:woodFireNoise()},hearth:{value:new T.Vector4(0,0,0,0)},
@@ -347,6 +347,11 @@ export function campCamera(renderer,small){
         uniforms.aperture.value=Math.min(size.y*.018,size.y*f*f/(2*.024*2.12));
       }
     }
+    // The cut to the market can land on the same simulation tick as
+    // the distant road. Start at Sian's eyes on that first frame, even
+    // if time is paused, then resume the regular continuous focus pull.
+    if(speaker&&speaker!==lastSpeaker&&focus.z&&document.body.dataset.market==='hello')refocus=true;
+    lastSpeaker=speaker;
     if(document.body.dataset.lunch==='photo'&&!focus.z){
       // Focus on the seated row instead of the plains that fill most
       // of the centre of a vertical frame. Mask the pull during the walk.

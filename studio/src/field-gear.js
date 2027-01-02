@@ -112,3 +112,41 @@ export function twoWay(chest,x,y,z){
   unit.position.set(x,y,z);
   unit.rotation.set(-.042,-.418,.039);
 }
+
+// Joined barrels, recessed glass and a ridged centre focus wheel. These
+// ride on the chest only while the guide is on foot.
+export function fieldGlasses(chest){
+  const {add,box,build}=fitting();
+  const metal=0x242827,rubber=0x171a18,rim=0x545548,green=0x373e33;
+  const glass=0x243b42;
+  const ring=(x,y,z,top,bottom,height,dye)=>
+    add(new T.CylinderGeometry(top,bottom,height,28),dye,x,y,z);
+  for(const s of [-1,1]){
+    const x=.043*s,z=.193;
+    ring(x,-.045,z,.028,.034,.103,green);
+    ring(x,-.092,z,.034,.037,.027,rubber);
+    ring(x,-.103,z,.037,.038,.006,metal);
+    ring(x,-.109,z,.038,.038,.006,rubber);
+    ring(x,-.113,z,.035,.035,.002,glass);
+    ring(x,-.09,z,.035,.035,.002,rim);
+    ring(x,-.015,z,.029,.03,.01,rubber);
+    ring(x,.002,z,.025,.029,.014,metal);
+    ring(x,.012,z,.022,.023,.014,rubber);
+    ring(x,.021,z,.0227,.0227,.005,rim);
+    ring(x,.025,z,.023,.023,.006,rubber);
+    ring(x,.0287,z,.018,.018,.002,glass);
+    for(let i=0;i<5;i++)ring(x,-.064+i*.006,z,.0328-i*.00036,.0328-i*.00036,.002,metal);
+    box(metal,x+s*.022,-.001,z,.017,.012,.018);
+    box(0x59452d,x,.009,z-.006,.015,.025,.012);
+  }
+  box(metal,0,-.026,.19,.061,.033,.04,.006);
+  box(rubber,0,-.059,.188,.06,.014,.031,.004);
+  ring(0,-.038,.192,.011,.011,.061,rim);
+  ring(0,-.009,.2,.014,.014,.027,rubber);
+  for(let i=0;i<20;i++){
+    const a=2*PI*i/20;
+    ring(.014*cos(a),-.008,.2+.014*sin(a),.001,.001,.023,0x49483e);
+  }
+  ring(0,.005,.2,.01,.01,.001,metal);
+  return build(chest,'Field glasses');
+}

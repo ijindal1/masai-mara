@@ -127,8 +127,9 @@ function fit(outfit,origin,shade,driver,lodge){
 const fabric=new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide});
 export function fieldShirt(actor,shirt,dye){
   const {kind,group,rest}=actor;
-  const key=kind+':'+dye;
-  if(!cache.has(key))cache.set(key,fit(shirt.geometry,rest.spine_03,dye,kind==='driver',kind==='desk'));
+  const strap=kind==='driver'&&!actor.inCabin&&!actor.extra;
+  const key=kind+':'+dye+':'+strap;
+  if(!cache.has(key))cache.set(key,fit(shirt.geometry,rest.spine_03,dye,strap,kind==='desk'));
   const patch=new T.SkinnedMesh(cache.get(key),fabric);
   patch.name=kind+(kind==='desk'?' · placket':' · pockets');patch.castShadow=patch.receiveShadow=true;
   patch.boundingSphere=shirt.boundingSphere;

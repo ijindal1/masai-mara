@@ -43,7 +43,7 @@ function gaze(actor,mesh){
       y+=(clamp(toCamera.y,-.25,.22)-y)*w;
       convergence+=clamp(.029/Math.max(.39,d),0,.048)*w;
     }
-    offset.set(x+flick,y+vertical,convergence);
+    offset.set(x+flick,y+vertical,convergence+.041*(actor.followDown||0));
   };
   return {centre,offset};
 }
@@ -95,16 +95,17 @@ export function portrait(actor,mesh,type){
   const mat=mesh.material,key=mat.customProgramCacheKey();
   const occluded=!!mesh.geometry.attributes.sunAccess;
   const skin=type==='skin',eyes=type==='eyes',brow=type==='brow';
-  const hair=type==='hair',clothing=type==='outfit',lash=type==='lash';
+  const hair=type==='hair',clothing=type==='outfit'||type==='jersey',lash=type==='lash';
   if(brow||lash){
     mat.transparent=true;mat.depthWrite=false;mat.forceSinglePass=true;
     mat.alphaTest=.041;mat.opacity=lash?.63:.85;
   }
   if(brow&&['driver','ranger','maker','desk','host','guide','naturalist','server'].includes(actor.kind))mat.opacity=.368;
+  if(brow&&['naturalist','maker','driver'].includes(actor.kind))mat.opacity=.595;
   const line=eyes&&gaze(actor,mesh);
   const portraitMap=skin&&!!mesh.geometry.attributes.pigmentUV;
   const service=clothing&&['desk','steward'].includes(actor.kind);
-  if(!(occluded||brow||eyes||lash))return;
+  if(!(occluded||brow||eyes||lash||type==='jersey'))return;
   const prev=mat.onBeforeCompile;
   mat.customProgramCacheKey=()=>key+'-portrait-'+type+(service?'-service':'')+(portraitMap?'-pigment':'');
   mat.onBeforeCompile=sh=>{
@@ -142,14 +143,14 @@ export function portrait(actor,mesh,type){
         vec2 iris=(eyePt.xy-vec2(.0,-.0001)-.0108*shiftEye)*1000.;
         float irisR=length(iris);
         float pix=clamp(fwidth(irisR)*.62,.11,3.);
-        float aperture=1.-smoothstep(6.61-pix,6.61+pix,irisR);
-        float pupil=1.-smoothstep(3.113-pix,3.113+pix,irisR);
+        float aperture=1.-smoothstep(6.28-pix,6.28+pix,irisR);
+        float pupil=1.-smoothstep(2.933-pix,2.933+pix,irisR);
         float angle=atan(iris.y,iris.x);
         float thread=.52+.19*cos(angle*23.+.63*irisR)+.22*sin(angle*37.-.82*irisR);
         float pigment=(.13+.87*smoothstep(-4.,2.,-iris.y))*(1.-smoothstep(4.85,5.7,irisR));
         float edge=smoothstep(1.35,5.2,abs(eyePt.y*1000.+.37));
-        vec3 white=mix(vec3(.242,.213,.184),vec3(.114,.079,.069),edge);
-        vec3 brown=vec3(.008,.004,.003)+vec3(.079,.031,.009)*pigment*thread;
+        vec3 white=mix(vec3(.288,.263,.225),vec3(.139,.096,.074),edge);
+        vec3 brown=vec3(.01,.005,.003)+vec3(.147,.055,.017)*pigment*thread;
         vec3 irisColor=mix(brown,vec3(.0045,.0029,.0022),pupil);
         diffuseColor.rgb=mix(white,irisColor,aperture);
         float softEdge=smoothstep(7.1,12.1,abs(eyePt.x*1000.));
@@ -158,15 +159,17 @@ export function portrait(actor,mesh,type){
       finish+=`
         // The highlight rolls less than the pupil because the cornea
         // is curved. Use pixel footprint to prevent subpixel glitter.
-        vec2 gleam=iris+3.8*shiftEye-vec2(-1.847,1.681);
-        float sky=exp(-dot(gleam,gleam)/(.53+pix*pix))*.51/(.53+pix*pix);
+        vec2 gleam=iris+4.5*shiftEye-vec2(-1.943,1.416);
+        float spread=.686+pix*pix;
+        float sky=exp(-dot(gleam,gleam)/spread)*.84/spread;
         float pin=exp(-dot(gleam-vec2(1.72,.26),gleam-vec2(1.72,.26))/(.12+pix*pix))*.12/(.12+pix*pix);
         float windowLight=.014*aperture*smoothstep(-.2,2.2,iris.y);
-        float reflection=exp(-pow((iris.y-1.55+.036*iris.x*iris.x)*.97,2.))*
+        float skyline=(iris.y-1.42+.038*iris.x*iris.x)*.933;
+        float reflection=exp(-skyline*skyline)*
            (1.-smoothstep(2.6,6.66,abs(iris.x)))*(.23+.77*aperture);
-        windowLight+=.064*reflection;
+        windowLight+=.086*reflection;
         outgoingLight*=1.-.174*aperture;
-        outgoingLight+=vec3(.79,.89,1.)*(.617*sky+.318*pin+windowLight)*(.084+7.28*emissive.g);
+        outgoingLight+=vec3(.78,.89,1.)*(.811*sky+.39*pin+windowLight)*min(1.32,.079+9.14*emissive.g);
       `;
       sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','totalEmissiveRadiance*=diffuseColor.rgb;');
     }else if(skin||hair){
@@ -246,7 +249,7 @@ export function portrait(actor,mesh,type){
         float facingH=clamp(dot(normal,viewH),.0,1.);
         float edgeH=(1.-facingH)*(1.-facingH);
         float specH=max(.0,dot(normal,normalize(vec3(-.25,.43,1.))));
-        float satinH=pow(specH,17.)*.037+pow(specH,69.)*.024;
+        float satinH=pow(specH,17.)*.035+pow(specH,69.)*.025;
         float bounceH=(1.13+dot(normal,normalize(vec3(-.33,.65,.47))))*.49;
         float dayH=clamp(emissive.g*10.4,.017,1.);
         float fillH=.28+.72*max(.0,dot(normal,normalize(vec3(-.52,.78,.84))));

@@ -1,10 +1,16 @@
-// Build a loose cadence from the actual subtitle. Most lines are silent.
-// Use this for the occasional spoken reaction as well. Stops and silent beats matter as much as words.
+import {speechShape} from './speech-timing.js';
+
+// Silent conversations have an approximate cadence based on their text.
+// A recorded remark follows the take, never extra directions in a caption.
 let line=null;
 export function finishLine(id){if(line?.id===id)line=null}
 export function directionOfGuide(){return line?.sighting??null}
-export function cueLine(id,text,sighting){
+export function cueLine(id,text,sighting,take){
   if(!text){line=null;return}
+  if(take){
+    line={id,take,until:take.until,sighting};
+    return;
+  }
   const notes=[];
   let start=.17;
   for(const word of text.split(/\s+/)){
@@ -40,11 +46,13 @@ export function expression(o,t,dt,near,eye){
     o.phrase=phrase=line;
     o.onset=t;o.word=0;
   }else if(!active)o.phrase=null;
-  const beat=active?t-o.onset:0;
-  const gesturing=active&&beat<phrase.until;
+  const beat=active?(phrase.take?.elapsed?.()??(t-o.onset)):0;
+  const gesturing=active&&beat>=0&&beat<phrase.until;
   const background=!active&&chat&&Math.sin(a*.99)+.52*Math.sin(a*.52)>.41;
   let jaw=0,purse=0,brow=0;
-  if(gesturing){
+  if(gesturing&&phrase.take){
+    ({jaw,purse,brow}=speechShape(phrase.take,beat));
+  }else if(gesturing){
     while(o.word<phrase.notes.length-1&&beat>phrase.notes[o.word+1].start)o.word++;
     const n=phrase.notes[o.word];
     const progress=(beat-n.start)/n.span;
@@ -65,13 +73,16 @@ export function expression(o,t,dt,near,eye){
   // Cap their overlap, and let the face rest when the line is over.
   const exchange=gesturing?.093+.035*Math.sin(beat*3.8)+(welcome?.159*bell(beat-.76,2.31):0):eye?.076:0;
   const smile=Math.max(exchange,o.grin||0)+(background?.073:0);
-  const settled=Math.min(.57,(o.squint??.031)+.154*smile);
+  const settled=Math.min(.57,(o.squint??.031)+.154*smile+.21*(o.followDown??0));
   for(const mesh of o.blink){
     const v=mesh.morphTargetInfluences,d=mesh.morphTargetDictionary;
     if(d.blink!=null)v[d.blink]=blink+(1-blink)*settled;
     if(d.raise!=null)v[d.raise]=ease(v[d.raise],brow,1-Math.exp(-dt*12));
-    if(d.speak!=null)v[d.speak]=ease(v[d.speak],jaw*(o.kind==='desk'?.564:.68),1-Math.exp(-dt*25));
-    if(d.round!=null)v[d.round]=ease(v[d.round],purse,1-Math.exp(-dt*19));
+    const voiced=active&&!!phrase.take;
+    // Sampling the take directly keeps short syllables in sync on phones
+    // and restores a closed mouth immediately on a pause or cancellation.
+    if(d.speak!=null)v[d.speak]=voiced?jaw*.756:ease(v[d.speak],jaw*(o.kind==='desk'?.564:.68),1-Math.exp(-dt*25));
+    if(d.round!=null)v[d.round]=voiced?purse:ease(v[d.round],purse,1-Math.exp(-dt*19));
     if(d.smile!=null)v[d.smile]=ease(v[d.smile],smile,1-Math.exp(-dt*5.1));
   }
   o.inflect=ease(o.inflect||0,gesturing?.41+.37*Math.sin(beat*3.46)+.15*Math.sin(beat*4.85):0,1-Math.exp(-dt*6));

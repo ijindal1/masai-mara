@@ -143,12 +143,12 @@ export function carCompany(jeep,guide,visitor,pose){
     if(!jeep.visible)return 0;
     const intent=clamp(steer*8,-.81,.81);
     turn+=clamp(intent-turn,-dt*3.5,dt*3.5);
-    const cue=indicate(directionOfGuide(),t,dt,self,speed);
     const speak=connected('cab');
-    const engaged=(speak||connected('radio'))&&(self||Math.abs(speed)<.8);
+    const cue=indicate(directionOfGuide(),t,dt,self,speed,speak);
+    const engaged=(speak||connected('radio'))&&(self||Math.abs(speed)<=.05);
     const glance=engaged?(self?-1:1)*1.19:self?
       -.16+.5*sin(.39*t)+.16*cos(t*.84):clamp(turn*.63+look+.085*sin(t*.63),-.79,.79);
-    gaze=lerp(gaze,lerp(glance,clamp(-cue.yaw,-1.18,1.18),cue.head),1-Math.exp(-dt*(engaged?6.1:3.9)));
+    gaze=lerp(gaze,lerp(glance,clamp(-cue.yaw,-1.18,1.18),cue.head),1-Math.exp(-dt*(cue.head>0?7.2:engaged?6.1:3.9)));
     for(const o of [guide,visitor]){
       const {group,bones:b}=o,isGuide=o===guide,driving=isGuide!==self;
       group.visible=lens<.28;
@@ -159,9 +159,9 @@ export function carCompany(jeep,guide,visitor,pose){
       b.clavicle_l.quaternion.identity();b.clavicle_r.quaternion.identity();
       pose(o,t,0,0,null,night,dt);
       o.gripLight(driving);
-      o.contact=isGuide&&engaged?1-cue.head:0;
-      o.gazeX=lerp(driving?.27*look+.09*turn:0,clamp(-cue.yaw-o.turn,-.29,.29),cue.head);
-      o.gazeY=lerp(driving?.045:0,.29*cue.pitch,cue.head);
+      o.contact=isGuide&&engaged?1-cue.eyes:0;
+      o.gazeX=lerp(driving?.27*look+.09*turn:0,clamp(-cue.yaw-o.turn,-.31,.31),cue.eyes);
+      o.gazeY=lerp(driving?.045:0,clamp(cue.pitch*(1-.69*cue.head),-.236,.21),cue.eyes);
       for(const mat of o.skin){
         if(mat.userData.mouth)continue;
         mat.emissive.setHex(0xe2e7fc);
@@ -177,6 +177,7 @@ export function carCompany(jeep,guide,visitor,pose){
       else if(isGuide)for(const side of ['_l','_r']){
         b['thumb_01'+side].rotation.set(.08,0,0);
         b['thumb_02'+side].rotation.set(0,0,0);
+        b['thumb_03'+side].rotation.set(0,0,0);
       }
       if(isGuide){
         b.head.rotation.x=lerp(b.head.rotation.x,-.69*cue.pitch+.015,cue.head);

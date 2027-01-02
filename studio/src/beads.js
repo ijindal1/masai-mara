@@ -1,11 +1,9 @@
+import {palette} from './bead-colours.js';
 import {tripStorage} from './storage.js';
 import * as T from 'three';
 const {sin,cos,PI}=Math;
 const key='engine-off.talek.loop.1',tau=PI*2;
-export const palette=[
-  ['Red',0xd62f1b],['Orange',0xff9719],['Ivory',0xfff5d5],
-  ['Green',0x14966e],['Blue',0x2698da],['Indigo',0x162d65]
-];
+export {palette};
 export const count=24;
 let saved=[];
 try{

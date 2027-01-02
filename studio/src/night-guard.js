@@ -23,8 +23,14 @@ export function footPose(o,sign,phase,amount,hip,thigh,calf,foot){
   const placed=.375-strideLength*u;
   const through=lerp(.375-.615*strideLength,.375,smoothstep(swing,0,1))-.048*sin(2*PI*swing);
   const slide=lerp(.022,(u<.615?placed:through)+heel,amount);
-  down.set(sign*lerp(.034,-.026+.016*sway,amount)-o.bones.pelvis.position.x,
+  placeFoot(sign,thigh,calf,foot,roll*amount,sign*lerp(.034,-.026+.016*sway,amount)-o.bones.pelvis.position.x,
     r['foot'+side].y-r['thigh'+side].y-hip+amount*lift,slide-r['thigh'+side].z);
+}
+
+// Two-link solution in the pelvis frame. Use the actual distance to
+// each ankle and fold the knee in the plane of that foot.
+export function placeFoot(sign,thigh,calf,foot,roll,x,y,z){
+  down.set(x,y,z);
   const a=calf.position.length(),b=foot.position.length(),d=clamp(down.length(),abs(b-a)+.001,a+b-.00013);
   down.normalize();
   const length=(d*d+a*a-b*b)/(2*d),height=sqrt(max(0,a*a-length*length));
@@ -34,7 +40,7 @@ export function footPose(o,sign,phase,amount,hip,thigh,calf,foot){
   down.multiplyScalar(d).sub(knee).normalize();
   rot.setFromUnitVectors(tmp.copy(foot.position).normalize(),down);
   calf.quaternion.copy(thigh.quaternion).invert().multiply(rot);
-  foot.quaternion.copy(rot).invert();foot.rotateY(.087*sign);foot.rotateX(roll*amount);
+  foot.quaternion.copy(rot).invert();foot.rotateY(.087*sign);foot.rotateX(roll);
 }
 
 // A woollen wrap folded over the free shoulder. A section drapes across

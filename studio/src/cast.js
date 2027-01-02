@@ -16,9 +16,15 @@ import {servingTray,carry,serve} from './veranda.js';
 import {fieldShirt,nameTape} from './field-shirt.js';
 import {bushHat,twoWay} from './field-gear.js';
 import {fieldKit} from './guides.js';
+import {sandals} from './sandals.js';
+import {relaxHand} from './handwork.js';
+import {sandalStep,stride as sandalStride} from './sandal-step.js';
+import {dress} from './wraps.js';
 import {picnicParty} from './fig-actors.js';
 import {marketCues} from './market.js';
-import {local} from './workbench.js';
+import {seat as workshopSeat} from './market-path.js';
+import {beadwork} from './beadwork.js';
+import {local,table as bench} from './workbench.js';
 import {verge} from './verge.js';
 import {styled,styleHair} from './hair.js';
 import {facialForm} from './facial-form.js';
@@ -37,17 +43,9 @@ function shape(part,kind,head,table){
   const attr=(name,s,Type,n,normal=false)=>g.setAttribute(name,new T.BufferAttribute(new Type(bytes(s).buffer),n,normal));
   const metres=s=>new T.BufferAttribute(Float32Array.from(new Int16Array(bytes(s).buffer),n=>n*.0001),3);
   g.setAttribute('position',metres(part.p));
+  if(part.seam!=null)attr('edgeMM',part.seam,Uint8Array,1);
   if(part.shade!=null)attr('sunAccess',part.shade,Uint8Array,1,true);
   if(part.type==='brow')settleBrow(g,kind);
-  if(part.type==='shoes'&&kind==='maker'){
-    // This shoe mesh includes socks. Tuck the cuff under the fitted
-    // trouser leg and leave the laces and the heel untouched.
-    const p=g.attributes.position;
-    for(let i=0;i<p.count;i++){
-      const y=p.getY(i),x=p.getX(i),z=p.getZ(i),t=.41*smoothstep(y,.117,.16);
-      if(t)p.setXYZ(i,lerp(x,Math.sign(x)*(.188-.092*(y-.1)),t),y,lerp(z,-.01,t));
-    }
-  }
   attr('normal',part.n,Int8Array,3,true);
   attr('uv',part.uv,Uint16Array,2,true);
   attr('skinIndex',part.b,Uint8Array,4);
@@ -64,8 +62,29 @@ function shape(part,kind,head,table){
   facialForm(g,kind,part.type,head);
   return g;
 }
+// The stored hand shade includes contact with the original shirt cuffs.
+// Replace only that strip for bare wrists. Both outfits share the same
+// deformations and UVs and keep the shadows between the fingers.
+function bareWrists(covered,rest,names){
+  const g=new T.BufferGeometry();
+  for(const [name,attribute] of Object.entries(covered.attributes))
+    g.setAttribute(name,name==='sunAccess'?attribute.clone():attribute);
+  g.morphAttributes=covered.morphAttributes;g.morphTargetsRelative=covered.morphTargetsRelative;
+  g.setIndex(covered.index);
+  const {position:p,sunAccess}=g.attributes;
+  const wrist=V(...rest[names.indexOf('hand_l')]),forearm=V(...rest[names.indexOf('lowerarm_l')]);
+  const axis=wrist.clone().sub(forearm).normalize(),v=V();
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i);v.x=Math.abs(v.x);
+    if(v.x<.4)continue;
+    const distance=v.sub(wrist).dot(axis);
+    const blend=smoothstep(distance,.015,.036);
+    sunAccess.setX(i,lerp(234/255,sunAccess.getX(i),blend));
+  }
+  return g;
+}
 export async function createCast(){
-  const db=await unpackLand('visitors','json');
+  const [db,wardrobe]=await Promise.all([unpackLand('visitors','json'),unpackLand('wardrobe','json')]);
   const textures={};
   await Promise.all(Object.entries(db.maps).map(async([id,url])=>{
     const map=await landscapeMap(url);
@@ -76,10 +95,45 @@ export async function createCast(){
   for(const [kind,actor] of Object.entries(db.actors))actor.parts=actor.parts.map(p=>({
     type:p.type,geometry:shape(p,kind,actor.bind[db.names.indexOf('head')],db.arrays),map:textures[p.map],normal:textures[p.normal],occlusion:textures[p.ao]
   }));
+  // The two walkers share their existing heads, hands and skeletons with
+  // their seated versions. The roadside outfit remains a separate choice.
+  for(const [kind,patches] of Object.entries(wardrobe)){
+    const actor=db.actors[kind],head=actor.bind[db.names.indexOf('head')];
+    const skin=actor.parts.find(p=>p.type==='skin');
+    actor.day=actor.parts.filter(p=>p.type!=='shoes'&&p.type!=='outfit');
+    if(kind==='naturalist'){
+      actor.day[actor.day.indexOf(skin)]={...skin,geometry:bareWrists(skin.geometry,actor.bind,db.names)};
+    }
+    if(kind==='maker'){
+      const shirt=actor.parts.find(p=>p.type==='outfit');
+      // The last trouser vertex is at .942 m. Keep the entire blouse
+      // above the high waist, including the strip beneath the binding.
+      const g=shirt.geometry,p=g.attributes.position,ix=g.index.array,top=[];
+      for(let i=0;i<ix.length;i+=3){
+        if(Math.max(p.getY(ix[i]),p.getY(ix[i+1]),p.getY(ix[i+2]))>.95)
+          top.push(ix[i],ix[i+1],ix[i+2]);
+      }
+      for(let i=0;i<p.count;i++){
+        const t=.26*(1-smoothstep(p.getY(i),.977,1.033));
+        if(t)p.setXYZ(i,p.getX(i)*(1-t),p.getY(i),.018+(p.getZ(i)-.018)*(1-t));
+      }
+      g.setIndex(top);
+      actor.day.push(shirt);
+    }
+    for(const patch of patches){
+      const geometry=shape(patch,kind,head);
+      if(patch.type==='limbs'){
+        const shade=new Uint8Array(geometry.attributes.position.count).fill(234);
+        geometry.setAttribute('sunAccess',new T.BufferAttribute(shade,1,true));
+        actor.day.push({type:'skin',geometry,map:skin.map});
+      }else actor.day.push({type:'jersey',geometry,
+        normal:textures.male_casualsuit06_normal,occlusion:textures.male_casualsuit06_ao});
+    }
+  }
   delete db.arrays;
   return Object.assign(camp=>populate(camp,db),{
     passenger:()=>passenger(db),
-    vehicle:group=>carCompany(group,character(db,'driver',0xbda16a),character(db,'friend',0x8c9185),pose),
+    vehicle:group=>carCompany(group,character(db,'driver',0xbda16a,{inCabin:true}),character(db,'friend',0x8c9185),pose),
     gate:group=>gateKeeper(group,db),
     convoy:scene=>travellers(scene,(kind,dye)=>character(db,kind,dye),pose),
     roadside:group=>roadside(group,db),
@@ -89,7 +143,7 @@ export async function createCast(){
   });
 }
 
-function clothes(type,map,color,kind){
+function clothes(type,map,color,kind,extra){
   const skin=type==='skin',eyes=type==='eyes',fine=['hair','brow','lash'].includes(type);
   const mat=new T.MeshStandardMaterial({
     map,color:0xffffff,side:skin||eyes?T.FrontSide:T.DoubleSide,
@@ -104,7 +158,7 @@ function clothes(type,map,color,kind){
     mat.emissive.setHex(type==='teeth'?0xc6b0a0:0x411e19);
     mat.emissiveIntensity=.096;
   }
-  if(type==='outfit'&&color){
+  if(type==='outfit'&&color&&kind!=='maker'){
     // Dye just the fabric. Retain folds, seams and the dark value of trousers.
     const tint=new T.Color(color);
     const uniform=['host','guide','naturalist','driver','ranger'].includes(kind);
@@ -127,20 +181,39 @@ function clothes(type,map,color,kind){
     };
     mat.customProgramCacheKey=()=>kind==='driver'||kind==='ranger'?'fieldshirt':uniform?'uniform':'dyed linen';
   }
+  if(type==='jersey'){
+    mat.onBeforeCompile=sh=>{
+      sh.vertexShader='attribute float edgeMM; varying float seam;\n'+sh.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nseam=edgeMM*.5;');
+      sh.fragmentShader='varying float seam;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        float weave=sin(43.*vAoMapUv.y+9.*vAoMapUv.x)*sin(71.*vAoMapUv.x);
+        float edgeWidth=clamp(fwidth(seam)*.67,.51,3.);
+        float rib=1.-smoothstep(13.-edgeWidth,13.+edgeWidth,seam);
+        float stitch=1.-smoothstep(.35,.91+edgeWidth,abs(seam-11.7));
+        float channel=1.-smoothstep(.51,1.41+edgeWidth,abs(seam-13.9));
+        float cotton=(.68+weave*.04)*(1.-.38*rib+.23*stitch-.23*channel);
+        float shelter=texture2D(aoMap,vAoMapUv).r;
+        diffuseColor.rgb=cotton*vec3(.36,.035,.024)*(.38+.62*shelter);
+      `);
+    };
+    mat.customProgramCacheKey=()=>'red cotton';
+  }
   if(type==='outfit'&&kind==='maker'){
     mat.onBeforeCompile=shader=>{
+      shader.uniforms.weft={value:new T.Color(extra?0xb97436:0x247478)};
       shader.vertexShader='varying vec3 textile;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntextile=position;');
-      shader.fragmentShader='varying vec3 textile;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      shader.fragmentShader='uniform vec3 weft; varying vec3 textile;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         float fibre=.79+.69*dot(diffuseColor.rgb,vec3(.31,.48,.21));
         vec2 point=vec2(textile.x+.352*textile.z,textile.y)*28.;
         vec2 motif=abs(fract(point)-.5);
         float ink=1.-smoothstep(.027,.044,abs(motif.x+motif.y-.29));
-        vec3 shirt=mix(vec3(.018,.146,.173),vec3(.068,.264,.296),ink);
+        vec3 shirt=weft*(.91+.634*ink)+vec3(.022)*ink;
         float level=abs(textile.y-1.064);
         float stripe=(1.-smoothstep(.013,.015,level))+ (1.-smoothstep(.002,.003,abs(level-.024)));
         shirt=mix(shirt,vec3(.834,.331,.07),stripe*.88);
-        diffuseColor.rgb=fibre*mix(vec3(.047,.062,.092),shirt,smoothstep(.847,.908,textile.y));
+        diffuseColor.rgb=fibre*shirt;
       `);
     };
     mat.customProgramCacheKey=()=>'market cotton';
@@ -162,7 +235,11 @@ function detail(parent,geo,color,x,y,z,shine=0){
 }
 function accessories(o){
   const {bones:b,kind}=o;
-  if(kind==='naturalist'||kind==='driver')fieldKit(o,detail);
+  if(kind==='maker'&&!o.extra)beadwork(o);
+  if(o.extra&&kind==='friend')bushHat(b.head);
+  if(o.wrapped)sandals(o);
+  dress(o);
+  if(kind==='naturalist'||kind==='driver'||kind==='maker')fieldKit(o,detail);
   if(kind==='desk'){
     o.hoops=[];
     for(const s of [-1,1]){
@@ -195,7 +272,7 @@ function shadowTexture(){
   ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
   return new T.CanvasTexture(c);
 }
-function character(db,kind,color){
+function character(db,kind,color,{extra=false,inCabin=false}={}){
   const model=db.actors[kind],group=new T.Group(),bones={},rest={},blink=[],skin=[];
   const rig=db.names.map((name,i)=>{
     const b=bones[name]=new T.Bone();b.name=name;
@@ -209,11 +286,12 @@ function character(db,kind,color){
   });
   group.updateMatrixWorld(true);
   const skeleton=new T.Skeleton(rig);
-  const result={group,bones,blink,skin,rest,kind,mouth:[]};
-  for(const {type,geometry,map,normal,occlusion} of model.parts){
+  const wrapped=!!model.day&&(!extra||kind==='maker');
+  const result={group,bones,blink,skin,rest,kind,extra,wrapped,inCabin,mouth:[]};
+  for(const {type,geometry,map,normal,occlusion} of wrapped?model.day:model.parts){
     if(type==='hair'&&styled(kind))continue;
-    const material=clothes(type,map,color,kind);
-    if(normal){material.normalMap=normal;material.normalScale.setScalar(.47)}
+    const material=clothes(type,map,color,kind,extra);
+    if(normal){material.normalMap=normal;material.normalScale.setScalar(type==='jersey'?.87:.47)}
     if(occlusion){material.aoMap=occlusion;material.aoMapIntensity=.61}
     const mesh=new T.SkinnedMesh(geometry,material);
     portrait(result,mesh,type);
@@ -248,13 +326,14 @@ function pose(o,t,x,z,w,night,dt){
   const {group,bones:b,rest:r,mode,kind,scale,seed}=o;
   const seated=mode==='dine'||mode==='sofa'||mode==='fire'||mode==='wheel',lying=mode==='sun',wet=mode==='pool';
   const guard=kind==='guide',desk=kind==='desk',host=kind==='host'||kind==='ranger';
+  const fold=seated?(kind==='maker'?o.sit:1):0;
   const a=t+seed,breath=sin(a*1.51),chat=sin(a*1.36)*sin(a*.67);
   // A guide turns to indicate the way out as the other guide listens.
   const point=o.id==='birdwalk'?(w.nature?.ready&&!w.speaker?.63+.34*sin(t*1.32):0):mode==='briefing'&&!connected(o.id)?smoothstep(sin(.66*t+.75),.37,.89):0;
   const e=w?.escort,stage=e?.phase;
-  const pace=guard?e.distance*2*PI/strideLength:(o.travel||0)*PI/.729;
+  const pace=guard?e.distance*2*PI/strideLength:(o.travel||0)*2*PI/(o.wrapped?sandalStride(o)*scale:1.458);
   o.motion=lerp(o.motion,+(guard&&e.walking||!!o.stepping),1-Math.exp(-dt*10));
-  const walk=o.motion,step=guard?footPhase(pace,1,walk):sin(pace)*walk,shift=sin(a*.91);
+  const walk=o.motion,step=guard?footPhase(pace,1,walk):o.wrapped?cos(pace-.25)*walk:sin(pace)*walk,shift=sin(a*.91);
   if(guard)o.checks(t,step);
   const dist=hypot(x-group.position.x,z-group.position.z);
   const facing=wrap(atan2(x-group.position.x,z-group.position.z)-group.rotation.y);
@@ -299,11 +378,11 @@ function pose(o,t,x,z,w,night,dt){
   const shoulder=leah?clamp(facing*.36,-.363,.363)*o.contact:0;
   if(leah&&watch)yaw=clamp(facing-shoulder,-.82,.82);
   const nod=eyeContact?.049*sin(2.6*a)+.089*gesture:watch?.065*sin(2.9*a):mode==='listen'?.093*sin(4*t)*smoothstep(sin(.66*t),-.5,.62):.054*chat;
-  b.head.rotation.set(nod+(lying?.35:seated?.085:desk?.015:0),.74*yaw-.079*guiding,.032*sin(.92*a)-.044*guiding+(o.tilt||0),'YXZ');
+  b.head.rotation.set(nod+(lying?.35:desk?.015:.085*fold),.74*yaw-.079*guiding,.032*sin(.92*a)-.044*guiding+(o.tilt||0),'YXZ');
   b.neck_01.rotation.y=.23*yaw;
   if(pairs)b.head.rotation.x+=.122*(1-join)+.089*answer*sin(4.9*t);
   for(const mat of o.skin)mat.emissiveIntensity=.12-.094*night;
-  const lean=lying?-.93:seated?.108+.072*chat:desk?.145*handover:.026;
+  const lean=lying?-.93:seated?lerp(.026,.108+.072*chat,fold):desk?.145*handover:.026;
   if(desk&&o.offer>0)b.head.rotation.x+=.17*sin((1-o.offer/1.9)*PI);
   const present=desk&&w?.handover?w.handover.reach:0;
   b.spine_01.rotation.set(lean+breath*.009+.311*present,.078*step+.028*shift+.523*shoulder,-.026*shift,'YXZ');
@@ -322,26 +401,25 @@ function pose(o,t,x,z,w,night,dt){
   }
   if(desk)receptionPose(o,w,dt,dist,facing,watch,eyeContact,t);
   trunk.copy(b.spine_01.quaternion).multiply(b.spine_03.quaternion);
-  if(kind==='maker'&&seated)group.position.y=o.y-.434+(.434+scale*(.103-r.thigh_l.y))*o.sit;
-  else if(seated||lying)group.position.y=o.y+scale*(.103-r.thigh_l.y);
+  if(seated||lying)group.position.y=o.y+scale*(.103-r.thigh_l.y);
   else if(wet)group.position.y=.088-scale*(r.neck_01.y-.081)+sin(1.77*a)*.018;
   else group.position.y=o.y+scale*(walk*(.022*cos(2*pace)-.021)-.004*shift);
   const hips=guard?walk*(-.054-.022*cos(2*pace-.27))-.006*(1-walk)*(.5+.5*shift):0;
   if(guard)group.position.y=o.y+scale*hips;
   b.pelvis.position.x=guard?.018*shift*(1-walk)+.028*walk*sin(pace-.418):.014*shift+.032*walk*cos(pace);
+  if(o.wrapped)sandalStep(o,walk,pace,fold,shift);
   for(const s of [-1,1]){
     const side=s===1?'_l':'_r',thigh=b['thigh'+side],knee=b['calf'+side],ankle=b['foot'+side];
     const upper=b['upperarm'+side],elbow=b['lowerarm'+side],hand=b['hand'+side];
     const stride=step*s,lift=Math.max(0,s*cos(pace))*walk;
-    if(seated||lying){
-      const fold=kind==='maker'?o.sit:1;
+    if(!o.wrapped&&(seated||lying)){
       tmp.copy(align(thigh,knee,identity,s*.07,lying?-.12:lerp(-1,.01,fold),fold));
       tmp.copy(align(knee,ankle,tmp,s*.03,lying?-.15:-1,lying?1:.16+.1*s));
       ankle.quaternion.copy(tmp).invert();
       if(lying)ankle.rotateX(-1.14);
     }else if(guard){
       footPose(o,s,pace,walk,hips,thigh,knee,ankle);
-    }else if(!wet){
+    }else if(!wet&&!o.wrapped){
       tmp.copy(align(thigh,knee,identity,s*.07,-1,.035+stride*.39+lift*.36));
       tmp.copy(align(knee,ankle,tmp,s*.05,-1,-.036+stride*.36-lift*.73));
       ankle.quaternion.copy(tmp).invert();ankle.rotateX(lift*.6);
@@ -379,22 +457,25 @@ function pose(o,t,x,z,w,night,dt){
       foreX=-s*.19;foreZ=1;foreY=.026-(s===1?.095:.13)*handover+.046*chat;
     }
     if(mode==='service'&&s===1){armZ=.22;foreX=-.18;foreZ=1;foreY=.12}
+    if(o.extra&&!seated){armX=s*.218;foreX=s*.051;armZ-=.041}
+    if(o.wrapped&&mode==='stroll'){armX=s*.229;foreX=s*.081;armZ=-.043-.395*stride;foreZ=.242-.43*stride}
     if(mode==='briefing'){
-      if(s===1){armX=.065;armZ=.01;foreZ=.012}
+      if(s===1){armX=o.wrapped?.244:.194;armZ=-.04;foreZ=.112;foreX=o.wrapped?.113:.041}
       else{
         armX=-.31-.6*point;armY=-1+.84*point;armZ=.166+.31*point;
         foreX=.47-1.19*point;foreZ=.84;foreY=.14*chat+.27*point;
       }
     }
-    if(kind==='maker'&&!seated){
-      armX=s*(.122+.026*shift);armZ=-.067-.49*stride;
-      foreX=-s*(.036+.016*chat);foreZ=.169-.45*stride+.025*chat;
+    if(kind==='maker'&&fold<1){
+      armX=lerp(s*(.262+.022*shift),armX,fold);armZ=lerp(-.064-.36*stride,armZ,fold);
+      foreX=lerp(s*(.126+.014*chat),foreX,fold);foreZ=lerp(.248-.48*stride+.025*chat,foreZ,fold);
+      if(seated)foreY=lerp(-1,foreY,fold);
       if(o.contact&&s>0){
-        const present=o.contact*(.64+.35*chat);
+        const present=o.contact*(.64+.35*chat)*(1-fold);
         foreX-=present*.37;foreZ+=present*1.31;foreY+=present*1.08;
       }
     }
-    if(kind==='driver'&&s<0){armZ=.22;foreX=.53;foreZ=.78;foreY=.085+.21*chat}
+    if(kind==='driver'&&!o.extra&&s<0){armZ=.22;foreX=.53;foreZ=.78;foreY=.085+.21*chat}
     if(kind==='driver'&&seated){
       armX=s*.21;armZ=.115;
       foreX=-s*.29;foreY=-.39+.037*chat;foreZ=.91;
@@ -415,21 +496,29 @@ function pose(o,t,x,z,w,night,dt){
       armZ-=a*sin(shoulder);foreZ-=b*sin(shoulder);
     }
     tmp.copy(align(upper,elbow,trunk,armX,armY,armZ));
-    tmp.copy(align(elbow,hand,tmp,foreX,foreY,foreZ));
+    const forearm=align(elbow,hand,tmp,foreX,foreY,foreZ);
     // The neutral hand extends along the forearm. Rotate the palm to greet.
     hand.rotation.set(0,0,0);
     if((host||o.handWave)&&s===-1)hand.rotateOnAxis(axis.copy(hand.position).normalize(),-1.48*hello);
     for(const finger of ['index','middle','ring','pinky']){
       const curl=guard&&s<0?.92:s<0&&finger!=='index'&&point?.17+.61*point:(.17+.09*chat)*(1-hello);
-      for(const joint of ['01','02','03'])b[finger+'_'+joint+side].rotation.z=-s*curl;
+      for(const joint of ['01','02','03'])b[finger+'_'+joint+side].rotation.set(0,0,-s*curl);
+    }
+    if(kind==='maker')for(const joint of ['01','02','03'])b['thumb_'+joint+side].quaternion.identity();
+    if(o.wrapped&&fold<1){
+      const rest=(kind==='maker'?(s>0?1-o.contact:1-gesture):mode==='stroll'||s>0?1:0)*(1-fold);
+      if(rest>0)relaxHand(o,s,tmp,foreX,foreY,foreZ,rest);
     }
     if(guard&&s<0){
       o.torch.position.set(-.014,-.052,.077);
-      o.torch.quaternion.copy(tmp).invert();
+      o.torch.quaternion.copy(forearm).invert();
       o.torch.rotateY(.103*sin(1.26*t)+.056*sin(.693*t)+.036*step+.11*yaw);
       o.torch.rotateX(.501+.044*step+.046*sin(t*.828));
     }
   }
+  if(mode==='listen')o.holdGlasses?.();
+  if(o.stitch){b.neck_01.rotation.x=0;o.stitch(t,fold)}
+  o.drape?.(t,dt,walk,step,fold);
   if(o.tray?.visible&&mode==='service')carry(o,t,w,dt);
   if(mode!=='wheel')o.swingBeads?.(dt,t);
 }
@@ -621,13 +710,20 @@ function artisan(parent,db){
     id:'maker',mode:'talk',scale:1.01,turn:0,seed:6.24,motion:0,wave:0,reach:0,offer:0
   });
   o.group.name='Talek · Sian';o.group.scale.setScalar(o.scale);
+  o.sampleHome=new T.Group();o.sampleHome.scale.setScalar(o.scale);
+  parent.add(o.sampleHome);
   const palette=[0xbb301c,0xf6b833,0xffeed0,0x216c97,0x18314f];
-  const chain=new T.InstancedMesh(new T.SphereGeometry(.0042,7,5),new T.MeshStandardMaterial({roughness:.28}),84);
+  const arc=[[0,1.272,.146],[.057,1.286,.14],[.099,1.324,.114],[.109,1.362,.096],
+    [.102,1.388,.069],[.092,1.404,.026],[.078,1.41,-.051],[.047,1.408,-.083],[0,1.401,-.092]];
+  const half=arc.map(([x,y,z])=>V(x,y,z).sub(o.rest.spine_03));
+  const curve=new T.CatmullRomCurve3([...half,...half.slice(1,-1).reverse().map(v=>V(-v.x,v.y,v.z))],true);
+  const beads=2*Math.round(curve.getLength()/.016);
+  const chain=new T.InstancedMesh(new T.SphereGeometry(.00425,8,6),new T.MeshStandardMaterial({roughness:.33}),beads);
   const matrix=new T.Matrix4(),col=new T.Color();
-  for(let j=0;j<84;j++){
-    const a=(j-42)*.061;
-    chain.setMatrixAt(j,matrix.makeTranslation(.115*sin(a),.22-.043*cos(a),.012+.148*cos(a)));
-    chain.setColorAt(j,col.setHex(palette[Math.floor(j/4)%5]));
+  for(let j=0;j<beads;j++){
+    const i=Math.min(j,beads-j);
+    chain.setMatrixAt(j,matrix.makeTranslation(curve.getPointAt(j/beads)));
+    chain.setColorAt(j,col.setHex(palette[Math.floor((i+2)/4)%5]));
   }
   o.bones.spine_03.add(chain);
   for(const s of [-1,1]){
@@ -642,10 +738,18 @@ function artisan(parent,db){
   let last=0,site,cache;
   return (ctx,t,aspect)=>{
     const dt=clamp(t-last,0,.16);last=t;
-    if(ctx!==cache){site=ctx.free&&ctx.stops.find(q=>q.id==='town1');cache=ctx}
+    if(ctx!==cache){
+      site=ctx.free&&ctx.stops.find(q=>q.id==='town1');cache=ctx;
+      if(site){
+        const q=local(site,bench.u,bench.v),seat=local(site,...workshopSeat);
+        o.tableHeight=ctx.height(q.x,q.z)+.794;
+        o.sampleHome.position.set(seat.x,o.tableHeight,seat.z);
+        o.sampleHome.rotation.y=site.angle-Math.PI/2;
+      }
+    }
     const v=ctx.visit?.kind==='figs'?null:ctx.visit;
     const show=site&&(v||ctx.hour>=7&&ctx.hour<18&&hypot(ctx.driver.x-site.x,ctx.driver.z-site.z)<82);
-    o.group.visible=shadow.visible=!!show;
+    o.sampleHome.visible=o.group.visible=shadow.visible=!!show;
     if(!show)return;
     const {host,u,f}=marketCues(v,aspect);
     const p=local(site,host.u,host.f);
@@ -653,14 +757,18 @@ function artisan(parent,db){
     const h=ctx.height(p.x,p.z);
     o.y=h+(host.desk?.434:0);
     o.sit=host.desk?host.sit:0;
+    o.working=v?.stage==='make'||v?.watchAt!=null;
+    o.pickup=host.pickup;
     o.id=host.desk?(connected('goodbye')?'goodbye':'table'):'maker';
     o.mode=host.desk?'dine':'talk';o.travel=host.walk;o.stepping=host.step;
     o.group.position.set(p.x,h,p.z);o.group.rotation.y=site.angle+host.angle;
     shadow.position.set(p.x,h+.014,p.z);
     pose(o,t,eye.x,eye.z,null,0,dt);
     if(host.desk){
-      o.bones.head.rotation.x+=v.stage==='make'?.45+.045*sin(t*1.2):.067;
-    }else if(host.step){
+      // Warm indirect light from the timber and table under the awning.
+      for(const mat of o.skin)mat.emissiveIntensity+=o.sit*(mat.userData.eye?.069:.126);
+    }
+    if(host.step){
       o.bones.head.rotation.y+=.72*smoothstep(sin(t*1.32),.66,.98);
     }
   };
@@ -674,13 +782,15 @@ function roadside(parent,db){
   const makePeople=()=>[
     ['host','welcome',0xe0c397],['steward','service',0xba6a38],['reader','talk',0xbf5e3a],
     ['friend','talk',0xd1cfc2],['visitor','talk',0x96a5a6],['server','talk',0x836542],
-    ['traveller','talk',0xcb913f],['reader','talk',0x769790],
-    ['naturalist','briefing',0x7d8264],['driver','listen',0xd5ae74]
+    ['traveller','talk',0xb0573d],['maker','talk',0xd99c46],
+    ['naturalist','briefing',0x979978],['driver','listen',0x8e4631]
   ].map(([kind,mode,dye],i)=>{
-    const o=character(db,kind,dye);o.group.visible=false;parent.add(o.group);
+    const o=character(db,kind,dye,{extra:true});o.group.visible=false;parent.add(o.group);
     if(o.tray&&mode!=='service')o.tray.visible=false;
-    const scale=kind==='traveller'?1.11:1;
+    const scale=[1.03,.99,1.04,1.068,.994,.973,1.11,.948,.963,1.072][i];
     o.group.scale.setScalar(scale);
+    if(kind==='maker'||kind==='naturalist')o.group.scale.x*=1.067;
+    if(kind==='driver')o.group.scale.x*=.938;
     return Object.assign(o,{mode,y:0,scale,turn:0,seed:i*3.72,reach:0,motion:0,wave:0,offer:0});
   });
   let last,time=0;

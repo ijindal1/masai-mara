@@ -33,10 +33,11 @@ function station(elapsed){
   return (elapsed-start-.5*fade)*speed;
 }
 export function hostPath(v){
-  if(!v||v.stage==='hello')return {u:welcome[0],f:welcome[1],angle:0,desk:false,sit:0,walk:0,step:false};
+  if(!v||v.stage==='hello')return {u:welcome[0],f:welcome[1],angle:0,desk:false,sit:0,pickup:0,walk:0,step:false};
   const moving=v.stage==='walk',t=moving?v.elapsed:walkEnd,walk=station(t);
   const [u,f,turn]=path(walk);
   const seated=smooth((t-11.65)/(walkEnd-11.65));
   const angle=PI*smooth(t/.58)-turn+PI*.5*smooth((t-11.01)/.69);
-  return {u,f,angle,desk:t>=11.65,sit:seated,walk,step:moving&&!v.paused&&t>start&&t<stop};
+  const pickup=moving?0:v.satAt==null?1:smooth((v.age-v.satAt-.04)/.73);
+  return {u,f,angle,desk:t>=11.65,sit:seated,pickup,walk,step:moving&&!v.paused&&t>start&&t<stop};
 }

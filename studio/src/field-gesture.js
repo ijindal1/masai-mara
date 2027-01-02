@@ -10,11 +10,13 @@ const forward=(v,y,p)=>v.set(-sin(y)*cos(p),sin(p),cos(y)*cos(p));
 
 export function cueMotion(){
   let previous,start,amount=0,yaw=0,pitch=0,seat=null,cross=false;
-  const now={hand:0,head:0,yaw,pitch};
-  return (cue,t,dt,self,speed)=>{
+  const now={hand:0,head:0,eyes:0,yaw,pitch};
+  return (cue,t,dt,self,speed,conversation=false)=>{
     if(cue!==previous||seat!==self){
       if(seat!==self)amount=0;
-      seat=self;previous=cue;start=t;
+      // Give the camera time to turn towards her for a direct question.
+      // Spontaneous wildlife reactions still start immediately.
+      seat=self;previous=cue;start=t+(cue&&conversation?.92:0);
     }
     const age=t-start,tracking=cue&&age<3.82;
     const seen=tracking?cue():null;
@@ -28,10 +30,13 @@ export function cueMotion(){
       yaw+=(seen.yaw-yaw)*rate;
       pitch+=(clamp(seen.pitch,-.34,.32)-pitch)*rate;
     }
-    const reach=inView?smoothstep(age,.46,1.24)*(1-smoothstep(age,2.53,3.53)):0;
+    // Acquire the animal with the eyes first. Give the elbow time to
+    // rise before the index straightens and let the hand relax on return.
+    const reach=inView?smoothstep(age,.408,1.21)*(1-smoothstep(age,2.51,3.43)):0;
     amount=driving?0:clamp(reach,amount-dt*3.12,amount+dt*2.34);
     now.hand=amount;now.cross=cross;
-    now.head=driving?0:Math.max(amount,inView?smoothstep(age,.23,.92)*(1-smoothstep(age,2.69,3.45)):0);
+    now.head=driving?0:Math.max(amount,inView?smoothstep(age,.181,.79)*(1-smoothstep(age,2.77,3.56)):0);
+    now.eyes=driving?0:Math.max(now.head,inView?smoothstep(age,.047,.16)*(1-smoothstep(age,2.89,3.57)):0);
     now.yaw=yaw;now.pitch=pitch;
     return now;
   };
@@ -44,6 +49,8 @@ export function pointField(o,self,cue){
   const w=cue.hand,b=o.bones,s=self!==cue.cross?-1:1,side=s<0?'_r':'_l';
   const shoulder=b['upperarm'+side],elbow=b['lowerarm'+side],hand=b['hand'+side];
   const first=b['index_01'+side],second=b['index_02'+side],third=b['index_03'+side];
+  const lift=smoothstep(w,0,.86),extend=smoothstep(w,.09,.976);
+  const wrist=smoothstep(w,.21,.988),indicate=smoothstep(w,.28,1);
   const aim=forward(towards,cue.yaw,cue.pitch);
   // Lead with the elbow. When indicating something across the cabin,
   // reach from the far shoulder so the fingertip stays clear of the
@@ -53,7 +60,7 @@ export function pointField(o,self,cue){
   torso.identity();
   for(let p=shoulder.parent;p!==o.group;p=p.parent)torso.premultiply(p.quaternion);
   long.setFromUnitVectors(root.copy(elbow.position).normalize(),up.copy(pole).normalize());
-  shoulder.quaternion.slerp(torso.invert().multiply(long),w);
+  shoulder.quaternion.slerp(torso.invert().multiply(long),lift);
 
   // Leave the index finger relaxed at the last joint. Its two proximal
   // segments supply a much steadier reference than the centre of the palm.
@@ -66,14 +73,14 @@ export function pointField(o,self,cue){
   touch.premultiply(temp.setFromAxisAngle(aim,twist));
   // Transfer pronation onto the forearm instead of twisting the wrist.
   fore.setFromUnitVectors(root.copy(hand.position).normalize().applyQuaternion(touch),arm).multiply(touch);
-  elbow.quaternion.slerp(temp.copy(long).invert().multiply(fore),w);
-  hand.quaternion.slerp(fore.invert().multiply(touch),w);
+  elbow.quaternion.slerp(temp.copy(long).invert().multiply(fore),extend);
+  hand.quaternion.slerp(fore.invert().multiply(touch),wrist);
   for(const [name,curl] of [['index',.015],['middle',.69],['ring',.76],['pinky',.8]]){
     for(const [joint,k] of [['01',.83],['02',1.2],['03',.92]]){
       const finger=b[name+'_'+joint+side];
-      finger.quaternion.slerp(temp.setFromAxisAngle(root.set(0,0,1),-s*curl*k),w);
+      finger.quaternion.slerp(temp.setFromAxisAngle(root.set(0,0,1),-s*curl*k),name==='index'?indicate:wrist);
     }
   }
-  b['thumb_01'+side].quaternion.slerp(temp.setFromAxisAngle(root.set(1,0,0),.55),w);
-  b['thumb_02'+side].quaternion.slerp(temp.setFromAxisAngle(root.set(0,1,0),s*.56),w);
+  b['thumb_01'+side].quaternion.slerp(temp.setFromAxisAngle(root.set(1,0,0),.55),wrist);
+  b['thumb_02'+side].quaternion.slerp(temp.setFromAxisAngle(root.set(0,1,0),s*.56),wrist);
 }

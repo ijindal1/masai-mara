@@ -1,56 +1,11 @@
 // Two original Maasai guides. The wrap is carried over the left shoulder,
 // leaving the right arm free to gesture. Measurements are local to each rig.
 import * as T from 'three';
+import {fieldGlasses} from './field-gear.js';
+import {palmFrame,reachFor,curlFingers} from './handwork.js';
 
 const {PI,sin,cos}=Math;
 const V=(...v)=>new T.Vector3(...v);
-let weave;
-function checks(){
-  if(weave)return weave;
-  const pixels=new Uint8Array(256*256*4);
-  const line=i=>i<26?.72:i<32?.32:i<42?.96:i>78&&i<86?.86:i>100&&i<105?.2:0;
-  for(let x=0;x<256;x++)for(let y=0;y<256;y++){
-    const u=x%128,v=y%128;
-    const warp=line(u),weft=line(v);
-    const indigo=(warp+weft)*.52+.16*((x+y)%2?warp-weft:weft-warp);
-    const c=(u===55||v===55)?[245,124,52]:(u===37||v===37)?[82,111,159]:[202-171*indigo,32-13*indigo,27+31*indigo];
-    const shine=1+.057*sin(4.1*x)+.051*sin(3.7*y)+.03*sin(x*3+y*7);
-    for(let i=0;i<3;i++)pixels[4*(x+y*256)+i]=c[i]*shine;
-    pixels[4*(x+y*256)+3]=255;
-  }
-  weave=new T.DataTexture(pixels,256,256);
-  weave.wrapS=weave.wrapT=T.RepeatWrapping;
-  weave.colorSpace=T.SRGBColorSpace;
-  weave.generateMipmaps=true;weave.anisotropy=4;
-  weave.magFilter=T.LinearFilter;weave.minFilter=T.LinearMipmapLinearFilter;
-  weave.needsUpdate=true;
-  return weave;
-}
-function shuka(chest){
-  const p=[],uv=[],triangles=[];
-  const columns=104,rows=20;
-  for(let j=0;j<=rows;j++)for(let i=0;i<=columns;i++){
-    const u=i/columns,v=j/rows;
-    // The overlap comes off the left shoulder in a loose, uneven fold.
-    const a=u*2*PI*1.18-.67+.46*v,k=cos(a);
-    const ridge=sin(a*11+.3*sin(v*5))+.48*cos(a*17-2*v);
-    const slack=.013*ridge+.011*v*sin(a*13)+.023*Math.max(0,1-u*8);
-    const cap=.087+.215*k+.071*sin(a)**2-.011*ridge;
-    const hem=-.432-.141*k-.047*sin(a*3)+.026*ridge-.074*(1-u);
-    const rx=.251+.052*v+.017*sin(PI*v)+slack;
-    const rz=.191+.036*v+slack-.042*(1-v)**12;
-    p.push(.053+rx*k,cap+(hem-cap)*v,.042+rz*sin(a));
-    uv.push(8.16*u+.14*v,.24*k-4.15*v);
-    const n=p.length/3-1;
-    if(i&&j)triangles.push(n-1,n-columns-2,n,n-columns-2,n-columns-1,n);
-  }
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  g.setIndex(triangles);g.computeVertexNormals();
-  const m=new T.Mesh(g,new T.MeshStandardMaterial({map:checks(),side:T.DoubleSide,roughness:1}));
-  m.name='Woven shuka';m.castShadow=m.receiveShadow=true;chest.add(m);
-}
 // Fitted seed beads. Share the geometry across the seated, walking and
 // picnic versions of the guide. The recesses stay dark in the skylight.
 const strands=new Map();
@@ -100,14 +55,18 @@ function band(parent,radius,axis,at,record=0){
   mesh.quaternion.setFromUnitVectors(V(0,0,1),axis);
   mesh.position.copy(at);parent.add(mesh);return mesh;
 }
+const grip=[
+  ['index',[-.259,-.076,1],[-.96,-.08,.54],[-.94,-.092,-.47]],
+  ['middle',[-.313,-.015,1],[-.91,.038,.47],[-.98,.022,-.4]],
+  ['ring',[-.282,-.128,1],[-.95,-.06,.56],[-.996,.055,-.24]],
+  ['pinky',[-.19,-.22,1],[-.71,-.091,.77],[-.84,-.18,.143]],
+  ['thumb',[-.94,.16,.27],[-.86,-.03,.48],[-.65,-.07,.772]]
+];
 export function fieldKit(o,detail){
   const {bones:b,kind}=o,chest=b.spine_03,axis=b.hand_r.position.clone().normalize();
   for(let i=0;i<3;i++)
-    band(b.lowerarm_r,.036+i*.001,axis,b.hand_r.position.clone().addScaledVector(axis,-.024-i*.0062),i);
-  if(kind==='naturalist'){
-    shuka(chest);
-    return;
-  }
+    band(b.lowerarm_r,(kind==='maker'?.032:.036)+i*.001,axis,b.hand_r.position.clone().addScaledVector(axis,-.024-i*.0062),i);
+  if(kind!=='driver'||o.extra)return;
   const drops=[];
   let last=0;
   o.swingBeads=(dt,t)=>{
@@ -138,11 +97,21 @@ export function fieldKit(o,detail){
     joint.rotation.y=1.57;
     band(pivot,.0156,V(0,0,1),V(0,-.0229,0));
 
-    const x=s*.043;
-    detail(chest,new T.CylinderGeometry(.028,.038,.129,14),0x292d24,x,-.052,.193);
-    detail(chest,new T.CylinderGeometry(.022,.022,.024,12),0x181813,x,.019,.193);
-    detail(chest,new T.CylinderGeometry(.036,.038,.016,14),0x141712,x,-.112,.193);
-    detail(chest,new T.CylinderGeometry(.032,.032,.003,14),0x547774,x,-.121,.193,.48);
   }
-  detail(chest,new T.BoxGeometry(.103,.047,.04),0x21221e,0,-.036,.189);
+  if(o.inCabin)return;
+  fieldGlasses(chest);
+  const barrel=V(),aim=V(),top=V(),handle=V(.041,0,.102),pole=V(-.78,-1,-.86);
+  o.holdGlasses=()=>{
+    // The right hand steadies one barrel as she talks beside the jeep.
+    // Track the actual chest transform, including her breathing and turn.
+    barrel.set(-.043,-.052,.193);
+    aim.set(.738,.09,.684);top.set(.05,1,-.071);
+    for(let joint=chest;joint!==o.group;joint=joint.parent){
+      barrel.applyQuaternion(joint.quaternion).add(joint.position);
+      aim.applyQuaternion(joint.quaternion);top.applyQuaternion(joint.quaternion);
+    }
+    palmFrame(o,-1,aim,top);
+    reachFor(o,-1,barrel,handle,pole,1);
+    curlFingers(o,-1,grip,1);
+  };
 }

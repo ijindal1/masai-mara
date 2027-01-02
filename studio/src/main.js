@@ -122,14 +122,14 @@ let recording;
 const setVoice=(who,text,ms=4700,sighting,place)=>{
   // A new caption replaces the previous speaker even during decoding.
   if(recording)sound.guide(null);
-  recording=who==='Naserian'&&free()&&!muted&&!talk.active?guideRecording(text):null;
+  recording=who==='Naserian'&&free()&&!talk.active?guideRecording(text):null;
   const line=el('fieldVoice'),name=document.createElement('strong');
   name.textContent=place?who+'  ·  '+place:who;
   line.replaceChildren(name,document.createTextNode(text));
   line.hidden=false;voiceUntil=t+ms*.001;
   if(who==='Grace'&&walk.active&&!talk.active)cueLine('desk',text);
   if(who==='Daniel'&&walk.active&&walk.nature&&!talk.active)cueLine('birdwalk',text);
-  if(who==='Naserian'&&!talk.active&&free())cueLine('remark',text,sighting);
+  if(who==='Naserian'&&!talk.active&&free())cueLine('remark',text,sighting,recording);
 };
 const observation=fieldGlasses({tell:line=>setVoice('Naserian',line,5740),notify});
 function clearVoice(){
@@ -173,9 +173,9 @@ const talk=conversation({photos,
       const left=drive&&!drive.ctx.guidedNight&&!drive.ctx.passenger;
       const portrait=innerHeight>=innerWidth;
       const d=left?-1:1;
-      const aim=d*(left?1.83:drive?1.78:1.89)-(portrait?0:left?.182:.365);
+      const aim=d*(left?1.83:drive?1.78:1.89)-(portrait?0:left?.104:.365);
       desiredYaw=yaw+Math.atan2(Math.sin(aim-yaw),Math.cos(aim-yaw));
-      desiredPitch=portrait?-.43:-.255;
+      desiredPitch=portrait?-.43:left?-.372:-.255;
       return;
     }
     if(picnic){
@@ -2937,7 +2937,7 @@ function drawFrame(ms){
     const {ctx}=drive;
     sound.update(drive.clock,moving,!muted&&!ctx.log?.paused,ctx.odometer+80,Math.abs(ctx.driver.speed),ctx.driver.grade);
     if(recording?.pending){
-      if(!muted&&!ctx.log?.paused&&!talk.active)sound.guide(recording.clip);
+      if(!muted&&!ctx.log?.paused&&!talk.active)sound.guide(recording);
       recording.pending=false;
     }
   }else if(drive)sound.update(drive.clock,moving,!muted,drive.s,9.7);
