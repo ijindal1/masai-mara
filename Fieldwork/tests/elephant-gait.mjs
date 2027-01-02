@@ -121,29 +121,42 @@ function earVertex(x,y,z){
 }
 const upper=earVertex(.8,2.98,1.18),lower=earVertex(1.39,1.779,.887);
 const beats=[5,11].map(start=>({start,top:[],bottom:[]}));
-let previousTip,previousBird,lift,clearance=Infinity;
+let earlyBird,previousTip,previousBird,lift,clearance=Infinity;
 for(let frame=0;frame<=entry.length*30;frame++){
   if(frame)advanceReport(ctx,1/30,()=>{});
   const t=frame/30;
   if(t>=2.1&&t<=5.4)assert.equal(calf().speed,0,'Calf did not pause');
   if(t===3)assert(adult().speed>.5&&gap()>7,'The calf never fell behind');
-  if(t>=4&&t<=12.1)assert.equal(adult().speed,0,'Mother did not wait');
+  if(t>=4&&t<=13.9)assert.equal(adult().speed,0,'Mother did not wait');
   if(t>=6.7&&t<=7.6){
     assert(heading-adult().angle>.9,'Mother failed to turn towards the calf');
     assert(calf().speed>2.7,'Calf failed to hurry');
   }
-  if(t>=9.3&&t<=11.4)assert(calf().speed===0&&gap()<3,'Pair did not settle together');
-  if(t>=12&&t<=12.1)assert(calf().speed>.3&&adult().speed===0,'The calf should lead them away');
-  if(t>=13&&t<=13.15)assert(adult().speed>.59&&adult().track.turn,'Mother stopped between turning and walking');
-  if(t>=13.3)assert(calf().speed>1.4&&adult().speed>.8,'The shared walk stalled');
-  if(t===16)assert(adult().speed>1.5&&calf().speed>1.5&&Math.abs(adult().angle-heading)<.1);
+  if(t>=9.3&&t<=13.1)assert(calf().speed===0&&gap()<3,'Pair did not settle together');
+  if(t>=13.8&&t<=13.9)assert(calf().speed>.3&&adult().speed===0,'The calf should lead them away');
+  if(t>=14.9&&t<=15.04)assert(adult().speed>.45&&adult().track.turn,'Mother stopped between turning and walking');
+  if(t>=15.3)assert(calf().speed>1.25&&adult().speed>.72,'The shared walk stalled');
+  if(t>=16.3&&t<=18.2){
+    assert(Math.abs(adult().speed-calf().speed)<.04,'Mother did not match the calf');
+    assert(adult().speed<1.4&&Math.abs(adult().angle-heading)<.1,'Mother rushed away');
+  }
+  if(t<6){
+    const bird=amongFeet(adult(),ctx.animalTime,0);
+    if(earlyBird)assert(Math.hypot(bird.x-earlyBird.x,bird.z-earlyBird.z)<.24,'Egret skipped a frame');
+    earlyBird=bird;
+    if(t===4.5)assert(bird.peak>.5,'Egret did not fly ahead');
+  }
+  if(t>=1.1&&t<=3.6){
+    const bird=amongFeet(adult(),ctx.animalTime,0);
+    assert(bird.peak===0&&Math.hypot(bird.x-calf().x,bird.z-calf().z)<2.5,'Egret out of reach');
+  }
   for(const a of family()){
     const {x,z,size,angle,track,rush}=a;
     const model=rigs.get(a.id),{rig,pads,trunk,previous}=model;
     if(frame===0||frame===entry.length*30)assert(rush<.35&&a.speed<2);
     if(a.id!==calf().id)assert(rush<.35&&a.speed<2,'An adult joined the calf’s dash');
-    if(a.id===rearId&&t<2.8)assert.equal(a.speed,0,'Rear adult left before the rest of the herd');
-    if(!entry.actors.includes(a.id)&&(a.id!==rearId||t>=5))
+    if(a.id===rearId&&t<5.9)assert.equal(a.speed,0,'Rear adult left before the rest of the herd');
+    if(!entry.actors.includes(a.id)&&(a.id!==rearId||t>=8.15))
       assert(a.speed>1,'A passing adult stopped with the pair');
     const at=plantAt(track,track.progress);
     assert(Math.hypot(at.x-track.at.x,at.z-track.at.z)<1e-6,'Stride drifted from the trail');
@@ -186,7 +199,7 @@ for(let frame=0;frame<=entry.length*30;frame++){
       assert(mesh.worldToLocal(world(trunk.at(-1))).y>2,'Calf missed its answering call');
     model.pace=Math.max(model.pace,a.speed);
   }
-  if(t>=7&&t<=12){
+  if(t>=7&&t<=13.8){
     const bird=amongFeet(adult(),ctx.animalTime,0);
     if(previousBird){
       assert(Math.hypot(bird.x-previousBird.x,bird.z-previousBird.z)<.33,'Egret jumped between patches');
@@ -202,16 +215,16 @@ for(let frame=0;frame<=entry.length*30;frame++){
     previousTip=tip;
     const b=sections(child);
     clearance=Math.min(clearance,calfClearance(b));
-    if(t>=8.2&&t<=11.45){
+    if(t>=8.2&&t<=13.25){
       const a=sections(mother);
       let nearest=Infinity;
       for(const p of a)for(const q of b)
         nearest=Math.min(nearest,p.point.distanceTo(q.point)-p.radius-q.radius);
       assert(nearest>=-.004,'The two trunks passed through one another');
-      if(t>=9.6&&t<=10.6)assert(nearest<.026,'The calf failed to reach the adult');
-      if(t>=11.2)assert(nearest>.1,'The calf never let go');
+      if(t>=9.6&&t<=12.4)assert(nearest<.026,'The calf failed to reach the adult');
+      if(t>=13)assert(nearest>.1,'The calf never let go');
     }
-    if(t>=9.8&&t<=10.5&&frame%3===0){
+    if(t>=9.8&&t<=12.3&&frame%3===0){
       // The inner curl should brush the ear without entering the skull.
       const bend=world(mother.trunk.at(-4));
       const point=new Vector3();
@@ -257,7 +270,7 @@ assert.equal(here().offset.turn,.45);
 assert(Math.abs(here().eye.y-initial.eye.y-3.8)<.001);
 const saved=wildlifeHash(ctx.log);
 assert.deepEqual(wildlifeFrame(saved,getReport).orbit,ctx.log.orbit);
-for(const hash of ['#elephants=NaN,0,0','#elephants=16001,0,0','#elephants=100,451,0','#elephants=100,0,-421','#elephants=1,0,0/']){
+for(const hash of ['#elephants=NaN,0,0','#elephants=19001,0,0','#elephants=100,451,0','#elephants=100,0,-421','#elephants=1,0,0/']){
   assert.equal(wildlifeFrame(hash,getReport),undefined);
 }
 moveToFrame(ctx,12);moveToFrame(ctx,8);
@@ -271,7 +284,7 @@ assert.deepEqual(here(),initial);
 const drive=newSafari({...entry,id:'view'},entry.seed,entry.start);
 planting(drive);drive.hour=entry.minutes/60;
 assert(!drive.log);
-for(const sec of [0,4.3,6.92,8.2,9.82,10.3,12.9,15.8]){
+for(const sec of [0,2.4,4.3,6.92,8.2,9.82,10.3,11.9,12.9,15.8,18.7]){
   drive.advance(.03,0,0,true,entry.start+sec);
   moveToFrame(ctx,sec);
   for(const observed of [adult(),calf()]){
