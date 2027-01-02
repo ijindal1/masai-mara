@@ -51,10 +51,10 @@ try{
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   };
   await click('#arrival');
-  const start=Math.floor(viewport.width*(phone?1:1.36)),light=Math.floor(viewport.width*.76);
+  const start=Math.floor(viewport.width*1.36),light=Math.floor(viewport.width*.76);
   assert.deepEqual(await sizes(78),[start]);
   assert.deepEqual(await sizes(8,120),[start,light],'Auto should shed load in one step');
-  assert.deepEqual(await sizes(510),[light,Math.floor(viewport.width*.84)],'Recover gradually');
+  assert.deepEqual(await sizes(510),[light,Math.floor(viewport.width*(phone?.84:.94))],'Recover gradually');
   await choose('native');
   assert.deepEqual(await sizes(16,120),[viewport.width*2],'Native should stay at the selected resolution');
   await choose('performance');
