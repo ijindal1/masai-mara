@@ -129,13 +129,47 @@ function dart(guide,i,k,n,phase,side){
   return hops[k]={a,b,flight,shift,next,takeoff,duration,...arc};
 }
 
+// On a clear approach the first egret forages beside the stopped calf
+// before hopping ahead of it. Cache both endpoints in trail coordinates
+// so a seek during the flight gives exactly the same wingbeat and arc.
+const visits=new WeakMap();
+function calfVisit(guide,n,phase){
+  const {trail,start,pace}=guide.escortPath;
+  if(visits.has(trail))return visits.get(trail);
+  visits.set(trail,null);
+  const herd=trail.familyAt(start+7);
+  const calf=herd.find(q=>q.young);
+  if(!calf||n<2||pace.position(start+10)*n>=2||pace.position(start+9.92)*n<1)return;
+  const first=dart(guide,0,0,n,phase,1),second=dart(guide,0,1,n,phase,1);
+  const land=first.takeoff+first.duration;
+  if(land>start+3.32||second.takeoff<start+10.12)return;
+  const {x,z,c,s}=calf;
+  const patch={x:x+1.86*c+.68*s,z:z-1.86*s+.68*c,d:calf.angle};
+  const ahead=first.b;
+  if(hypot(ahead.x-patch.x,ahead.z-patch.z)>7||
+     trail.cover.some(q=>hypot(q.x-patch.x,q.z-patch.z)<q.r+.42)||
+     herd.some(q=>q!==calf&&gap(patch.x,patch.z,q)<.6))return;
+  const hop=(a,b,when,duration,shift,next)=>({a,b,shift,next,takeoff:start+when,
+    duration,flight:atan2(a.z-b.z,b.x-a.x),height:.69,bank:.44});
+  const visit={inbound:hop(ahead,patch,3.32,1.63,first.next,2.66),
+    outbound:hop(patch,ahead,8.23,1.69,2.66,second.shift)};
+  visits.set(trail,visit);
+  return visit;
+}
+
 export function amongFeet(guide,t,i){
   const {trail,f}=guide.escortPath;
   if(!trail?.familyAt)return null;
   const phase=guide.phase+3.178*i,side=i===0?1:-1;
   const n=max(1,Math.round(trail.length/(8.63+.877*sin(phase*9.131))));
   const k=min(n-1,floor(n*f));
-  const {a,b,flight,shift,next,takeoff,duration,height,bank}=dart(guide,i,k,n,phase,side);
+  let hop=dart(guide,i,k,n,phase,side);
+  const age=guide.elapsed-guide.escortPath.start;
+  if(!i&&guide.escortPath.pace?.cue&&age>=3.32&&age<9.92){
+    const visit=calfVisit(guide,n,phase);
+    if(visit)hop=age<6?visit.inbound:visit.outbound;
+  }
+  const {a,b,flight,shift,next,takeoff,duration,height,bank}=hop;
   const time=guide.elapsed-takeoff;
   const u=trail.length<.001?0:ease(time,0,duration);
   const beat=time*PI*6.067;

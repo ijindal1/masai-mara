@@ -178,26 +178,26 @@ export function reportFrame(ctx,aspect,camera=false){
     return wildlifeView(ctx,eye,tx,tz,ty,clamp(zoom,.57,13));
   }
   if(entry.id==='family'){
-    // A stationary wildlife camera. The herd moves past the lens.
+    // Start clear of the passing adult, then track alongside the running calf.
     // The visitor can still pan, use binoculars, and return to the jeep.
-    const x=entry.x-9.25,z=entry.z-26.6;
-    const eye={x,z,y:ctx.height(x,z)+1.74};
-    const near=ramp(6.04,10.01)*(1-ramp(10.85,14.88));
-    const leave=ramp(10.66,12.94);
-    const pass=1-ramp(.8,3.61);
-    const spread=ramp(.98,4.3)*(1-ramp(5.9,9.35));
-    const adult=.27+.24*spread;
+    const x=entry.x-9.25-9.16*(1-ramp(4.65,9.72)),z=entry.z-26.6;
+    const eye={x,z,y:ctx.height(x,z)+1.17};
+    const near=ramp(6.04,9.93)*(1-ramp(12.59,16.35));
+    const leave=ramp(12.48,14.93);
+    const pass=1-ramp(1.94,4.15);
+    const spread=ramp(1.94,4.15)*(1-ramp(5.9,9.35));
+    const adult=.27+.24*spread-.23*pass;
     const tx=b.x+(a.x-b.x)*adult+.51-.08*spread+.773*leave-.144*near;
     const tz=b.z+(a.z-b.z)*adult;
     const d=hypot(tx-x,tz-z);
-    const target=ctx.height(tx,tz)+1.563+.135*pass;
+    const target=ctx.height(tx,tz)+1.563-.47*pass+.046*near;
     const base=(56+max(0,1.55-aspect)*25)*Math.PI/360;
     // Clearance for both the raised tusks and the last forefoot.
     // In portrait, hold both animals inside the sides of the lens.
-    const height=5.62+.39*pass+1.82*spread-1.46*near-.27*leave;
-    const width=8.72+5.14*spread-2.41*near-.57*leave;
+    const height=5.62-2.29*pass+2.26*spread-1.67*near-.27*leave;
+    const width=8.72-3.99*pass+6.17*spread+1.8*spread*pass-2.64*near-.57*leave;
     const zoom=2*d*Math.tan(base)/max(height,width/aspect);
-    return wildlifeView(ctx,eye,tx,tz,target,clamp(zoom,.57,8));
+    return wildlifeView(ctx,eye,tx,tz,target,clamp(zoom,.57,11));
   }
   const weight=.53;
   const target={...a,x:a.x+weight*(b.x-a.x),z:a.z+weight*(b.z-a.z),size:1};

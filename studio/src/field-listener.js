@@ -36,7 +36,7 @@ export function fieldMix(field,yaw=0,camera,playing=true){
   switch(log?.entry?.id){
     // Let the wind through as the calf runs. Leave the second pause
     // long enough to hear both the touch and the quieter reply.
-    case 'family':focus=.23+.58*hush(3.28,4.69)+.65*hush(8.31,10.86);break;
+    case 'family':focus=.23+.58*hush(3.28,4.69)+.65*hush(8.31,12.74);break;
     case 'spotted':focus=.76*hush(1.26,7.55);break;
     case 'pod':focus=.63*hush(.65,10.22);break;
     case 'cubs':focus=.58*hush(3.74,13.3);break;

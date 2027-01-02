@@ -277,7 +277,7 @@ function move(a,b,f,curve=0){
 function herbivore(l,m,t,time){
   const alarm=l.cat?.stalk,flight=l.cat?.chase;
   const escape=flight?flightPace(l,m):null;
-  const start=escape?.start??(l.depart+m.delay*(alarm?.19:1)+(l.hurry?.lag.has(m)?6:0));
+  const start=escape?.start??(l.depart+m.delay*(alarm?.19:1)+(l.hurry?.lag.has(m)?9.15:0));
   const age=t-start;
   const duration=escape?.duration??min(l.duration/m.pace,l.period-start-6);
   const bolt=escape?.portion??0;

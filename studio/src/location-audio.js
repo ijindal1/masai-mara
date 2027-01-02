@@ -77,7 +77,7 @@ export function locationAudio(ctx,master){
       trees.offset=offset;
       if(trees.source)startLoop(trees,trees.source.buffer,offset);
     }
-    const canopy=mix?.family?.3-.17*smooth((sec-3.42)/1.04)*near(sec,11.81,13.45):
+    const canopy=mix?.family?.3-.17*smooth((sec-3.42)/1.04)*near(sec,13.61,15.25):
       (offset!=null?.61:1)*(1-.64*(mix?.surge||0));
     set('acacia',night?0:outside*(ride?.244-.091*pace:.218)*high*garden*far*airLevel*canopy,mix?.windPan,.21);
     let water=0,stream=0,herd=0,group=0;

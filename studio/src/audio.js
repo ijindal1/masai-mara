@@ -1207,7 +1207,9 @@ export function makeSound() {
       if(crossed(6.48))close('calf',leaves,1.49,.74);
       if(crossed(8.22))close('calf',trunkBreath,.63,1.27);
       if(crossed(9.65))close('elephant',trunkBreath,.47,.86);
-      if(crossed(11.97))close('elephant',leaves,.86,.78);
+      // A quieter, lower response as the calf settles against her.
+      if(crossed(10.91))close('elephant',elephantCall,.36,.81);
+      if(crossed(13.77))close('elephant',leaves,.86,.78);
     }else if(elephant){
       if(now>=callAt&&elephantD<(elephant.speed>.7?66:43)){
         locate(fieldSound(elephantCall,2),wild,field,elephant.x,elephant.z,

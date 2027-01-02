@@ -6,14 +6,15 @@ const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 export function familyGesture({age,small,side},head,face){
   const pulse=(a,b,c,d,t=age)=>smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)));
   const listen=pulse(9.16,9.77,10.08,11.64);
-  const nose=pulse(4.91,6.38,8.99,9.7);
-  const call=pulse(7.31,9.41,11.74,13.68);
+  const nose=pulse(4.55,6.24,7.93,8.97);
+  const alert=pulse(7.82,8.31,8.52,9.49);
+  const call=pulse(8.36,9.66,11.74,13.68);
   const touch=pulse(11.82,13.83,14.89,18.02);
   const release=pulse(14.88,15.19,15.54,16.23);
   const bow=pulse(10.14,13.52,14.62,16.28);
   if(small){
-    head.rotation.z+=.192*listen-.096*nose+.12*touch;
-    head.rotation.y+=side*(.26*listen-.21*nose+.012*touch-.19*release);
+    head.rotation.z+=.222*listen-.145*nose+.087*pulse(8.1,8.89,9.11,9.79)+.12*touch;
+    head.rotation.y+=side*(.29*listen-.34*nose+.012*touch-.19*release);
   }else{
     const answer=pulse(13.74,14.57,15.04,15.84);
     head.rotation.y-=side*(.921*call+.936*touch+.084*bow);
@@ -26,14 +27,17 @@ export function familyGesture({age,small,side},head,face){
   for(let i=0;i<2;i++){
     const s=i?1:-1;
     const {hinge,fold,fringe,lobe,corner}=face.fans[i];
-    const lift=small?.32*listen:.32*call-.28*bow;
+    // The near ear tips back before the mother turns her head.
+    const check=s*side<0?.31:.085;
+    const lift=small?.32*listen:.32*call-.28*bow+check*alert;
+    face.eyes[i].scale.y*=1-(small?.62:.43)*(small?pulse(14.27,14.36,14.39,14.51):pulse(14.43,14.51,14.55,14.64));
     hinge.rotation.y+=s*lift;
     fold.rotation.y-=s*(small?.12*listen:.13*call+.22*bow);
     // The lower edge trails the pinna during a sudden listening
     // gesture too. Evaluate it at the earlier time for deterministic seeks.
     const t=age-(small?.126:.188);
     const delayed=small?.32*pulse(9.16,9.77,10.08,11.64,t)
-      :.32*pulse(7.31,9.41,11.74,13.68,t)-.28*pulse(10.14,13.52,14.62,16.28,t);
+      :check*pulse(7.82,8.31,8.52,9.49,t)+.32*pulse(8.36,9.66,11.74,13.68,t)-.28*pulse(10.14,13.52,14.62,16.28,t);
     const lag=delayed-lift;
     lobe.rotation.x-=s*.7*lag;
     lobe.rotation.z+=.49*lag;
@@ -50,10 +54,13 @@ export function familyGesture({age,small,side},head,face){
   face.joints.forEach((j,i)=>{
     const k=i/(face.joints.length-1);
     if(small){
-      j.rotation.z+=listen*(.028+.066*k*k);
+      j.rotation.z+=listen*(.028+.066*k*k)+nose*(.049-.076*k*k);
+      // A loose tip trails the uneven first pair of quick steps.
+      j.rotation.z+=.017*k*Math.sin(9.6*age-2.2*k)*pulse(10.39,10.86,11.48,12.16);
+      j.rotation.z+=.039*k*pulse(6.62,7.31,7.62,8.31);
     }else{
       // Extend the middle section as the shortened walking curl opens.
-      if(i>=5&&i<13)j.position.multiplyScalar(1+.141*touch);
+      if(i>=5&&i<13)j.position.multiplyScalar(1+.141*touch-.018*pulse(15.86,16.29,16.71,17.27));
       j.rotation.z+=call*(.029+.08*k*k);
       j.rotation.z+=touch*(.03+.058*k*k);
       j.rotation.x-=side*touch*.035;

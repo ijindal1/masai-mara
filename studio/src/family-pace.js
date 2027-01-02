@@ -45,9 +45,45 @@ function walk(from,to,begin,end,up,down,stride){
     speed:t=>v*max(0,min(1,(t-begin)/up,(end-t)/down))};
 }
 
-// Shorten the calf's first push and final braking step, leaving its
-// longest strides for mid-crossing. The inverse drives the body clock
-// from the same curve as the four stationary footprints.
+// Give the pair time to settle cheek to trunk. Only the gesture clock
+// eases here. The herd, breathing, wind and bird keep moving in real time.
+const hold=1.8;
+function gestureAge(age){
+  const u=max(0,min(1,(age-13.92)/(hold+.94)));
+  // Ramp the delay in and out over 20% of the interval at each end.
+  const delay=u<.2?2.5*u*u:u>.8? .8-2.5*(1-u)**2:u-.1;
+  return age-hold*delay/.8;
+}
+
+// Take the first few metres at the calf’s pace, gradually recovering
+// the normal travelling speed further along the trail. The inverse is
+// also used to time the footsteps and the next egret flight.
+function together(from,to,begin,end,up,stride){
+  const settle=4.9,blend=4,cruise=1.32;
+  const baseDistance=cruise*(end-begin-up/2-4.17/2);
+  const extra=(to-from-baseDistance)/(end-begin-settle-blend/2-4.17/2);
+  const change=t=>max(0,min(blend,t-begin-settle));
+  const speed=t=>cruise*max(0,min(1,(t-begin)/up,(end-t)/4.17))
+    +extra*min(change(t)/blend,max(0,(end-t)/4.17));
+  function metres(t){
+    if(t<=begin)return from;
+    if(t>=end)return to;
+    if(t<begin+up)return from+cruise*(t-begin)**2/(2*up);
+    if(t>end-4.17)return to-(cruise+extra)*(end-t)**2/(2*4.17);
+    const u=change(t);
+    return from+cruise*(t-begin-up/2)+extra*(u*u/(2*blend)+max(0,t-begin-settle-blend));
+  }
+  function time(d){
+    let l=begin,r=end;
+    for(let i=0;i<32;i++){
+      const mid=(l+r)/2;
+      if(metres(mid)<d)l=mid;else r=mid;
+    }
+    return (l+r)/2;
+  }
+  return {from,to,begin,end,metres,time,stride,speed};
+}
+// Shorten the calf’s first push and final braking step.
 const distanceAt=u=>u-.45*u*(1-u)*(1-2*u);
 function phaseAt(f){
   let u=f;
@@ -82,12 +118,12 @@ export function familyPace(leg,m,start,duration){
     }else segments.push(walk(0,stop,0,8.28,2.12,2.4,stride));
     // Walk on together. The calf gradually returns to its original
     // place alongside the adult as the family spreads out again.
-    segments.push(walk(last,len,small?15.98:16.68,duration,small?1.87:1.96,4.17,stride));
+    segments.push(together(last,len,(small?15.98:16.82)+hold,duration,small?1.72:1.96,stride));
   }else segments.push(walk(0,len,0,duration,2.94+.75*cos(m.phase),4.17,stride));
   const current=t=>segments.find(part=>t<part.end)??segments.at(-1);
   const catchup=small?segments[1]:null;
   const departure=mother||small?segments.at(-1):null;
-  const turnEnd=17.68;
+  const turnEnd=17.68+hold;
   // The adult starts walking during the last sidestep. Advance the
   // next set of prints by exactly the ground covered in the turn.
   const exit=mother?{start:stop/len,end:departure.metres(turnEnd)/len}:null;
@@ -107,13 +143,13 @@ export function familyPace(leg,m,start,duration){
       clear?f=>-side*(4.5-abs(lateral))*ramp(f*len/12)*(1-ramp((f*len-30)/30)):null,
     cue:small||mother?t=>{
       const age=t-start;
-      if(age>=2.7&&age<=19.6)return {age,side,small};
+      if(age>=2.7&&age<=19.6+hold)return {age:gestureAge(age),side,small};
     }:null,
     turn:mother?t=>{
       const age=t-start;
       if(age<8.28||age>=turnEnd)return;
-      const back=age>=15.09;
-      const along=back?(age-15.09)/(turnEnd-15.09):(age-8.28)/2.51;
+      const back=age>=15.09+hold;
+      const along=back?(age-15.09-hold)/(turnEnd-15.09-hold):(age-8.28)/2.51;
       const u=ramp(along);
       // Her bearing levels out as the step rhythm continues into the
       // first stride. A waiting animal plants all four and stops.
