@@ -43,31 +43,61 @@ export const washColour=`
     if(region.x<0.){
       // Rings blend back into the skin. Leave a warm inner lid and a
       // dark recess in each nostril, with a much softer outer contour.
-      float pupil=1.-smoothstep(.061,.124,brow);
+      float pupil=1.-smoothstep(.037,.093,brow);
       float naris=(1.-smoothstep(.046,.089,snout))*smoothstep(.992,1.089,y);
       float ear=.67*(1.-smoothstep(.069,.13,abs(x-.889)));
       vec3 bare=diffuseColor.rgb*mix(vec3(.734,.748,.78),vec3(.554,.532,.532),sheen);
       skin=mix(skin,bare,clamp(.88*pupil+.85*naris+ear,0.,1.));
       skin+=.042*skin*grain;
     }
-    diffuseColor.rgb=skin*(grainy+pores*detail-.103*lining*fine);
+    // Register the folds to the orbital ridge and the sockets of the
+    // nostrils. The actual openings and moist cornea remain articulated.
+    float dx=x-1.246;
+    vec2 side=vec2(.362+.686*dx,.771+.817*(y-1.241)-.021*dx);
+    float halo=1.-smoothstep(.082,.253,brow);
+    side.x+=.035*(z-.31)+.013*mottled*(1.-halo);
+    side.y+=.025*(z-.29)+.014*(patches-.5)*(1.-halo);
+    float hood=.991-.282*smoothstep(.329,.827,side.x);
+    float blend=smoothstep(.051,.207,side.x)*(1.-smoothstep(.899,.975,side.x));
+    blend*=smoothstep(.069,.18,side.y)*(1.-smoothstep(hood-.044,hood+.016,side.y));
+    blend*=smoothstep(.057,.195,z)*smoothstep(.023,.059,brow);
+    blend*=1.-(1.-smoothstep(.052,.109,snout))*smoothstep(.985,1.084,y);
+    blend*=1.-(1.-smoothstep(.21,.275,side.x))*smoothstep(.555,.796,side.y);
+    // Balance broad illumination and retain the broken, darker pores
+    // and warm fine grain. A damp patch still takes light from the sky.
+    vec3 rawHide=texture2D(hippoHide,side,-.31).rgb;
+    vec3 broad=textureLod(hippoHide,side,5.3).rgb;
+    vec3 luma=vec3(.257,.652,.091);
+    float balance=clamp(.176/(.045+dot(broad,luma)),.443,1.63);
+    vec3 warm=rawHide*balance;
+    float grainY=dot(warm,luma);
+    vec3 cheek=mix(vec3(grainY),warm,.565)*vec3(.405,.439,.485);
+    cheek*=1.11-.404*sheen+.146*(mask-.5)+.396*mottled;
+    float mapped=.893*blend*detail;
+    skin=mix(skin,cheek,mapped);
+    diffuseColor.rgb=skin*(1.+(grainy-1.+pores*detail-.103*lining*fine)*(.76-.55*mapped));
     diffuseColor.rgb*=1.-.36*tear-shadow*detail;
     diffuseColor.rgb*=1.-.17*(1.-smoothstep(.11,.57,y))-.093*lip;
-    wrinkle=.00126*pores*fine+.0024*(east-.51)*detail+.00356*(mask-.51)*detail-.0055*(.64*tear+shadow)*detail-.00085*lining*fine;
+    wrinkle=.00073*pores*fine+.00136*(east-.51)*detail+.00135*(mask-.51)*detail-.0035*(.64*tear+shadow)*detail-.00057*lining*fine;
+    wrinkle=mix(wrinkle,.0114*(grainY-.164)+.00063*pores,mapped);
   }
 `;
 export const washLight=`
   // Fresnel response from the broad open sky. Let the local, indirect
   // irradiance fall away under tree cover and after sunset.
+  // Water clings to the convex margins. The two recessed
+  // nostrils stay darker than the surrounding surface.
+  if(region.x> -4.5&&region.x< -3.5)outgoingLight*=.49;
   vec3 nSky=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
   float glancing=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
   float openSky=smoothstep(-.22,.44,nSky.y);
   float onWater=max(sheen,region.x< -4.5?.82:.0);
+  if(region.x> -4.5&&region.x< -3.5)onWater*=.126;
   vec3 sky=mix(vec3(.29,.23,.152),vec3(.487,.548,.613),openSky);
   vec3 skyLight=reflectedLight.indirectDiffuse/max(vec3(.016),diffuseColor.rgb);
-  outgoingLight+=sky*skyLight*(.079+.389*glancing)*onWater*(.47+.53*openSky)*(1.+.47*(mask-.5));
+  outgoingLight+=sky*skyLight*(.061+.341*glancing)*onWater*(.47+.53*openSky)*(1.+.47*(mask-.5));
   // Pinpoints where wet ridges catch the brightest part of the sky.
   float pin=smoothstep(.57,.91,.61*east+.67*value+.21*(patches-.5)-.14);
-  outgoingLight+=sky*skyLight*(.076+.32*glancing)*onWater*pin*detail*openSky;
+  outgoingLight+=sky*skyLight*(.041+.21*glancing)*onWater*pin*detail*openSky;
   #include <opaque_fragment>
 `;

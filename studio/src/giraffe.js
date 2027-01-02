@@ -20,18 +20,22 @@ export const cheek=`
   uv.y+=.029*smoothstep(.147,.243,abs(toEye.y))*(1.-span);
   uv.y+=.019*channel;
   vec3 photograph=texture2D(cheekMap,uv).rgb;
-  // The curved bridge turns nearly edge-on to a side camera. Carry
-  // the forehead down that surface using an independent projection.
-  float axis=clamp((x-1.755)*1.672,0.,1.);
-  float roof=4.523-.32*(x-1.9)-.72*pow(max(0.,x-1.94),2.);
-  float ridge=smoothstep(roof-.073,roof+.004,y);
-  ridge=max(ridge,channel*smoothstep(4.32-.33*(x-1.9),4.365-.33*(x-1.9),y));
-  vec2 bridge=vec2(.362+.411*axis+.283*p.z,.393-.042*axis+1.18*p.z);
-  bridge.y+=.041*sin(axis*6.3)+.024*grain.x;
-  bridge.x+=.019*grain.y;
-  vec3 crest=texture2D(cheekMap,bridge).rgb;
-  crest=mix(crest,vec3(.234,.115,.047)*(.673+.55*tone+.13*fleck),.197);
-  photograph=mix(photograph,crest,ridge);
+  // Carry the pale blaze over the ridge and round the snout. Fit the
+  // front study to the nose and brow at different scales and keep any
+  // photographic eye or nostril away from the moving features.
+  float approach=smoothstep(1.986,2.297,x);
+  float muzzle=smoothstep(2.26,2.394,x);
+  float roof=4.527-.31*(x-1.90)-.72*pow(max(0.,x-1.94),2.);
+  float ridge=smoothstep(roof-.087,roof+.008,y);
+  float cleft=1.-smoothstep(.018,.121,side);
+  ridge=max(ridge,cleft*smoothstep(4.315-.33*(x-1.9),4.368-.33*(x-1.9),y));
+  vec2 bridge=vec2(.5+p.z*mix(1.655,.88,approach),
+    .555+(y-4.402)*1.217+.016*approach-.131*muzzle);
+  bridge+=.0067*grain;
+  vec3 crest=texture2D(blaze,bridge,-.31).rgb;
+  float crown=smoothstep(1.765,1.952,x)*(1.-smoothstep(4.535,4.59,y));
+  float front=max(ridge*crown,muzzle)*smoothstep(.052,.13,r);
+  front*=1.-smoothstep(.082,.13,side);
   float useStudy=smoothstep(1.699,1.784,x)*(1.-smoothstep(2.298,2.365,x));
   useStudy*=smoothstep(4.135,4.207,y)*(1.-smoothstep(4.532,4.576,y));
   useStudy*=smoothstep(.036,.075,r);
@@ -40,18 +44,25 @@ export const cheek=`
   useStudy*=smoothstep(.038,.077,aperture);
   float pierce=1.-smoothstep(.016,.127,r);
   float lightness=dot(photograph,vec3(.296,.591,.113));
-  vec3 chalk=mix(photograph,vec3(.534,.343,.176),.17);
+  vec3 chalk=mix(photograph,vec3(.614,.471,.322),.086);
   chalk*=.764+.167*tone+.118*fleck;
-  chalk=mix(chalk,vec3(.19,.087,.028),.289*(1.-smoothstep(.07,.33,lightness)));
+  chalk=mix(chalk,vec3(.142,.073,.036),.183*(1.-smoothstep(.07,.33,lightness)));
   float speckle=mix(.146,.07,pierce);
   vec3 nose=mix(vec3(.088,.046,.029),vec3(.324,.198,.091),.246+.43*tone+.28*spotDust);
   vec3 head=mix(fur,vec3(.406,.261,.123)*(.652+.56*tone),.26);
   head=mix(head,nose,smoothstep(2.126,2.327,x-.144*(y-4.26)));
-  head=mix(head,chalk,.944*useStudy);
-  head*=1.-.051*ridge;
-  head*=1.-.28*smoothstep(2.178,2.361,x);
+  head=mix(head,chalk,.97*useStudy);
+  float crease=1.-smoothstep(.002,.046,abs(y-(4.19-.245*(x-2.154))));
+  float jawline=crease*smoothstep(2.124,2.36,x);
+  front*=1.-.72*jawline;
+  front*=1.-smoothstep(.028,.098,side)*smoothstep(2.207,2.31,x)*.766;
+  front*=smoothstep(.014,.043,aperture+.027*cleft);
+  head=mix(head,crest*vec3(.926,.989,1.016),front*.915);
+  head*=1.-.401*jawline;
+  head*=1.-.087*ridge;
+  head*=1.-.163*smoothstep(2.178,2.361,x);
   // The dark upper eyelid is slightly wider than the globe.
-  head=mix(head,vec3(.033,.018,.012),1.-smoothstep(.032,.077,r+.008*grain.y));
+  head=mix(head,vec3(.033,.018,.012),1.-smoothstep(.031,.068,r+.01*grain.y));
   head*=1.+speckle*(fleck-.51)+.163*(fine-.51);
   fur=mix(fur,head,face);
 `;
@@ -70,21 +81,21 @@ function band(m,base,n,reverse){
 // A lid follows the edge of an almond-shaped cornea. Work in the plane
 // of the eye, whose outward normal also has a small forward component.
 export function giraffeEye(m,skull,lid,side){
-  const make=(u,v,d)=>vector(1.897+.962*u+.263*d,4.402+v+.027*u,side*(.128+.962*d-.263*u));
+  const make=(u,v,d)=>vector(1.897+.962*u+.263*d,4.402+v+.027*u,side*(.132+.962*d-.263*u));
   const rings=[
     [.001,.022,0x100d0b],[.383,.021,0x1a1210],[.618,.0188,0x332019],[.809,.0176,0x21130e],
-    [.934,.014,0x0d0d0b],[.978,.011,0x160f0d],[1.038,.017,0x1e1613],
-    [1.157,.018,0x3e2d21],[1.217,.011,0x3d2717],[1.424,.01,0x775039],
-    [1.729,.008,0x926440],[2.051,-.019,0xb79764]
+    [.934,.014,0x0d0d0b],[.978,.011,0x160f0d],[1.038,.016,0x120e0b],
+    [1.148,.018,0x231a13],[1.265,.012,0x46301f],[1.41,.006,0x775039],
+    [1.709,.003,0x926440],[2.193,-.033,0xb79764]
   ];
   const n=34;
   for(let i=0;i<rings.length;i++){
     const first=m.pos.length/3,[r,d,colour]=rings[i];
     for(let k=0;k<n;k++){
       const a=tau*k/n,q=cos(a),v=sin(a);
-      const tall=.0213*(1-.254*abs(q)*(1-smoothstep(r,.943,1.82)));
-      const lift=.0041*v*bell((r-1.315)*4.62);
-      const p=make(.0391*q*r,v*r*tall-.0025*q*q,d+lift);
+      const tall=.0195*(1-.215*abs(q)*(1-smoothstep(r,.943,1.82)));
+      const lift=.0068*v*bell((r-1.284)*4.62)-.0034*q*q;
+      const p=make(.0419*q*r,v*r*tall-.0017*q*q-.00234*v+.0027*q,d+lift);
       const c=i>=9?new Color(0xfff7ee):new Color(colour);
       const blink=1-smoothstep(r,.979,1.62);
       m.skin(p,c,i<5?-2:i>=9?2:-1,lid,blink,skull,.806+.117*v+.045*q);
@@ -92,15 +103,15 @@ export function giraffeEye(m,skull,lid,side){
     if(i)band(m,first,n,side<0);
   }
   const flash=make(.0078,.0059,.0227);
-  m.oval(lid,0xb2ccda,...flash.toArray(),.0042,.0022,.0025,.15,8,-2);
+  m.oval(lid,0x8299a2,...flash.toArray(),.0024,.0016,.0021,.15,8,-2);
   // The hairs angle forwards over the upper margin and close with it.
-  for(let k=0;k<32;k++){
-    const t=(k+.14*hash(k))*.061-.95,j=hash(k*4.491+side),d=hash(k*6.98);
-    const x=t*.038,y=.0186*sqrtSafe(1.-t*t)*(1-.254*abs(t));
+  for(let k=0;k<47;k++){
+    const t=(k+.14*hash(k))*.0417-.95,j=hash(k*4.491+side),d=hash(k*6.98);
+    const x=t*.038,y=.01776*sqrtSafe(1.-t*t)*(1-.254*abs(t));
     const u=make(x,y-.002,.015),v=make(x+.004*t,y+.0014+j*.003,.026);
-    const tip=make(x+.012*t+.008*(j-.5),y-.005+.011*d,.034+.021*j);
+    const tip=make(x+.012*t+.008*(j-.5),y-.011+.011*d,.034+.016*j);
     m.sweep([[...u.toArray(),.00162,.00111],[...v.toArray(),.0012,.00114],
-      [...tip.toArray(),.00018,.00019]],lid,-1,k%4?0x352516:0x614736,.84,3,1);
+      [...tip.toArray(),.00018,.00019]],lid,-1,k%4?0x221b15:0x422c1b,.84,3,1);
   }
 }
 
@@ -109,11 +120,11 @@ const sqrtSafe=n=>Math.sqrt(Math.max(0,n));
 export function giraffeNose(m,head,s){
   // Sculpt a shallow oblique hollow inside a fleshy folded rim. It
   // dilates a little during an intake of breath and darkens inside.
-  const x=2.308,y=4.214,z=.091;
+  const x=2.313,y=4.218,z=.086;
   const nose=m.bone('nostril',head,[x,y,s*z]);
   const rings=[
-    [.02,.006,0x0d0d0b],[.54,.0075,0x191512],[.76,.008,0x2a1a12],[.91,.012,0x372013],
-    [.976,.016,0x58402e],[1.129,.015,0x6d4c33],[1.243,.011,0x936c49],[1.512,.005,0x704727],
+    [.02,.006,0x0d0d0b],[.54,.0075,0x191512],[.76,.008,0x2a1a12],[.94,.0114,0x2f2119],
+    [.99,.014,0x533e2d],[1.122,.012,0x56412d],[1.26,.009,0x806345],[1.508,.003,0x715038],
     [1.84,-.018,0x704e29]
   ];
   const n=28;
@@ -121,9 +132,9 @@ export function giraffeNose(m,head,s){
     const b=m.pos.length/3;
     for(let i=0;i<n;i++){
       const a=i*tau/n,q=cos(a),h=sin(a);
-      const u=.033*q*r,v=.011*h*r*(1-.47*abs(q));
+      const u=.033*q*r,v=.0134*h*r*(1-.32*abs(q));
       const x1=.875*u+.478*v,y1=.875*v-.478*u+.0027*(1-q*q);
-      const dist=d+.004*h*bell((r-.984)*4.5);
+      const dist=d+.005*h*bell((r-.984)*4.5)-.004*q*q;
       const depth=z-.246*x1-.176*y1-6.51*x1*x1-12.7*y1*y1;
       const p=vector(x+x1+.254*dist,y+y1+.303*dist,s*(depth+dist));
       m.skin(p,new Color(c),k<4?-3:-1,nose,1-smoothstep(r,.71,1.49),head,.786+.13*h);
@@ -152,13 +163,13 @@ export function crown(m,head,side){
     tint.setRGB(.86-.699*t,.794-.67*t,.669-.568*t);
     m.cols[j]=tint.r;m.cols[j+1]=tint.g;m.cols[j+2]=tint.b;
   }
-  for(let j=0;j<67;j++){
-    const a=j*2.39996,dist=.036*Math.sqrt(j/67);
+  for(let j=0;j<107;j++){
+    const a=j*2.39996,dist=.034*Math.sqrt(j/107);
     const e=hash(j+side*.29);
     const x=1.74+dist*cos(a),u=z+side*.017+dist*sin(a);
-    const tip=4.685+.027*e-.011*dist/.036;
-    m.sweep([[x+.009,4.631,u,.0062,.0057],[x,4.667,u,.0043,.0037],
-      [x-.017-.013*e+.011*cos(a),tip,u+.008*sin(a),.00032,.00032]],
+    const tip=4.685+.017*e-.019*(dist/.036)**2;
+    m.sweep([[x+.009,4.65,u,.0037,.0035],[x,4.669,u,.0028,.0024],
+      [x-.014-.009*e+.005*cos(a),tip,u+.008*sin(a),.00032,.00032]],
       head,-1,[0x30241b,0x593e29,0x3a2719,0x493222][j%4],1.891,3,1);
   }
 }
@@ -177,16 +188,28 @@ export function profile(m){
       const eye=bell((x-1.897)*26)*bell((y-4.401)*41);
       const nose=smoothstep(x,2.161,2.287);
       const lip=smoothstep(x,2.273,2.37);
+      const hump=bell((x-1.979)*12)*bell(z*18)*smoothstep(y,4.413,4.482);
+      const rim=bell((x-1.918)*11)*bell((y-4.419)*15);
+      const hollow=bell((x-2.082)*13)*bell((y-4.344)*12);
       m.pos[i]+=.037*lip+.006*brow;
-      m.pos[i+1]+=.018*brow+.019*bridge-.012*cheek-.012*lip;
-      m.pos[i+2]*=1+.107*brow+.078*cheek-.064*eye+.101*nose;
+      m.pos[i+1]+=.019*brow+.008*bridge+.021*hump-.016*cheek-.008*lip;
+      m.pos[i+2]*=1+.081*brow+.056*cheek-.113*eye+.086*nose+.058*rim-.056*hollow;
     }
   };
 }
 
 export const listening=`
   // The fine inner hairs run from the ear base toward its tip.
-  if(vZone.x< -4.82){
+  // Short locks sit in a dense undercoat. Shade that layer in the
+  // direction the hairs sweep back, including at their roots.
+  if(vZone.x< -7.91){
+    float root=-vZone.x-8.;
+    float flow=vRest.y+.106*vRest.x+.078*abs(vRest.z);
+    float wave=fibre(vec2(flow*34.,vRest.x*12.))-.5;
+    float taper=1.-smoothstep(.0012,.009,length(fwidth(vRest)));
+    float hairs=fibre(vec2(flow*348.+wave*4.,vRest.x*15.));
+    diffuseColor.rgb*=.608+.468*root+.368*wave+.749*(hairs-.5)*taper;
+  }else if(vZone.x< -4.82){
     vec3 d=vec3(vRest.xy-vec2(1.708,4.423),abs(vRest.z)-.081);
     vec3 n=normalize(vec3(-.169,.117,.247));
     vec3 vert=normalize(vec3(0.,n.z,-n.y));
@@ -194,13 +217,14 @@ export const listening=`
     float across=dot(d,vert);
     vec2 a=vec2(.253-.208*u-.167*across,.582+.096*u*u+.027*u+1.11*across);
     vec3 wisps=texture2D(cheekMap,a).rgb;
-    float inner=smoothstep(.112,.306,u)*(1.-smoothstep(.792,.976,u));
+    float inner=smoothstep(.051,.252,u)*(1.-smoothstep(.839,.988,u));
     inner*=1.-smoothstep(.04,.066,abs(across)+.029*abs(u-.52));
     float fuzz=fibre(vec2(u*52.,across*291.)+vZone.y);
     float patchTone=fibre(vec2(u*13.,across*71.)+.76*fuzz+vZone.y);
-    vec3 innerDye=wisps*vec3(.813,.774,.762);
+    vec3 innerDye=texture2D(blaze,vec2(.739+.212*u+.494*across,.642+.106*u+1.271*across)).rgb;
+    innerDye=mix(innerDye,wisps,.156);
     float cavity=smoothstep(.01,.36,-vZone.x-5.);
-    diffuseColor.rgb=mix(diffuseColor.rgb,innerDye,cavity*inner*.86);
+    diffuseColor.rgb=mix(diffuseColor.rgb,innerDye,cavity*inner*.967);
     diffuseColor.rgb*=.68+.273*fuzz+.301*patchTone;
     diffuseColor.rgb*=1.-.486*(1.-smoothstep(.116,.21,u));
   }
@@ -219,12 +243,12 @@ function bristle(m,p,q,rad,tint,bone){
 }
 
 export function earFuzz(m,bone,p,wide,along,upper,side,t,idx,short=false){
-  const radius=hash(idx+side*.33),reach=(short?.677:1)*(.007+.014*radius);
+  const radius=hash(idx+side*.33),reach=(short?.554:.84)*(.007+.014*radius);
   const end=p.clone().addScaledVector(wide,reach*upper).addScaledVector(along,-side*.01);
   end.z+=reach*(.29+hash(idx+7.418))*side;
   end.x-=.011;
   const tint=short?(t>.75||idx%7===0?0x4a382c:0xf3e3c9):t>.63?0xf7e5cc:t>.23?idx%3===0?0x926e53:0xe4bc89:0xb29276;
-  bristle(m,p,end,.0014,tint,bone);
+  bristle(m,p,end,short?.00081:.0011,tint,bone);
 }
 
 export function whiskers(m,head,jaw,side){

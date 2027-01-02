@@ -97,14 +97,30 @@ export const lionPelage=`
     // Correct broad source illumination. Leave the directional response
     // to the scene light, dappled shadows and the fine coat shader.
     #ifdef PANTHER
-      fur*=vec3(.922,.863,.772);
+      fur*=vec3(.947,1.088,1.231);
       useMap*=.95;
     #endif
     float luma=dot(fur,vec3(.27,.6,.13));
     vec3 tint=vec3(.846,.835,.792)*(1.+.058*sin(region.y*.739));
     vec3 albedo=fur*tint*(.86+.088*smoothstep(.43,.65,luma)+.28*mask);
     diffuseColor.rgb=mix(diffuseColor.rgb,albedo,.942*useMap);
-    #ifndef PANTHER
+    #ifdef PANTHER
+      // The lighter chin and the underside of the whisker pads
+      // catch diffuse skylight. Break the outline at the follicles.
+      float lineY=p.y+.0041*warp+.003*(mask-.5);
+      float tip=smoothstep(.938,1.071,p.x);
+      float cheekBand=1.-smoothstep(.857,.91,lineY+.2*z);
+      float padTip=tip*cheekBand*(1.-smoothstep(.084,.113,z));
+      float cream=beard?smoothstep(.786,.964,p.x):.83*padTip;
+      vec3 chalk=vec3(.761,.701,.59)*(.768+.376*coat+.116*grain);
+      float keep=smoothstep(.033,.197,dot(diffuseColor.rgb,vec3(.259,.608,.133)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,chalk,.86*keep*cream);
+      float lower=(1.-smoothstep(.004,.016,abs(lineY-.99-.23*(z-.074))))*cheek;
+      lower*=smoothstep(.035,.056,z)*(1.-smoothstep(.084,.116,z));
+      diffuseColor.rgb=mix(diffuseColor.rgb,chalk,.572*lower*keep);
+      float dark=1.-smoothstep(.001,.009,abs(lineY-.842));
+      if(beard)diffuseColor.rgb*=1.-.81*dark*tip;
+    #else
       float yFur=p.y+.003*warp+.002*(mask-.5);
       vec3 white=vec3(.957,.868,.724)*(.757+.38*coat+.084*grain);
       if(face){
@@ -125,6 +141,20 @@ export const lionPelage=`
         float pepper=noiseHide(vec2(191.,162.)*vec2(z,yFur-.13*z));
         float dots=smoothstep(.675,.904,pepper)*whiskers*muzzle*smoothstep(.023,.052,z)*close;
         diffuseColor.rgb*=1.-cheek*(.36*tear+.187*brow)-.121*eyeMask-mix(.365,.151,maleLion)*dots;
+      }
+      if(region.x<4.5&&maleLion<.5){
+        // Use the same band of scruff on the independent jaw and
+        // neck. It grows down from the ear toward a paler throat.
+        float behind=p.x+.018*warp-.17*(p.y-.91);
+        float nape=smoothstep(.512,.686,behind)*(1.-smoothstep(.752,.913,behind));
+        nape*=smoothstep(.642,.739,p.y)*(1.-smoothstep(.991,1.098,p.y));
+        float collar=1.-smoothstep(.702,.89,p.y+.013*grain-.219*(p.x-.694)+.094*z);
+        vec2 uvNape=vec2(.664+.414*(p.x-.684)+.059*z,.482+.613*(p.y-.841)-.049*z);
+        vec3 flecks=texture2D(pelt,uvNape+.008*vec2(warp,mask)).rgb;
+        float flow=dot(flecks,vec3(.23,.69,.08));
+        vec3 throat=mix(vec3(.31,.162,.074),vec3(.73,.539,.343),collar);
+        throat*=clamp(.544+1.36*flow+.22*coat+.061*grain,.53,1.375);
+        diffuseColor.rgb=mix(diffuseColor.rgb,throat,.856*nape);
       }
       if(face&&maleLion>.5){
         // Warm reflected light from the muzzle falls off under the

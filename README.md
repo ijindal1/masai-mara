@@ -13,6 +13,10 @@ We kept the herds on a shared clock and changed the map. You can follow a lead, 
 | ![Hunt](studio/src/frames/hunt.jpg) | ![Family](studio/src/frames/replay-family.jpg) | ![River](studio/src/frames/river.jpg) |
 | Switch between the hunter and the first zebra to see her. | Orbit the moment the mother and calf touch trunks. | Choose **Step into a photograph** to reframe the crossing. |
 
+## Wildlife in motion
+
+[See the controlled animal comparisons and reproduce the measurements](Fieldwork/wildlife-light.md). The study follows ten animals through six replays and looks at how the skin moves over the joints. It also separates model changes from the effect of the camera and time of day.
+
 ## What changed after the first safari
 
 I used Three.js and Web Audio to build the first version over five days and at least 68 builds. The second pass focused on what happens between animals and what happens between footfalls. Here are two experiments against the [December 26](https://github.com/ijindal1/masai-mara/tree/d046d56) and [December 30](https://github.com/ijindal1/masai-mara/tree/3faff4f) snapshots. The hunt is new in the latter.

@@ -4,9 +4,9 @@ const clamp=t=>max(0,min(1,t));
 // The soft tips at the silhouette and a few longer guard hairs catch
 // light over the short coat. They use the same joints and pigmentation
 // as their roots, including the spots on the tail of the leopard.
-export function cut({attributes,index:id,spotted,male}){
+export function cut({attributes,index:id,spotted,male,cub=false}){
   const a={};
-  for(const [name,data] of Object.entries(attributes))a[name]=new T.BufferAttribute(data,name.startsWith('skin')?4:3);
+  for(const [name,data] of Object.entries(attributes))a[name]=new T.BufferAttribute(data,name==='cavity'?1:name.startsWith('skin')?4:3);
   let seed=32281;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
   const v=()=>new T.Vector3();
@@ -22,7 +22,7 @@ export function cut({attributes,index:id,spotted,male}){
     b.fromBufferAttribute(a.position,id[j+1]).sub(p);
     c.fromBufferAttribute(a.position,id[j+2]).sub(p);
     const area=out.crossVectors(b,c).length()*.5;
-    const freq=t>=5.9?27700:t>2.5?19100:7410;
+    const freq=t>=5.9?27700:t>2.5?19100:cub?10240:7410;
     const size=min(24,floor(rand()+area*freq));
     if(!size)continue;
     batches.push(j,size);count+=size;
@@ -70,8 +70,9 @@ export function cut({attributes,index:id,spotted,male}){
       side.crossVectors(n,d).normalize();
       d.addScaledVector(side,.133*wave+.564*(rand()-.5)).normalize();
       const factor=tail?.83:ear?.701:cheek?.631:1.-.17*leg+.283*belly;
-      const height=(.003+.0098*f*f)*(1+.135*wave)*factor;
-      const length=(.012+.017*r+.004*rand())*factor;
+      const fluff=cub&&!cheek&&!tail?1.37+.41*belly+.05*wave:1;
+      const height=(.003+.0098*f*f)*(1+.135*wave)*factor*fluff;
+      const length=(.012+.017*r+.004*rand())*factor*fluff;
       out.copy(root).addScaledVector(n,-.0027*factor);
       tip.copy(root).addScaledVector(n,height).addScaledVector(d,length);
       const spread=(.00046+.00138*rand())*factor;
@@ -86,7 +87,18 @@ export function cut({attributes,index:id,spotted,male}){
       copy(attributes.skinIndex,fine.skinIndex,base,k,4);
       copy(attributes.skinWeight,fine.skinWeight,base,k,4);
       copy(attributes.color,fine.color,base,k,3);
-      copy(attributes.coatPoint,fine.coatPoint,base,k,3);
+      // The root lies inside a face. Sample its exact bind coordinate,
+      // so a whole triangle's worth of hair cannot pick up one spot.
+      for(let h=0;h<3;h++){
+        const src=attributes.coatPoint;
+        const q=(1-u)*src[3*i+h]+r*src[3*id[j+1]+h]+w*src[3*id[j+2]+h];
+        fine.coatPoint[k*3+h]=fine.coatPoint[k*3+3+h]=fine.coatPoint[k*3+6+h]=q;
+      }
+      if(fine.cavity){
+        const a=attributes.cavity;
+        const shade=Math.round((1-u)*a[i]+r*a[id[j+1]]+w*a[id[j+2]]);
+        fine.cavity[k]=fine.cavity[k+1]=fine.cavity[k+2]=shade;
+      }
       for(let f=0;f<3;f++){
         const h=k+f;
         normal.setXYZ(h,n.x,n.y,n.z);

@@ -1,6 +1,7 @@
+import {shadeAnimal} from './animal-skin.js';
 import {finishSurface} from './mesh-surface.js';
 import {bullAngle,bullSkull,bullProfile,bullEye,bullLips,bullNostril,crescent,forelock,brindling,keratin} from './brindled.js';
-import {zebraCheek,zebraMane,zebraSkull,muzzleAngle,grassLip,zebraEye,zebraNose,orbit,zebraEar} from './stripes.js';
+import {zebraBrush,zebraLeg,zebraCoat,zebraCheek,zebraMane,zebraSkull,muzzleAngle,grassLip,zebraEye,zebraNose,orbit,zebraEar} from './stripes.js';
 import {cheek,giraffeEye,giraffeNose,crown,profile,listening,earFuzz,whiskers} from './giraffe.js';
 import {scans} from './surfaces.js';
 // Savanna mammals. Body profiles are in metres at rest, with the muzzle facing +X.
@@ -40,164 +41,125 @@ float bands(float phase,float bias) {
 }
 `;
 
-// A continuous field over the withers, barrel and haunch. Soft maxima
-// turn the ribs into diagonal bands, then into narrow bars on each leg.
+// Broad, curved hindquarter bands and the fine stripes around
+// the knees belong to the same continuous coat as the withers.
 const zebraHide = hide + `
-uniform sampler2D cheekMap,tawny;
-float joinFlow(float a,float b,float width){
-  float h=max(0.,width-abs(a-b));
-  return max(a,b)+.25*h*h/width;
-}
+uniform sampler2D cheekMap,tawny,flank;
+varying vec3 vCoat;
 vec3 mantle(vec3 p,float part,float seed) {
-  float x=p.x,y=p.y,z=abs(p.z);
+  float x=p.x,y=p.y,z=abs(p.z),foal=vCoat.z;
   vec2 uv=p.xy+vec2(.25,.62)*z;
   float noise=fibre(uv*11.+seed)-.5;
   float lint=fibre((uv+noise*.014)*vec2(98.,265.))-.5;
-  float fine=lint*.24*(1.-smoothstep(.003,.023,length(fwidth(uv))));
+  float fine=lint*.22*(1.-smoothstep(.003,.023,length(fwidth(uv))));
   float wet=fibre(uv*4.6+seed)-.5;
-  float u=y-1.04;
-  float side=.31*p.z;
-  // Follow arcs over the haunch. The widest bars approach the tail
-  // almost horizontally, then sweep forward toward the lower belly.
-  float wing=x+.023*sin(6.4*x-2.7*y+.35*seed)+.009*sin(11.*y+7.*x+side+seed*.19)
-              -.112*u-.137*u*u-.089*z;
-  float rump=.016+.716*(u+.045)+.265*x+.035*sin(3.7*x+1.83*y+seed*.31)-.054*z;
-  float rise=smoothstep(-.74,-.19,x-.35*u);
-  float crest=joinFlow(wing,rump-.401,.411);
-  float hip=crest-.315*max(0.,.958-y)*(1.-rise);
-  float leg=(1.-smoothstep(.478,.884,y+.11*(x+.68)))*(1.-smoothstep(-.69,-.233,x));
-  // The thigh and the cannon have very different stripe spacing.
-  float back=mix(hip,-.74+1.47*(y-.688)+.139*(x+.63)+.022*sin(12.*y+3.*x+seed),leg);
-  float fore=.647*x+.816*u+.151-.084*z+.014*sin(8.*x+5.5*y+seed*.61);
-  fore-=.031*sin(2.39*y+3.54*x+2.8);
-  fore-=1.09*max(0.,.837-y);
-  float brisket=smoothstep(.035,.61,x+.263*max(u,-.181)+.086*(1.-smoothstep(.64,.961,y)));
-  float lines=mix(back,fore,brisket);
-  lines+=.012*sin((1.7*x-y)*7.39+.36*seed)*smoothstep(.51,.82,abs(x));
-  float tiltSide=.023*sin(8.4*x+4.8*y+seed)*p.z+.008*sin(10.1*u+9.6*p.z-6.4*x+seed);
-  lines+=tiltSide+.011*noise+.0038*sin(46.*y+7.*x+.8*seed);
-  // The underbelly lightens gradually and the stripes taper. Small
-  // phase slips form forks that are different on the two sides.
-  float wiggle=sin(22.*x-13.*y+seed+.42*side)*.29+.23*sin(28.*y+38.*x+seed*.71);
-  float stride=61.5+2.1*sin(seed*.91);
-  float phase=lines*stride+seed+.492*wiggle+.355*noise+.54*wet+fine*1.316;
-  // A few split bars run from the withers down across the flank. The
-  // centre of a dark marking opens into a pair of tapering stripes.
-  float bend=sin(13.33*lines+seed+2.9*p.z);
-  float branch=smoothstep(.59,.98,bend+.164*wet);
-  branch*=smoothstep(.5,1.265,y+.197*sin(seed*1.41+p.z*3.6));
-  float bias=.051+.223*sin(x*28.+z*16.+seed)+.146*sin(y*33.+7.*x+2.1*seed);
-  float fork=sin(phase*.5+2.43+4.*noise+2.*wet);
-  bias+=fork*.58*smoothstep(.19,.47,abs(wet));
-  bias+=.135*(1.-rise)*(1.-leg);
-  bias+=.174*sin(lines*16.6-3.46*p.z+seed*.73);
-  float coatMark=bands(phase,bias+branch*.257);
-  float split=1.-bands(phase,-1.014+branch*.191+.071*noise);
-  coatMark*=mix(1.,split,smoothstep(.07,.63,branch)*(1.-smoothstep(.35,1.5,fwidth(phase))));
-  coatMark*=1.-.178*(1.-smoothstep(.655,.855,y+.061*noise))*(1.-smoothstep(.14,.409,abs(x+.048)));
   float face=smoothstep(.06,1.394,part);
   float spine=(1.-smoothstep(.008,.027,z+.009*noise))*smoothstep(1.12,1.3,y)*(1.-smoothstep(.214,.358,x));
-  float m=mix(coatMark,1.,spine*float(part>-.5));
-  float mud=1.-smoothstep(.089,.92,y+noise*.145+wet*.093);
-  float belly=1.-smoothstep(.61,.86,y+.026*noise);
-  mud*=.69+.23*smoothstep(.23,.58,abs(x));
-  vec3 ivory=mix(vec3(.562,.546,.519),vec3(.255,.218,.178),mud)*(.99+noise*.156);
-  vec3 dark=mix(vec3(.026,.024,.024),vec3(.061,.047,.039),mud)*(1.+noise*.35);
+  float mud=1.-smoothstep(.089,.762,y+noise*.145+wet*.093);
+  float belly=(1.-smoothstep(.612,.924,y+.035*noise))*(1.-smoothstep(.148,.391,abs(x+.076)));
+  // Vary the forks, width and turn of the bands by individual. A
+  // narrow margin near the spine keeps both sides together at the top.
+  float loosen=smoothstep(.718,1.009,y)*(1.-smoothstep(1.285,1.55,y))*(1.-smoothstep(.65,.923,abs(x)));
+  vec2 warp=vec2(sin(12.*x+4.26*y+seed)+.72*cos(17.72*y+4.*x+seed*.79),
+    sin(7.7*y-16.*x+seed*2.31)+.61*cos(x*23.42+12.9*y+seed));
+  vec2 delta=vec2(.0017+.0061*loosen,.0029+.0079*loosen)*warp;
+  delta+=vec2(.003,.004)*noise+vec2(.006,.011)*loosen*wet+.0026*fine;
+  delta+=p.z*vec2(.021,.03)*sin(x*7.256+3.766*y+seed)*loosen;
+  vec2 st=vCoat.xy+delta;
+  vec3 stripeMap=textureGrad(flank,st,.847*dFdx(st),.847*dFdy(st)).rgb;
+  float tone=dot(stripeMap,vec3(.271,.605,.124));
+  float black=1.-smoothstep(.047,.37,tone);
+  float m=mix(black,1.,spine*float(part>-.5))*(1.-.418*belly);
+  vec3 ivory=mix(vec3(.69,.652,.571),vec3(.346,.275,.201),mud)*(.994+noise*.153);
+  vec3 dark=mix(vec3(.032,.027,.023),vec3(.083,.054,.034),mud)*(1.+noise*.334);
   vec3 fur=mix(ivory,dark,m);
+  fur*=clamp(1.+(tone-mix(.522,.045,black))*.864,.626,1.297);
   if(face>.002){
     ${zebraCheek}
   }
-  // Dry earth lightens the guard hairs and collects below the hock.
-  fur=mix(fur,vec3(.226,.172,.139),.033+.162*mud+.094*max(0.,wet));
-  // Dust highlights along the horizontal hair grain, over both pigments.
+  // A soft chestnut undercoat and warm guard hairs before the
+  // adult black grows in. Leave the nostril and eye dark.
+  float amber=foal*(1.-smoothstep(1.256,1.474,x))*(1.-.654*face);
+  fur+=vec3(.101,.047,.019)*amber*(1.-smoothstep(.053,.361,fur.g));
+  fur*=mix(vec3(1.),vec3(1.041,.974,.87),amber);
+  fur=mix(fur,vec3(.277,.199,.138),.029+.117*mud+.051*max(0.,wet));
   vec2 nap=vec2(.859*x-.421*y+.336*p.z,.974*y+.48*x+.328*z);
-  nap+=.219*seed+.047*noise+.06*wet;
-  vec3 coatTex=texture2D(tawny,nap,-.36).rgb;
-  float fibreDust=dot(coatTex,vec3(.473,.467,.06));
+  nap+=.219*seed+.024*noise+.04*wet;
+  float coat=dot(texture2D(tawny,nap,-.312).rgb,vec3(.473,.467,.06));
   float plain=dot(texture2D(tawny,nap,3.9).rgb,vec3(.473,.467,.06));
-  float glint=clamp((fibreDust-plain)/(.099+plain),-.724,1.23);
-  fur*=.917+.398*glint+.237*plain;
-  fur+=vec3(.059,.048,.038)*smoothstep(.63,.984,fibre(uv*9.54+wet*.41+seed))*(.704+.6*plain);
-  return fur*(1.+fine+wet*.217-.054*belly+.031*fibre(p.xy*53.+z));
+  float glint=clamp((coat-plain)/(.099+plain),-.724,1.23);
+  fur*=.933+.487*glint+.218*plain;
+  return fur*(1.+fine+wet*.195-.079*belly+.034*fibre(p.xy*53.+z));
 }
 `;
 
 const giraffeHide = hide + `
-uniform sampler2D cheekMap,tawny;
+uniform sampler2D cheekMap,tawny,vine,blaze;
+varying vec3 vCoatNormal;
+// The three projections stay in the unposed animal's frame. Turn the
+// pattern and its blend axes together, even where a leg meets the body.
+vec3 patches(vec3 p,float seed,vec2 grain){
+  float phase=seed*1.41;
+  float angle=.57*sin(phase)+.274;
+  mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+  vec3 n=vCoatNormal;
+  float neck=smoothstep(2.65,4.24,p.y);
+  p.x+=.662*neck*(p.x-1.49);
+  p.y+=.49*max(0.,p.y-2.94)-.679*max(0.,1.625-p.y);
+  p.z*=1.03+.52*neck;
+  p.xy=turn*p.xy;
+  n.xy=turn*n.xy;
+  mat2 slant=mat2(.946,.324,-.324,.946);
+  p.xz=slant*p.xz;
+  n.xz=slant*n.xz;
+  vec3 k=n*n;
+  k=k*k*k;
+  k/=max(.0001,k.x+k.y+k.z);
+  vec3 uv=.49*p+vec3(phase*.793,.67*phase,phase);
+  uv.xy+=grain*.012;
+  uv+=.036*sin(uv.zxy*5.9+phase);
+  vec3 end=texture2D(vine,uv.zy,-.31).rgb;
+  vec3 back=texture2D(vine,uv.xz,-.31).rgb;
+  vec3 side=texture2D(vine,uv.xy,-.31).rgb;
+  // Narrow the transition around cream lines so a patch at a shoulder
+  // does not leave a translucent copy across the adjacent projection.
+  vec3 weight=k*.82+.24*vec3(end.g,back.g,side.g);
+  weight=clamp((weight-max(max(weight.x,weight.y),weight.z))/.245+1.,0.,1.)*k;
+  return (end*weight.x+back*weight.y+side*weight.z)/max(.0001,weight.x+weight.y+weight.z);
+}
 vec3 mantle(vec3 p, float part, float seed) {
-  // Keep the pattern continuous over the upper limbs and shoulders. Change
-  // the scale only over the face, where the pale cheek meets the mane.
   float face=smoothstep(.15,1.69,part);
   vec2 q=p.xy+vec2(.32,-.26)*abs(p.z);
   float tone=fibre(q*6.94+seed);
   float fine=fibre(q*vec2(112.,217.)+.21*p.z);
   vec2 grain=vec2(fibre(9.1*q+seed),fibre(8.7*q+seed+31.))-.5;
-  // Warp a three-dimensional cellular pattern in bind space. On a moving
-  // neck the patch edges wrap around the throat instead of forming bands.
   float fleck=fibre(q*29.+grain*2.1+seed);
-  vec3 disp=vec3(grain,fibre(vec2(p.y+.2*p.x,p.z)*10.+seed)-.5);
-  vec3 root=p;
-  // The face and lower limbs have tight flecking. A continuous change
-  // of scale keeps the edge of a patch attached as the poll turns.
-  vec2 cheekAxis=p.xy-vec2(1.77,4.367);
-  root.xy+=cheekAxis*1.86*smoothstep(-.03,.285,cheekAxis.x);
-  root.y-=.72*max(0.,1.254-p.y);
-  // Use the warm and cool bands in real short hair to modulate a
-  // three-dimensional coat. A separate cellular field keeps the
-  // identity of each animal when it turns or lowers its head.
-  float tall=smoothstep(2.23,3.47,p.y);
-  root.y+=.156*max(0.,p.y-2.47);
-  root.x+=.048*max(0.,p.y-2.47);
+  float spotDust=fibre(q*54.+vec2(seed)+.24*grain);
   vec2 pile=vec2(.87*p.x+.331*p.z+.184*p.y,.925*p.y-.374*p.z-.229*p.x);
-  pile+=.142*grain+.18*sin(2.13*pile.yx+seed)+.128*seed;
+  pile+=.076*grain+.117*sin(2.13*pile.yx+seed)+.128*seed;
   vec3 shortFur=texture2D(tawny,pile,-.487).rgb;
   vec3 plain=texture2D(tawny,pile,4.2).rgb;
   float coatMean=dot(plain,vec3(.37,.47,.16));
   float stain=dot(shortFur,vec3(.37,.47,.16));
   float hair=clamp((stain-coatMean)/(.113+coatMean),-.776,1.46);
-  float shift=.032*(coatMean-.247);
-  vec3 uv=root+disp*.082+(fleck-.5)*.046+(fine-.5)*.0067+shift;
-  uv.xy=mat2(.912,.410,-.410,.912)*uv.xy;
-  uv.xz=mat2(.804,-.594,.594,.804)*uv.xz;
-  uv=uv*vec3(4.61,4.472,4.66)+vec3(seed,seed*.7,seed*1.15);
-  vec3 b=floor(uv),r=fract(uv);
-  float near1=5.,near2=5.,cell=0.;
-  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){
-    vec3 ij=vec3(float(i),float(j),float(k));
-    vec3 h=fract((ij+b)*vec3(.1391,.1627,.1823));
-    h+=dot(h,h.yzx+23.63);
-    vec3 l=fract((h.xxy+h.yzz)*h.zyx);
-    vec3 delta=ij+.103+.794*l-r;
-    float d=dot(delta,delta);
-    near2=min(near2,max(near1,d));
-    if(d<near1){cell=l.x;near1=d;}
-  }
-  float line=sqrt(near2)-sqrt(near1);
-  float aa=.021+fwidth(line)*.47;
-  float spotDust=fibre(q*54.+vec2(seed)+.24*grain);
-  float edge=.122+(tone-.5)*.081+(fleck-.5)*.088+.015*cos(seed*.88)+.189*shift+.034*hair
-       +.058*(spotDust-.5)+.031*sin(108.*p.y+67.*p.x+seed);
-  edge+=face*.077;
-  float patchMask=smoothstep(edge-aa,edge+aa,line);
-  patchMask+=.535*(1.-patchMask)*smoothstep(.746,.979,fleck+.11*(spotDust-.5));
+  vec3 fur=patches(p,seed,grain);
+  float pale=1.-smoothstep(.427,1.286,p.y+.29*grain.y);
   float belly=1.-smoothstep(1.63,1.944,p.y-.079*p.x+.052*(tone-.5));
-  patchMask*=1.-.24*belly;
-  patchMask*=smoothstep(.423,1.299,p.y+.27*grain.y);
-  patchMask*=mix(1.,.74*(1.-smoothstep(1.97,2.31,p.x)),face);
-  float sun=.63+.29*tone+.209*cell+.288*coatMean;
-  vec3 cream=vec3(.521,.342,.189)*(.73+.381*tone+.259*coatMean);
-  vec3 chestnut=vec3(.166,.061,.029)*(.263+.673*cell+.476*tone+.184*sin(seed));
-  vec3 fur=mix(cream,chestnut,patchMask);
-  fur*=sun*(1.+.362*hair);
-  fur*=mix(vec3(.927,.997,1.096),vec3(1.032,.996,.933),.356*tall+.59*tone);
-  float crestEdge=smoothstep(.024,.276,(p.y-1.197)*.52-p.x);
-  float throat=smoothstep(2.297,2.82,p.y)*(1.-crestEdge);
-  fur*=1.-.135*throat;
+  fur=mix(fur,vec3(.514,.354,.221),max(pale,.21*belly));
+  fur=mix(fur,vec3(.416,.249,.128),.28*face);
+  float shade=.791+.22*tone+.241*coatMean+.091*sin(seed*2.);
+  fur*=shade*(1.+.274*hair)*vec3(.769,1.035,1.316);
+  float frontNeck=smoothstep(3.55,4.16,p.y)*(1.-smoothstep(4.16,4.29,p.y));
+  float throat=smoothstep(-.032,.192,p.x-.528*(p.y-1.061)+.034*grain.x)*frontNeck;
+  float fold=sin(125.*(p.y+.28*p.x+.52*abs(p.z))+.55*grain.y);
+  fur=mix(fur,vec3(.481,.343,.222),throat*.312);
+  fur*=1.-throat*(.113+.108*fold);
   fur*=1.-.157*belly;
   if(face>.002){
     ${cheek}
   }
   float dust=1.-smoothstep(.06,.67,p.y+.17*grain.y);
+  fur*=mix(vec3(1.),vec3(.897,1.021,1.175),face);
   return mix(fur,vec3(.396,.233,.132),.65*dust)*(.81+fine*.19+tone*.14+fleck*.10);
 }
 `;
@@ -252,6 +214,17 @@ export function coat(species,pattern=null,ford=null) {
       shader.uniforms.cheekMap={value:species==='Giraffe'?scans.giraffe:scans.quagga};
       shader.uniforms.tawny={value:scans.tawny};
     }
+    if(species==='Giraffe'){
+      shader.uniforms.vine={value:scans.vine};
+      shader.uniforms.blaze={value:scans.muzzle};
+      shader.vertexShader='varying vec3 vCoatNormal;\n'+shader.vertexShader
+        .replace('vZone=zone;', 'vZone=zone; vCoatNormal=normal;');
+    }
+    if(species==='Zebra'){
+      shader.uniforms.flank={value:scans.mare};
+      shader.vertexShader='attribute vec3 coatUv; varying vec3 vCoat;\n'+shader.vertexShader
+        .replace('vZone=zone;', 'vZone=zone; vCoat=coatUv;');
+    }
     if(species==='Wildebeest')shader.uniforms.brindle={value:scans.brindled};
     // The close rigs share one material. Measure each animal against
     // the waterline from its own root, even after a seek or camera cut.
@@ -300,7 +273,7 @@ export function coat(species,pattern=null,ford=null) {
          comb.y+=.034*sin(5.*vRest.x+2.4*vRest.y+vZone.y);
          fineHair=(fibre(comb*vec2(82.,377.)+vZone.y)-.5)*nearCoat;
          diffuseColor.rgb*=1.+.43*fineHair;
-       }else if(vZone.x< -3.5 && footprint<.014){
+       }else if(vZone.x< -3.5 && vZone.x> -4.5 && footprint<.014){
          float shaft=vRest.x-.35*vRest.y+abs(vRest.z)*.31;
          float bristle=fibre(vec2(shaft*467.,vRest.y*29.)+vZone.y);
          diffuseColor.rgb*=.67+.66*bristle;
@@ -318,7 +291,13 @@ export function coat(species,pattern=null,ford=null) {
            float glancing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
            outgoingLight+=wetFur*sky*vec3(.054,.057,.059)*(.41+2.1*glancing*glancing);
          }
+       `:'')+(species==='Zebra'||species==='Giraffe'?`
+         if(vZone.x< -1.5&&vZone.x> -2.5){
+           vec3 glint=reflectedLight.directSpecular+reflectedLight.indirectSpecular;
+           outgoingLight-=glint-min(glint,vec3(.043,.048,.053));
+         }
        `:'')+coatSheen);
+    shadeAnimal(shader);
   };
   mat.customProgramCacheKey=()=>species+(ford?'/river':'/pelage5');
   return mat;
@@ -344,7 +323,8 @@ export class Form {
     this.bones.push(b);this.origins.push(origin);
     return b;
   }
-  skin(v,colour,part,bone,a,base,ao) {
+  skin(v,colour,part,bone,a,base,ao,u=0,w=0) {
+    this.uv?.push(u,w);
     this.pos.push(v.x,v.y,v.z);
     this.cols.push(colour.r,colour.g,colour.b);
     this.zone.push(part,this.seed,ao);
@@ -399,6 +379,7 @@ export class Form {
     const g=new T.BufferGeometry();
     const add=(key,arr,n=3)=>g.setAttribute(key,new T.Float32BufferAttribute(arr,n));
     add('position',this.pos);add('zone',this.zone);add('color',this.cols);
+    if(this.uv)add('uv',this.uv,2);
     g.setIndex(this.indices);finishSurface(g);
     g.setAttribute('skinIndex',new T.Uint16BufferAttribute(this.joints,4));
     add('skinWeight',this.weights,4);
@@ -416,9 +397,9 @@ export class Form {
 const ivory=0xfff8ec, black=0x27201c;
 const profiles={
   Zebra:[
-    [-.92,1.1,.01,.01],[-.876,1.046,.214,.146],[-.75,1.055,.322,.249],
-    [-.54,1.06,.377,.315],[-.35,1.035,.34,.326],[-.18,1.007,.353,.344],
-    [.05,1.009,.377,.348],[.28,1.039,.386,.326],[.468,1.066,.362,.30],
+    [-.946,1.11,.01,.01],[-.895,1.076,.201,.169],[-.75,1.071,.319,.267],
+    [-.54,1.068,.372,.321],[-.35,1.047,.351,.329],[-.18,1.001,.374,.348],
+    [.05,1.004,.384,.354],[.28,1.039,.375,.326],[.468,1.066,.359,.30],
     [.597,1.081,.29,.247],[.682,1.082,.197,.174],[.72,1.112,.043,.042],[.727,1.13,.001,.001]],
   Giraffe:[
     [-1.22,2.06,.01,.01],[-1.16,2.04,.216,.162],[-.98,2.057,.415,.315],
@@ -447,7 +428,7 @@ function leg(model,species,root,front,side) {
   const rows=g?(front?
     [[-.01,2.685,.012],[0,2.44,.216],[.01,2.15,.239],[-.008,1.876,.183],[-.05,1.61,.133],[-.008,1.31,.077],[.023,1.064,.072],[.025,.98,.081],[.026,.888,.066],[.025,.809,.047],[.016,.432,.039],[-.008,.265,.045],[.001,.201,.067],[.034,.145,.06],[.069,.099,.057]]:
     [[-.048,2.397,.01],[.038,2.17,.242],[.075,1.956,.268],[.122,1.77,.182],[.138,1.643,.145],[-.041,1.301,.11],[-.193,1.036,.089],[-.207,.959,.088],[-.178,.851,.068],[-.145,.721,.05],[-.096,.379,.045],[-.086,.233,.068],[-.051,.156,.063],[-.027,.095,.054]]):
-    (front?
+    !w?zebraLeg(front):(front?
     [[-.03,1.316,.01],[.014,1.169,.124],[.01,.989,.155],[.001,.792,.118],[-.049,.682,.091],[-.001,.542,.069],[.026,.438,.058],[.021,.39,.051],[.02,.32,.038],[.013,.175,.034],[.01,.138,.049],[.045,.073,.04]]:
     [[-.042,1.324,.007],[-.008,1.159,.161],[.026,1.022,.185],[.043,.887,.157],[.079,.794,.103],[.025,.688,.093],[-.076,.56,.082],[-.14,.459,.071],[-.141,.407,.058],[-.124,.34,.039],[-.105,.187,.03],[-.103,.146,.05],[-.07,.078,.039]]);
   // The pelvis of a wildebeest sits visibly lower than its high withers.
@@ -461,14 +442,17 @@ function leg(model,species,root,front,side) {
   // a single broad hoof on the zebra. The dry track powders the horn.
   const first=model.pos.length/3;
   for(const toe of g||w?[-1,1]:[0]){
-    const rows=[[.001,.103,.035],[.006,.079,.051],[.019,.04,.068],[.03,.005,.076],[.026,-.003,.068],[.02,-.005,.001]];
+    const rows=g||w?[[.001,.103,.035],[.006,.079,.051],[.019,.04,.068],[.03,.005,.076],[.026,-.003,.068],[.02,-.005,.001]]:[
+      [-.002,.105,.037],[-.001,.091,.053],[.004,.076,.058],[.019,.039,.069],
+      [.026,.012,.075],[.028,.004,.073],[.024,-.002,.063],[.021,-.003,.001]];
     model.sweep(rows.map(([dx,h,r])=>[xe+dx*f,h*f,z+toe*f*(.019+.01*ease(1-h/.1)),
-      r*f,r*f*(toe?.42:.78)]),foot,-1,g?0x907458:w?0x806149:0x514239,-PI/2,9,1);
+      r*f,r*f*(toe?.42:.78)]),foot,-1,g?0x907458:w?0x806149:0x65574a,-PI/2,g||w?9:16,1);
   }
   for(let i=first;i<model.pos.length/3;i++){
     const h=model.pos[i*3+1]/f;
     const tone=.63+.62*ease(1-h/.077)+.085*sin(model.pos[i*3]*176+side);
     model.zone[i*3+2]*=tone;
+    if(!g&&!w)model.zone[i*3+2]*=.737+.328*ease(h/.064)+.114*sin(219*h+side);
   }
   return {thigh,shin,front,side,foot,ankle,restX:x,restY:y,restZ:z};
 }
@@ -578,23 +562,24 @@ function lock(model,bone,base,weight,colour,index,section,dx,dy,bristled=false){
 // Sweep a folded shell outwards from the ear base. The same surface makes
 // the dark inner bowl, rolled rim and the pale guard hair around the edges.
 function pinna(model,bone,origin,side,g,w){
-  const end=g?V(-.169,.117,.247*side):w?V(-.124,.035,.219*side):V(-.071,.201,.063*side);
+  const end=g?V(-.169,.117,.247*side):w?V(-.124,.035,.219*side):V(-.084,.171,.096*side);
   const axis=end.clone().normalize();
   const wide=V(0,Math.abs(axis.z),-side*axis.y).normalize();
+  if(!w)wide.applyAxisAngle(axis,-side*(g?.191:.507));
   const along=axis.clone().cross(wide);
-  const outside=new T.Color(g?0xcd9d66:w?0x43352a:0x2f2623);
-  const inside=new T.Color(g?0x694439:w?0x423027:0x4e3629);
-  const rim=new T.Color(g?0xe8d3af:w?0xb1997b:0xe1c8a8);
-  const rings=!g&&!w?[.36,.431,.534,.612,.714,.816,.943,1,.989,.965,.944,.898,.808,.682,.411,.062]:g?[.24,.365,.512,.704,.863,.954,1,.991,.948,.866,.756,.642,.51,.385,.196,.038]:[.22,.49,.83,.99,1,.94,.72,.43,.07];
-  const n=g?24:w?16:18,fringe=[];
+  const outside=new T.Color(g?0xbfa681:w?0x43352a:0x2f2623);
+  const inside=new T.Color(g?0x4d3e36:w?0x423027:0x4e3629);
+  const rim=new T.Color(g?0xf1e0bb:w?0xb1997b:0xe1c8a8);
+  const rings=!g&&!w?[.36,.431,.534,.612,.714,.816,.943,1,.989,.965,.944,.898,.808,.682,.411,.062]:g?[.24,.365,.512,.704,.863,.954,1,.991,.948,.912,.833,.721,.663,.555,.353,.079]:[.22,.49,.83,.99,1,.94,.72,.43,.07];
+  const n=g?24:w?16:24,fringe=[];
   for(let i=0;i<rings.length;i++){
     const u=i/(rings.length-1),size=rings[i];
     const first=model.pos.length/3;
     for(let k=0;k<n;k++){
       const a=tau*k/n,r=cos(a),depth=sin(a);
-      const bend=size*(r*r*(g||w?.039:.033)*along.x+depth*.008)+.024*sin(u*PI)*along.x;
+      const bend=size*(r*r*(g||w?.039:.032)*along.x+depth*(g?.013:w?.008:.012))+.024*sin(u*PI)*along.x;
       const p=origin.clone().addScaledVector(end,u)
-        .addScaledVector(wide,r*size*(g?.081:w?.052:.049))
+        .addScaledVector(wide,r*size*(g?.086:w?.052:.051))
         .addScaledVector(along,bend);
       const c=(depth*along.x>0?inside:outside).clone()
         .lerp(rim,ease((Math.abs(r)-.45)*1.8)*.86+.12*sin(i*11.6+k)**2);
@@ -603,7 +588,7 @@ function pinna(model,bone,origin,side,g,w){
         const heel=.012*sin(3.28*u);
         p.x-=.012*u+.005*cos(u*12)*r;
         p.y+=.015*sin(4.733*u)+.011*sin(a+5*u)*size;
-        p.z-=side*(.009*sin(u*14.4)+heel);
+        p.z-=side*(.004*sin(u*14.4)+heel);
         if(rim>.907&&u>.077){
           fringe.push([p,r,u,k*52+i]);
         }
@@ -683,7 +668,7 @@ function face(model,species,b) {
   return {ears,eyes,jaw,nostrils};
 }
 
-function bodyShape(species,seed,mat) {
+function bodyShape(species,seed,mat,foal) {
   const m=new Form(seed);
   const g=species==='Giraffe', w=species==='Wildebeest';
   const trunk=m.bone('spine',null,[0,0,0]);
@@ -720,7 +705,7 @@ function bodyShape(species,seed,mat) {
       [2.476,4.138,.011,.016,.019],[2.544,4.148,.017,.012,.017],
       [2.568,4.17,.007,.011,.015],[2.548,4.184,-.002,.009,.012],
       [2.528,4.175,-.006,.005,.007],[2.525,4.168,-.006,.001,.002]],
-      tongue,-3,0x574053,-.37,10,4);
+      tongue,-3,0x524555,-.37,10,4);
   }
   const legs=[];
   for(const f of [false,true])for(const s of [-1,1])legs.push(leg(m,species,trunk,f,s));
@@ -733,16 +718,14 @@ function bodyShape(species,seed,mat) {
   }
   const tailStart=m.pos.length/3;
   const brush=m.bone('tail tuft',tail,[t[0]-.129,t[1]-.51*t[2],0]);
-  m.sweep(tailPath(tailRows),tail,-1,g?0x96603c:w?0x372c28:0xc1b09a,-PI/2,8,2);
-  if(!g&&!w)for(let i=tailStart;i<m.pos.length/3;i++){
-    const z=Math.abs(m.pos[i*3+2]),h=m.pos[i*3+1],x=m.pos[i*3];
-    const f=ease((.016-.019*(1.11-h)-z)*243)*ease((-.847-x)*32);
-    for(let k=0;k<3;k++)m.cols[3*i+k]*=1-.978*f;
-  }
-  m.sweep(tailPath(tuft),tail,-1,black,-PI/2,8,2);
-  for(let j=0;j<(w?8:4);j++){
-    const i=w?(j-3.5)*.57:j-1.5;
-    m.sweep(tailPath(tuft.slice(1)).map(([x,y,z,r],k)=>[x+i*(.01+.005*k),y+sin(i*1.8)*k*.014,i*.017,r*.43,r*.48]),tail,-1,0x322720,-PI/2,5,1);
+  if(!g&&!w)zebraBrush(m,tail,foal,lock);
+  else{
+    m.sweep(tailPath(tailRows),tail,-1,g?0x96603c:0x372c28,-PI/2,8,2);
+    m.sweep(tailPath(tuft),tail,-1,black,-PI/2,8,2);
+    for(let j=0;j<(w?8:4);j++){
+      const i=w?(j-3.5)*.57:j-1.5;
+      m.sweep(tailPath(tuft.slice(1)).map(([x,y,z,r],k)=>[x+i*(.01+.005*k),y+sin(i*1.8)*k*.014,i*.017,r*.43,r*.48]),tail,-1,0x322720,-PI/2,5,1);
+    }
   }
   if(g){
     // Break up the brush with tapering strands, all sharing the two
@@ -771,31 +754,31 @@ function bodyShape(species,seed,mat) {
   const maneStart=m.pos.length/3;
   const ridge=rows.slice(1,-1).map(([x,y,z,h,,a])=>V(x-sin(angle)*h,y+cos(angle)*h,a));
   const spine=new T.CatmullRomCurve3(ridge);
-  const size=g?506:w?453:547;
-  const crest=g ? .035:w ? .068:.063;
+  const size=g?1607:w?453:789;
+  const crest=g?.028:w?.068:.071;
   const back=ridge.map(({x,y,z},i)=>{
     const r=crest*(i===0 || i===ridge.length-1 ? w?.45:.18:.85);
-    const thick=w?.028:g?.017:.025;
+    const thick=w?.028:g?.009:.025;
     return [x-sin(angle)*thick,y+cos(angle)*thick,0,r,r*(w?.72:g?.731:.592),clamp(z)];
   });
-  m.sweep(back,neck,g||w?-1:-6,g?0x58331e:w?black:0xf7f3ed,angle,12,4,trunk);
+  m.sweep(back,neck,g||w?-1:-6,g?0x925739:w?black:0xf7f3ed,angle,12,4,trunk);
   // A short cropped core fills the space under the bristles. Colour the
   // short mane from the same individual coat as the neck underneath.
   if(!w)for(let i=maneStart;i<m.pos.length/3;i++){
     const peak=Math.cos((i-maneStart)%12*PI/6);
-    if(!g)m.zone[3*i]=-6-.776*clamp((peak+.469)*.685);
+    m.zone[3*i]=g?-8-.815*clamp(peak*.5+.5):-6-.776*clamp((peak+.469)*.685);
     m.zone[3*i+2]*=(g?.626:.814)+.218*clamp((peak+.523)*.819);
   }
   for(let i=0;i<size;i++){
     const pt=spine.getPoint(i/size);
-    const r=(g?.0067:w?.009:.0058)+(w?.003:.00202)*sin(i*12.42+seed);
-    const h=(g?.064:w?.139:.091)*(.89+(w?.166:g?.058:.094)*sin(i*21.37+seed)+.056*cos(i*7.28)+(!w&&!g?.043*sin(i*.693):0))*
+    const r=(g?.0047:w?.009:.0058)+(w?.003:.00202)*sin(i*12.42+seed);
+    const h=(g?.084:w?.139:foal?.147:.124)*(.89+(w?.166:g?.08:.138)*sin(i*21.37+seed)+.056*cos(i*7.28)+(!w&&!g?.043*sin(i*.693):0))*
       (.49+.51*ease(min(i,size-i)/(size*.109)));
-    const c=w?(i%3?0x26201d:0x423432):g?i%3?0x472a1b:0x684731:i%5?0xf2eee9:0xc9baac;
-    const tilt=angle+(w?.354+.188*sin(i*5.61)+.08*cos(.171*i):.069+.116*cos(i*8.15));
-    const z=sin(i*2.63)*crest*(w||g?.56:.769);
-    const section=[[g?-.012:-.031,r],[h*.41,r*.77],[h*.8,r*.32],[h,0]].map(([dy,rad])=>
-      [pt.x-sin(tilt)*dy-(w?.174:.064)*dy*(dy/h),pt.y+cos(tilt)*dy,z+(w?.213:g?.084:.124)*dy*sin(i*17.43),rad]);
+    const c=w?(i%3?0x26201d:0x423432):g?[0x573526,0x9f6441,0x7f472d,0x855435,0x533223][i%5]:i%5?0xf2eee9:0xc9baac;
+    const tilt=angle+(w?.354+.188*sin(i*5.61)+.08*cos(.171*i):g?.636+.131*cos(i*8.15)+.148*sin(i*.124):-.156+.13*cos(i*8.15)+.08*sin(i*9.43));
+    const z=sin(i*2.63)*crest*(w?.56:g?1.082:.769);
+    const section=[[g?-.009:-.031,r],[h*.41,r*(g?.92:.77)],[h*.8,r*(g?.52:.32)],[h,0]].map(([dy,rad])=>
+      [pt.x-sin(tilt)*dy-(w?.174:.064)*dy*(dy/h),pt.y+cos(tilt)*dy-(g?.23:0)*dy*(dy/h),z+(w?.213:g?.253:.124)*dy*sin(i*17.43),rad]);
     lock(m,neck,trunk,clamp(pt.z),c,i,section,cos(tilt),sin(tilt),!g&&!w);
   }
   extend(maneStart);
@@ -823,15 +806,17 @@ function bodyShape(species,seed,mat) {
     forelock(m,head);
   }
   const mesh=m.finish(mat);
+  if(!g&&!w)zebraCoat(mesh.geometry,foal);
   const mark=new T.Object3D();mark.position.set(g ? .46:.17,g?2.23:1.07,0);trunk.add(mark);
   mesh.name=species;
   return {mesh,mark,links:{trunk,neck,throat,head,tail,ears,eyes,jaw,nostrils,tongue,legs,brush,beard}};
 }
 
-export function mammal(species,seed,mat){
+export function mammal(species,seed,mat,variant=false){
+  const foal=species==='Zebra'&&!!variant;
   const g=species==='Giraffe',w=species==='Wildebeest';
   const {mesh,mark,trunk,neck,throat,head,tail,ears,eyes,jaw,nostrils,tongue,legs,brush,beard}=
-    animalShape(species,()=>bodyShape(species,g?4.05:w?2.36:1.04,mat),mat,seed);
+    animalShape(foal?'Foal':species,()=>bodyShape(species,g?4.05:w?2.36:1.04,mat,foal),mat,seed);
   return {mesh,mark,head,individual(value){seed=value},pose(t,graze,stride,step,look,run=0,stalk=0,state={},height=null){
     const u=t*.933+seed;
     if(!w&&!g)graze=min(.905,graze);
@@ -847,7 +832,7 @@ export function mammal(species,seed,mat){
     head.rotation.z = (g?-.092:w ? .68:.716)*graze+.026*sin(u*2.56)+.014*sin(u*5.11);
     head.rotation.x = .061*cos(u*2.);
     tail.rotation.x=.16*cos(1.2*u)+.64*sin(u*9.33)*Math.pow(max(0,sin(u*.99)),9);
-    tail.rotation.z=(w?-.36:-.19)+.092*sin(u*1.57);
+    tail.rotation.z=(w?-.36:g?-.19:-.073)+.092*sin(u*1.57);
     // Giraffes walk in lateral sequence. The hind foot on each side
     // leads the forefoot by about 14 percent of a full stride.
     const walk=stride*(1-run);

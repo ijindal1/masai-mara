@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Group,MeshBasicMaterial,Vector3} from 'three';
-import {stepMarks} from '../../studio/src/prints.js';
+import {stepMarks,footShade} from '../../studio/src/prints.js';
 import {fieldMix} from '../../studio/src/field-listener.js';
 import {loadRelief} from '../../studio/src/reserve.js';
 import {newSafari} from '../../studio/src/roam.js';
@@ -24,7 +24,7 @@ for(const id of ['cubs','stripes']){
   planting(ctx);
   const actors=()=>entry.actors.map(id=>ctx.creatures.find(a=>a.id===id));
   const rigs=actors().map(a=>cats?newMammal('Lion',a.phase,new MeshBasicMaterial(),a.variant,a.young):
-    mammal('Zebra',a.phase,new MeshBasicMaterial()));
+    mammal('Zebra',a.phase,new MeshBasicMaterial(),a.young));
   const feet=rigs.map(({mesh})=>mesh.skeleton.bones.filter(b=>b.name===(cats?'paw':'pastern')));
   const planted=new Map();
   function checkSteps(a,i,t){
@@ -55,11 +55,38 @@ for(const id of ['cubs','stripes']){
       checkSteps(animal,i,t);
       return head.localToWorld(cats?new Vector3(.595,.08,0):new Vector3(.4,-.3,0));
     });
+    const shadows=actors().map((animal,i)=>{
+      function contacts(){
+        const points=[];
+        footShade(rigs[i],animal,ctx.height,{add:(...args)=>points.push(args)},
+          Math.cos(animal.angle),-Math.sin(animal.angle),0,1);
+        for(const contact of points){
+          assert(contact.every(Number.isFinite));
+          assert.equal(contact[1],ctx.height(contact[0],contact[2]));
+          assert(contact[8]>0&&contact[8]<=.684);
+        }
+        return points;
+      }
+      const points=contacts();
+      assert(points.length<=4);
+      if(t===5.5){
+        assert(points.length>0,'Missing contact shadows');
+        const mesh=rigs[i].mesh,y=mesh.position.y;
+        mesh.position.y+=.85*animal.size;
+        assert.deepEqual(contacts(),[],'A lifted animal left a contact shadow');
+        mesh.position.y=y;
+      }
+      return points;
+    });
     const frame=reportFrame(ctx,16/9);
     if(cats){
       assert.equal(a.variant,false,'A different adult appeared');
       const foot=feet[1][2].getWorldPosition(new Vector3());
-      if(t===5.5||t===8)assert(foot.y-ctx.height(foot.x,foot.z)>.13,'The paw missed its tap');
+      if(t===5.5||t===8){
+        assert(foot.y-ctx.height(foot.x,foot.z)>.13,'The paw missed its tap');
+        const pad=feet[1][2].localToWorld(new Vector3(.051,-.059,0));
+        assert(!shadows[1].some(([x,,z])=>Math.hypot(x-pad.x,z-pad.z)<.001),'Contact remained under a raised paw');
+      }
       if(t>=9.5&&t<=10.1){
         const separation=positions[0].distanceTo(positions[1]);
         assert(separation>.04&&separation<.15,'The muzzles crossed or missed the greeting');
@@ -92,7 +119,7 @@ for(const id of ['cubs','stripes']){
         assert(Math.hypot(a.x-frame.eye.x,a.z-frame.eye.z)<Math.hypot(b.x-frame.eye.x,b.z-frame.eye.z));
       }
     }
-    return {positions,frame};
+    return {positions,frame,shadows};
   }
   const key=sample(9.5);
   const marks=stepMarks(new Group(),ctx,{emit(){}}),heard=[[],[]];

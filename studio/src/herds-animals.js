@@ -1,3 +1,4 @@
+import {shadeAnimal} from './animal-skin.js';
 // Local +X runs from tail to muzzle. Like the opening wildlife, these use
 // bind-space coat coordinates so wrinkles and hair stay on the moving skin.
 import * as T from 'three';
@@ -86,6 +87,14 @@ export function hideMaterial(species,cub=false,male=false){
            ${lionPelage}
           `:''}
        }
+       ${species==='Elephant'?`
+         if(region.x< -4.5){
+           // Split grain and irregularly weathered ivory at the root.
+           float wear=noiseHide(vec2(hideUv.x*6.7,hideUv.y*48.));
+           float stain=(1.-smoothstep(.164,.66,hideUv.x+.148*(wear-.51)));
+           diffuseColor.rgb*=1.+.195*grain+.297*(wear-.5)-stain*vec3(.097,.162,.23);
+           diffuseColor.rgb*=vec3(1.036,1.064,1.074)-.198*smoothstep(.71,.79,mask);
+         }`:''}
        ${species==='Hippo'?washColour:''}
        ${cat?cornea:''}
        diffuseColor.rgb*=abs(region.z);
@@ -93,24 +102,34 @@ export function hideMaterial(species,cub=false,male=false){
     if(species==='Elephant'){
       s.uniforms.shower=wet;
       s.uniforms.leather={value:scans.hide};
-      s.uniforms.orbitHide={value:scans.temple};
+      s.uniforms.portraitHide={value:scans.matriarch};
+      s.uniforms.bridgeHide={value:scans.bridge};
+      s.uniforms.flankHide={value:scans.flank};
+      s.uniforms.dustPlate={value:scans.silt};
+      s.vertexShader='varying vec2 hideUv;\n'+s.vertexShader.replace('bindCoord=position;', 'bindCoord=position; hideUv=uv;');
       s.fragmentShader=s.fragmentShader.replace('void main() {','uniform float shower;\n'+hideMethods+'\nvoid main() {')
         .replace('#include <normal_fragment_maps>',hideLight)
         .replace('#include <opaque_fragment>',hideHalo)
-        .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.54,shower);');
+        .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=region.x< -4.5?.595:mix(roughnessFactor,.554,shower);');
     }
     if(species==='Hippo'){
+      s.uniforms.hippoHide={value:scans.hippo};
       s.uniforms.waterFilm=film;
       s.uniforms.rainFilm=wet;
-      s.fragmentShader='uniform float waterFilm,rainFilm;\n'+s.fragmentShader
+      s.fragmentShader='uniform sampler2D hippoHide;\nuniform float waterFilm,rainFilm;\n'+s.fragmentShader
        .replace('#include <normal_fragment_maps>',hideLight)
-       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=region.x< -4.5?.235:mix(.79,.261+.113*(patches-.46),sheen);')
+       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=region.x< -4.5?.235:mix(.79,.302+.119*(patches-.46)+.027*(east-.5),sheen);')
        .replace('#include <opaque_fragment>',washLight);
     }
     if(cat){
       if(spotted){
         s.uniforms.rosetteMap={value:scans.rosettes};
         s.fragmentShader='#define PANTHER\nuniform sampler2D rosetteMap;\n'+s.fragmentShader;
+      }
+      if(!spotted){
+        s.uniforms.pelt={value:cub?scans.spots:scans.pelt};
+        s.uniforms.cubCoat={value:cub?1:0};
+        s.fragmentShader='uniform sampler2D pelt;\nuniform float cubCoat;\n'+s.fragmentShader;
       }
       s.uniforms.wildTime=wildTime;
       s.uniforms.eyeLine={value:mat.userData.eyeLine};
@@ -133,6 +152,7 @@ export function hideMaterial(species,cub=false,male=false){
       s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',glint+
         coatSheen.replace('scatter*vec3(.29,.26,.228)','scatter*vec3(.204,.174,.142)*smoothstep(-5.5,-3.,region.x)'));
     }
+    shadeAnimal(s);
   };
   return spotted?throughCrown(mat):mat;
 }
@@ -194,7 +214,7 @@ function familyShape(species,seed,mat,variant,cub){
   const head=m.bone('head',spine?.chest??body,E?[1.314,2.382,0]:L?[.532,.813,0]:[.86,.94,0]);
   const headRest=head.position.x;
   const p=profiles[species];
-  if(E)barrel(m,body,c,variant);
+  if(E){m.uv=[];barrel(m,body,c,variant)}
   else if(!L)muscle(m,'Hippo',p.map(([x,y,h,w])=>[x,y,0,h,w]),body,0,c,0,20,3);
   const f=E?elephant(m,{body,head},variant,c):L?felineFace(m,{body:spine.chest,head},variant&&!spotted,c,spotted):hippo(m,{body,head},c);
   const joints=L?catLegs(m,body,spine,c):legs(m,{body},E,c);
@@ -221,7 +241,7 @@ export function newMammal(species,seed,mat,variant,cub=false){
   const {mesh,mark,body,head,headRest,f,spine,joints,chain,tail}=
     animalShape(species+(cub?'-cub':variant?'-youngOrMale':'')+profile,
       ()=>familyShape(species,1.1+profile*3.22,mat,variant,cub),mat,seed);
-  return {mesh,head,mark,trunk:E?f.joints:null,fur:L?furLayer(mesh,spotted,variant):null,individual(value){seed=value},pose(t,graze,stride,step,look,run=0,stalk=0,state={},height){
+  return {mesh,head,mark,trunk:E?f.joints:null,fur:L?furLayer(mesh,spotted,variant,cub):null,individual(value){seed=value},pose(t,graze,stride,step,look,run=0,stalk=0,state={},height){
     const a=t*.93+seed;
     const rest=L?(state.rest||0):0;
     const yawn=f.jaw&&!L&&!E?Math.pow(max(0,cos(.174*a+.61*sin(.14*a))),44)*(1-stride)*(1-max(0,state.inWater||0)):0;
@@ -331,7 +351,10 @@ export function newMammal(species,seed,mat,variant,cub=false){
         // on the bark before relaxing the shoulder between the arms.
         const supported=state.perch?rest**1.67:0;
         spine.hips.position.y-=.129*supported;
-        spine.chest.position.y-=.009*supported;
+        // Sink into the bough while the wrist hangs below it.
+        // As the forelegs take weight the chin lifts first.
+        spine.chest.position.y-=.022*supported;
+        head.position.y=.101-.056*supported*(1-.44*(state.listen||0));
         spine.hips.rotation.z-=.015*supported;
         body.position.y+=.024*supported-.028*rest;
         body.position.y-=.081*(state.land||0)+.065*(state.tension||0);
@@ -415,6 +438,13 @@ export function newMammal(species,seed,mat,variant,cub=false){
     }
     if(!E&&!L){
       mat.userData.soaked=state.inWater||0;
+      // Time comes from the encounter clock. The second eye follows
+      // a fraction later, also when seeking back through a surfacing.
+      for(let i=0;i<2;i++){
+        const blink=cos(1.169*a+.337*sin(1.96*a)-.032*i);
+        const wet=state.surfacing?.reach??0;
+        f.eyes[i].scale.y=1-.89*max(wet,T.MathUtils.smoothstep(blink,.987,.9997));
+      }
       body.position.z=.048*sin(step-.11)*stride;
       body.position.y=.013*(cos(step*2)-1)*stride;
       body.rotation.z=.018*sin(step*2)*stride;

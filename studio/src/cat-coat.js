@@ -69,6 +69,57 @@ export const furMarkings=`
       float flex=exp(-pow(abs(p.x-.39+.10*(p.y-.4))*24.,2.))*smoothstep(.115,.295,p.y)*(1.-smoothstep(.415,.542,p.y));
       float shape=1.+(.136*shoulder-.197*blade-.181*tuck+.11*triceps+.084*flex)*smoothstep(.073,.154,flatP.z);
       diffuseColor.rgb=canvas*shape*fleck*(1.126-.151*rim-.183*(1.-dirt)-.098*leg);
+      // A side study supplies the flow of the fur at the shoulder,
+      // flank and abdomen. Fade before the silhouette of that study.
+      // The legs are sampled independently, keeping the hock bent
+      // without pulling a patch of the abdomen down over the knee.
+      vec2 body=vec2(.476+.474*p.x,.056+.799*p.y);
+      body.x+=.009*mottled+.008*sin(p.y*11.+region.y)+.012*p.z;
+      body.y+=.003*grain+.008*sin(8.*p.x+region.y);
+      float rear=1.-smoothstep(.215,.327,body.x);
+      float nape=smoothstep(.534,.681,body.x);
+      float ceiling=.773+.041*rear+.09*nape;
+      float floorLine=.433+.108*exp(-pow(abs(body.x-.296)*13.,2.))
+        -.147*rear-.118*smoothstep(.577,.683,body.x);
+      float edge=smoothstep(.136,.189,body.x)*(1.-smoothstep(.697,.762,body.x));
+      edge*=smoothstep(floorLine-.019,floorLine+.097,body.y)*(1.-smoothstep(ceiling-.073,ceiling,body.y));
+      float sideLight=smoothstep(.047,.182,flatP.z);
+      float blend=edge*sideLight;
+      float limbWeight=leg*(1.-smoothstep(.304,.472,p.y))*smoothstep(.027,.112,flatP.z);
+      float wrist=.673+.322*(p.x-.44+.1*smoothstep(.16,.424,p.y));
+      float heel=.133+.294*(p.x+.635+.049*sin(11.*p.y-1.352));
+      float axis=mix(clamp(heel,.119,.155),clamp(wrist,.649,.696),smoothstep(-.31,.174,p.x));
+      // The shorter spots on a cub curve around the elbow. Use
+      // a separate set of coat coordinates on its forearm and hock.
+      if(cubCoat>.5){
+        body=vec2(.466+.502*p.x,.055+.772*p.y);
+        body+=.009*vec2(mottled+.34*warp,mask-.5)+.007*sin(p.xy*12.6+region.y);
+        float hip=1.-smoothstep(.18,.253,body.x);
+        float back=.738-.059*hip+.167*smoothstep(.55,.775,body.x);
+        float lower=.362+.14*exp(-pow(abs(body.x-.263)*12.,2.))-.185*hip-.191*smoothstep(.52,.661,body.x);
+        edge=smoothstep(.079,.148,body.x)*(1.-smoothstep(.731,.806,body.x));
+        edge*=smoothstep(lower-.012,lower+.054,body.y)*(1.-smoothstep(back-.05,back+.008,body.y));
+        blend=edge*sideLight;
+        limbWeight=leg*(1.-smoothstep(.333,.479,p.y))*smoothstep(.018,.098,flatP.z);
+        axis=mix(clamp(.108+.293*(p.x+.562)+.021*sin(p.y*16.),.06,.129),
+          clamp(.637+.291*(p.x-.40),.613,.687),smoothstep(-.3,.178,p.x));
+      }
+      vec3 shoulderFur=texture2D(pelt,body,-.345).rgb;
+      vec3 legFur=texture2D(pelt,vec2(axis,.108+p.y*.724)).rgb;
+      vec3 coatDye=mix(vec3(.959,.89,.816),vec3(.896,.779,.698),maleLion);
+      shoulderFur*=coatDye*(.93+.069*sin(region.y*5.2)+.089*ash+.16*(coat-.5));
+      shoulderFur*=1.-.062*rim;
+      legFur*=coatDye*(.654+.107*ash+.157*(coat-.5))*(.61+.41*dirt);
+      float quality=.78+.127*cubCoat;
+      // Carry pale fur up the inside of the leg, with a soft edge
+      // following the wrist rather than a solid band around the foot.
+      float wristEdge=p.y+.029*warp+.041*(mask-.5)-.271*(.142-flatP.z);
+      float paleLeg=leg*(1.-smoothstep(.082,.285,wristEdge))*smoothstep(.034,.119,p.y);
+      legFur=mix(legFur,vec3(.524,.379,.241)*(.866+.13*coat+.16*grain),paleLeg*.394);
+      shoulderFur*=mix(vec3(1.),vec3(.893,.864,.765),cubCoat);
+      legFur*=mix(vec3(1.),vec3(1.256,1.178,1.03),cubCoat);
+      diffuseColor.rgb=mix(diffuseColor.rgb,shoulderFur*(.548+.452*shape),blend*quality);
+      diffuseColor.rgb=mix(diffuseColor.rgb,legFur,limbWeight*(.471+.367*cubCoat));
     #endif
   }
   if(face){
@@ -113,10 +164,17 @@ export const furMarkings=`
     diffuseColor.rgb*=1.-.57*(1.-smoothstep(.004,.031,abs(p.y-.851)))*(1.-smoothstep(.97,1.075,p.x));
   }
   if(mane){
+    // Follow the major locks down past the ear and into the
+    // chest. The same clump darkens a group of nearby strands.
     float yaw=atan(p.y-.93,p.z);
+    float run=abs(p.z)+.19*(.891-p.x);
+    float wave=noiseHide(vec2(18.*run+1.24*(p.y-.98)+region.y,9.*p.y+3.*p.x))-.5;
+    float rake=run+.163*(p.y-.88)+.026*wave+.013*sin(21.*p.y+13.*run);
+    float mass=noiseHide(vec2(61.*rake,9.*p.y+8.*p.x))-.5;
     float shaft=noiseHide(vec2(yaw*77.+1.16*grain+warp*1.98,p.x*7.2));
     float fluffy=noiseHide(vec2(p.x*156.+p.z*73.,p.y*21.+warp));
-    diffuseColor.rgb*=mix(.72,1.22,shaft)*(.56+.62*smoothstep(.55,1.15,p.y));
+    float tip=clamp(4.*(region.x-5.),0.,1.);
+    diffuseColor.rgb*=mix(.82,1.18,shaft)*(.64+.56*smoothstep(.55,1.15,p.y));
     diffuseColor.rgb*=.87+.29*fluffy;
     diffuseColor.rgb*=1.+.19*smoothstep(.759,.931,p.x);
     diffuseColor.rgb*=vec3(1.,.97,.94);
@@ -126,7 +184,10 @@ export const furMarkings=`
     vec2 lockUV=vec2(.568+.094*sin(4.*p.x+3.5*abs(p.z)+curl*5.+1.2*p.y),
                      clamp(.48+1.54*(p.y-.921)+curl,.08,.93));
     vec3 locks=texture2D(portrait,lockUV).rgb;
-    diffuseColor.rgb=mix(diffuseColor.rgb,locks*.73,.43*smoothstep(.31,.77,p.x));
+    diffuseColor.rgb=mix(diffuseColor.rgb,locks*.71,.33*smoothstep(.31,.77,p.x));
+    float breakUp=1.-smoothstep(.009,.044,footprint);
+    diffuseColor.rgb*=1.+(.28*wave+.53*mass)*breakUp;
+    diffuseColor.rgb*=mix(vec3(.826,.79,.761),vec3(1.36,1.39,1.41),smoothstep(.02,.849,tip));
     float collar=1.-smoothstep(.294,.578,p.x+.073*warp+.09*(.881-p.y));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.213,.105)*(.495+.72*coat+.22*grain),collar);
   }
@@ -140,9 +201,15 @@ export const furMarkings=`
     float fleck=mix(spot,.14,smoothstep(.006,.038,footprint));
     float side=smoothstep(.022,.116,flatP.z);
     float limb=1.-smoothstep(.29,.63,p.y);
-    float bar=(1.-smoothstep(.16,.51,abs(sin(p.y*38.+.6*mask+1.1*grain))))*limb;
+    float bar=(1.-smoothstep(.16,.51,abs(sin(p.y*38.+p.x*16.+1.08*mask+1.6*grain))))*limb;
     float rosette=max(fleck,.8*bar)*mix(.72,1.,side);
-    diffuseColor.rgb*=1.-juvenile*rosette*(.249+.226*refPt.y)*mix(1.06,.78,smoothstep(.56,.89,p.y))*(face?.22:1.);
+    diffuseColor.rgb*=1.-juvenile*rosette*(.224+.18*refPt.y)*mix(1.1,.75,smoothstep(.56,.89,p.y))*(face?.22:1.);
+    float bib=smoothstep(.384,.734,p.x)*(1.-smoothstep(.51,.797,p.y+.025*warp-.35*(p.x-.52)));
+    float tum=(1.-smoothstep(.481,.584,p.y+.022*grain))*(1.-smoothstep(.049,.183,flatP.z));
+    float cuff=1.-smoothstep(.059,.228,p.y+.023*warp+.033*(mask-.5));
+    float pale=max(max(.67*bib,.48*tum),.68*cuff);
+    vec3 blonde=vec3(.681,.532,.379)*(.729+.388*coat+.189*grain);
+    diffuseColor.rgb=mix(diffuseColor.rgb,blonde,juvenile*pale*.663);
   }
 `;
 export const cornea=`
@@ -176,9 +243,15 @@ export const cornea=`
     float ray=.62+.16*sin(22.*a+.33*r)+.22*noiseHide(iris*.62);
     float rim=1.-smoothstep(12.8-pix,14.2+pix,r);
     float pupil=6.15+juvenile+.89*maleLion-.21*sin(.91*wildTime+region.y);
+    #ifdef PANTHER
+      pupil+=.78;
+    #endif
     float aperture=smoothstep(pupil-pix,pupil+pix,r);
     float irisLight=.26+1.143*smoothstep(-5.,7.,-iris.y);
     diffuseColor.rgb=vec3(.012,.007,.005)+mix(vec3(.401,.222,.087),vec3(.227,.172,.142),juvenile)*ray*irisLight*rim*aperture*(1.-.415*maleLion);
+    #ifdef PANTHER
+      diffuseColor.rgb*=vec3(1.12,1.51,1.72);
+    #endif
   }
 `;
 export const glint=`
@@ -187,16 +260,41 @@ export const glint=`
     // The ventral surface sees the darker wood immediately below.
     float towardSky=dot(normal,viewMatrix[1].xyz);
     float shapeLight=smoothstep(-.78,.884,towardSky);
-    outgoingLight*=mix(vec3(.435,.414,.428),vec3(1.318,1.293,1.243),shapeLight);
+    outgoingLight*=mix(vec3(.673,.692,.719),vec3(1.109,1.138,1.158),shapeLight);
+    float leopardFringe=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);
+    vec3 leopardBounce=sqrt(max(vec3(0.),diffuseColor.rgb*outgoingLight));
+    if(region.x>=0.)outgoingLight+=leopardBounce*(.036+.124*leopardFringe)*vec3(.84,.995,1.127);
   #endif
   if(maleLion>.5){
     float slope=dot(normal,viewMatrix[1].xyz);
     float light=smoothstep(-.68,.89,slope);
-    outgoingLight*=mix(vec3(.492,.46,.441),vec3(1.223,1.19,1.151),light);
+    outgoingLight*=mix(vec3(.561,.521,.491),vec3(1.188,1.161,1.135),light);
+    #if NUM_DIR_LIGHTS > 0
+      // The length coordinate increases along each flexible hair
+      // ribbon. Its surface gradient gives the comb direction in
+      // view space, including the bend caused by wind or posture.
+      vec3 du=dFdx(vViewPosition),dv=dFdy(vViewPosition);
+      vec3 plane=cross(du,dv);
+      vec3 fiber=dFdx(region.x)*cross(dv,plane)+dFdy(region.x)*cross(plane,du);
+      fiber*=inversesqrt(max(1.e-29,dot(fiber,fiber)));
+      if(region.x>5.&&region.x<5.5){
+        vec3 L=directionalLights[0].direction;
+        vec3 V=normalize(vViewPosition);
+        float slant=dot(fiber,L+V);
+        float gloss=exp(-7.4*slant*slant);
+        float scatter=sqrt(max(0.,1.-pow(abs(dot(fiber,L)),2.)));
+        float strength=smoothstep(.025,.66,4.*(region.x-5.));
+        vec3 energy=sqrt(max(vec3(0.),diffuseColor.rgb*outgoingLight));
+        // Tint the sheen with incident light. A lock in shade
+        // receives only a soft contribution from the open sky.
+        vec3 lightTint=clamp(directionalLights[0].color,vec3(0.),vec3(3.));
+        outgoingLight+=energy*strength*scatter*lightTint*(.014+.092*gloss);
+      }
+    #endif
   }
   if(region.x>4.5&&region.x<5.5){
     float backlight=smoothstep(.827,1.183,p.y);
-    outgoingLight+=vec3(.17,.15,.144)*diffuseColor.rgb*(.29+.71*backlight);
+    outgoingLight+=vec3(.15,.136,.115)*sqrt(max(vec3(0.),diffuseColor.rgb*outgoingLight))*(.47+.53*backlight);
   }
   if(region.x< -5.5){
     outgoingLight=outgoingLight*.38+diffuseColor.rgb*vec3(.618,.562,.493);
@@ -227,11 +325,13 @@ export const rosettes=`
     float z=flatP.z;
     float leg=1.-smoothstep(.346,.616,p.y-.04*label);
     float trunk=1.-smoothstep(.459,.609,p.y+.019*mottled);
-    float cheek=smoothstep(.512,.871,p.x);
+    float cheek=smoothstep(.416,.797,p.x);
     float flank=1.-smoothstep(.421,.602,p.y+.027*grain+.036*mask-.021*p.x);
     float ventral=.81*(1.-smoothstep(.034,.153,z));
     float bib=(1.-smoothstep(.629,.857,p.y+.021*mask+.036*warp))*cheek;
-    float ivory=max(mix(flank*.84,ventral,trunk),bib);
+    float throat=(1.-smoothstep(.693,.926,p.y-.277*(p.x-.732)+.014*warp))*
+      smoothstep(.528,.736,p.x)*(1.-smoothstep(.082,.153,z));
+    float ivory=max(max(mix(flank*.84,ventral,trunk),bib),throat);
     if(face)ivory=max(1.-smoothstep(.896,.954,p.y),.52*smoothstep(.121,.159,z));
     float axis=.722+.046*smoothstep(.23,.697,p.x);
     float around=atan(p.y-axis,.015+z);
@@ -247,7 +347,7 @@ export const rosettes=`
     if(tail)small=1.;
     vec2 field=vec2(p.x-.54*z,p.y-.27*p.x+.37*z)*vec2(18.3,16.7);
     field+=vec2(8.7*(p.x-.71)-.84*z,8.7*(p.y-.89)+.27*z)*cheek;
-    if(tail)field=vec2(p.z,p.y)*16.64;
+    if(tail)field=vec2(p.z+.61*(p.x+.697),p.y)*18.17;
     if(!tail&&!face){
       vec2 ventral=vec2(p.x-.29*z,z+.11*p.x)*19.45;
       field=mix(field,ventral,inside*flank*(1.-leg));
@@ -264,7 +364,7 @@ export const rosettes=`
     }
     float theta=atan(radius.y,radius.x);
     float band=sqrt(nearest)+.042*warp+.037*sin(theta*3.+spotSeed*28.73)+.026*cos(theta*5.-spotSeed*19.);
-    float ink=.268+.13*(spotSeed-.5);
+    float ink=.247+.157*(spotSeed-.5)+(tail?.082:.056*leg);
     float roughEdge=.046*grain+.051*(coat-.5);
     float pattern=1.-smoothstep(ink-.092,ink+.062,band+roughEdge);
     if(face){
@@ -277,7 +377,7 @@ export const rosettes=`
       float tear=.637*mask+.511*warp+.28*grain+.29*(coat-.5);
       float stripe=sin(ring+tear);
       float tip=1.-smoothstep(-.342,-.296,p.y+.008*warp+.012*mask);
-      ivory=max(.98*tip,.93*(1.-smoothstep(.13,.471,p.y)));
+      ivory=max(.98*tip,.886*(1.-smoothstep(.052,.313,p.y)));
       float banding=smoothstep(-.54,.146,stripe+.209*mottled);
       float thin=smoothstep(-.23,.223,p.y);
       banding=mix(banding,pattern,thin*.39);
@@ -285,7 +385,7 @@ export const rosettes=`
       pattern*=1.-tip;
     }
     float blended=mix(pattern,.261,smoothstep(.009,.046,footprint));
-    vec3 blank=vec3(.466,.262,.089)*(.76+.34*mask+.14*coat);
+    vec3 blank=vec3(.506,.315,.167)*(.79+.282*mask+.192*coat);
     if(face)blank=mix(blank,diffuseColor.rgb*vec3(1.15,1.13,1.16),smoothstep(.774,.96,p.x));
     vec3 legs=mix(blank,vec3(.032,.021,.016)*(1.+.446*mottled),blended);
     vec3 base=mix(fur,legs,smoothstep(.16,.834,small+.139*(mask-.5)));
@@ -294,7 +394,13 @@ export const rosettes=`
     base=mix(base,cream,.762*ivory*smoothstep(.037,.225,value));
     base*=.518+.694*coat+.284*mottled+.161*grain;
     base=mix(base,vec3(.189,.129,.088),.047+.024*warp);
-    diffuseColor.rgb=base*vec3(.916,.927,.977);
+    // The underside stays pale all the way down the inside of
+    // the hanging foreleg. Preserve the dark centres of the spots.
+    float limbEdge=(tail?0.:1.)*leg*(1.-smoothstep(.078,.163,z+.014*warp));
+    float black=smoothstep(.016,.157,value);
+    base=mix(base,cream,.49*limbEdge*black*(1.-.45*cheek));
+    base=mix(base,vec3(dot(base,vec3(.299,.576,.125))),.231);
+    diffuseColor.rgb=base*vec3(.875,1.108,1.23);
   }
   if(label>5.5&&label<6.5){
     float back=1.-smoothstep(.759,.802,p.x+.82*(abs(p.z)-.166));

@@ -1,4 +1,5 @@
-import {Vector3,Color,MathUtils} from 'three';
+import {finishSurface} from './mesh-surface.js';
+import {Vector3,Color,MathUtils,Uint16BufferAttribute} from 'three';
 import {filament,rim,strand,wetEye} from './pelage.js';
 
 const {sin,cos,PI,abs}=Math;
@@ -53,8 +54,8 @@ export function grassLip(m,poll,jaw){
 }
 
 export function zebraEye(m,poll,lid,side){
-  wetEye(m,poll,lid,side,{x:base[0],y:base[1],z:.122,wide:.029,tall:.0148,
-    slope:-.086,forward:.476,depth:.289,radius:.0165,mask:0x383331});
+  wetEye(m,poll,lid,side,{x:base[0],y:base[1],z:.12,wide:.0301,tall:.0144,
+    slope:-.086,forward:.47,depth:.222,radius:.0148,mask:0x302929});
 }
 
 // The rim of the nostril is higher along its outer edge. The aperture and
@@ -158,12 +159,12 @@ export function orbit(m) {
 export function zebraEar(p,c,r,u,k,a,side,depth,outer){
   // The lower third is streaked, the bowl a smoky cream, the rolled
   // upper edge charcoal. A tuft of pale hair spills over its dark rim.
-  p.x+=.005*sin(u*PI)+.006*r*u+.018*u*u;
+  p.x+=.004*sin(u*PI)+.003*r*u+.008*u*u;
   p.y+=.003*sin(a)*u;
   p.z+=.004*side*sin(8.9*u+.87*r);
   const edge=abs(r),tip=smoothstep(u,.66,.861);
   const pale=new Color(0xe8d7bd),ink=new Color(0x201b19),base=new Color(0x88725d);
-  if(outer)c.copy(pale).lerp(ink,.58+.33*tip+.083*smoothstep(edge,.43,.892));
+  if(outer)c.copy(pale).lerp(ink,.47+.38*tip+.108*smoothstep(edge,.43,.892));
   else{
     c.copy(base).multiplyScalar(.423).lerp(pale,smoothstep(edge,.633,.897)*.814);
     c.lerp(ink,smoothstep(u,.69,.92)*.874);
@@ -171,6 +172,127 @@ export function zebraEar(p,c,r,u,k,a,side,depth,outer){
   }
   if(u<.38)c.lerp(ink,.713*smoothstep(Math.sin(25.87*u+2.66*r-.076*depth),-.513,.644));
   c.multiplyScalar(.88+.19*strand(k+u*13.94));
+}
+
+// The switch grows out of a short striped dock. The dark, finer
+// fibres are longer, so the pale ones naturally fall away at the end.
+export function zebraBrush(m,bone,foal,lock){
+  const span=foal?.695:.855;
+  const rows=[
+    [0,0,.041],[.071,.099,.036],[.113,.211,.028],[.129,.33,.024],
+    [.135,.476,.031],[.143,.604,.038],[.154,.731,.038],
+    [.163,.827,.024],[.182,.894,.011],[.191,.916,.002]
+  ];
+  const start=m.pos.length/3;
+  m.sweep(rows.map(([x,y,r])=>[-.864-x,1.186-y*span,0,r,.876*r]),bone,-1,0xd3bfa4,-PI/2,12,2);
+  for(let i=start;i<m.pos.length/3;i++){
+    const y=(1.186-m.pos[3*i+1])/span,z=abs(m.pos[3*i+2]);
+    const stripe=.615+.32*sin(43*y+20*z);
+    const dark=smoothstep(y,.136,.577);
+    const tone=1-.943*dark-(1-dark)*stripe*(1-smoothstep(z,.007,.024));
+    for(let k=0;k<3;k++)m.cols[3*i+k]*=tone;
+  }
+  const count=foal?137:229;
+  for(let i=0;i<count;i++){
+    const r=strand(5.93*i),u=strand(i*4.38+.214),a=2*PI*strand(i*1.29);
+    const pale=i%4===0||i%13===1,root=.154+.21*u;
+    const end=(pale?.447:.701)+(pale?.34:.37)*r;
+    const curl=(.021+.037*strand(i*5.141))*cos(a*3.12);
+    const tint=pale?(i%2?0xc4a982:0x967b5d):i%3?(foal?0x4b3426:0x241c1b):0x503b2d;
+    const section=[0,.34,.718,1].map(v=>{
+      const f=root+(end-root)*v;
+      const spread=.012+.028*sin(PI*v)+.022*f*r;
+      const dx=.148*(1-Math.exp(-7*f))+.055*f*f*f;
+      const z=spread*sin(a)+.018*v*v*cos(6.14*a);
+      return [-.864-dx+.917*spread*cos(a)+v*v*curl,1.186-span*f,z,
+        (.0031+.0036*u)*(1-.83*v*v)];
+    });
+    lock(m,bone,null,1,tint,i,section,1,0);
+  }
+}
+
+export const zebraLeg=front=>front?[
+  [-.029,1.312,.015],[.014,1.164,.143],[.018,.996,.172],[.006,.827,.143],
+  [-.019,.713,.114],[-.022,.603,.102],[-.008,.542,.086],[.016,.461,.071],
+  [.026,.422,.071],[.024,.366,.056],[.018,.303,.048],[.013,.205,.046],
+  [.012,.149,.059],[.019,.121,.057],[.045,.073,.045]
+]:[
+  [-.042,1.324,.011],[-.008,1.156,.192],[.014,1.014,.221],[.024,.873,.194],
+  [.043,.784,.156],[.027,.689,.128],[-.032,.613,.111],[-.084,.549,.099],
+  [-.136,.473,.088],[-.143,.415,.069],[-.128,.361,.054],[-.11,.203,.044],
+  [-.103,.144,.062],[-.092,.116,.059],[-.07,.078,.047]
+];
+
+// Unwrap the torso lengthwise while it is still in the bind pose.
+// Each station gives x, upper and lower height, then the matching
+// pixel column, back and underside in the side-on coat study.
+// The inset leaves the outline, hooves and mane to actual geometry.
+const stations=[
+  [-.955,1.159,.903,165,393,433],[-.898,1.264,.837,181,341,472],
+  [-.814,1.323,.793,230,289,519],[-.743,1.369,.747,264,264,547],
+  [-.538,1.434,.735,363,237,540],[-.406,1.39,.723,445,245,537],
+  [-.24,1.362,.665,538,264,591],[-.056,1.366,.633,633,272,609],
+  [.134,1.407,.644,737,269,604],[.273,1.463,.657,812,265,586],
+  [.435,1.511,.687,899,253,578],[.54,1.551,.712,956,233,566],
+  [.626,1.594,.806,1009,215,519],[.694,1.627,.877,1047,199,463],
+  [.748,1.663,1.024,1083,173,420],[.843,1.714,1.156,1136,143,363],
+  [.937,1.75,1.272,1187,108,309],[1.068,1.749,1.391,1247,78,265],
+  [1.189,1.74,1.371,1294,96,279]
+];
+// The hind hock is farther back than the stifle. Give each leg
+// a moving centre and width instead of stretching the barrel down it.
+const hind=[
+  [.095,-.729,.063,216,21],[.169,-.751,.047,212,22],[.332,-.767,.055,212,26],
+  [.433,-.784,.083,224,34],[.562,-.719,.104,255,33],[.695,-.629,.143,277,55],
+  [.858,-.614,.248,292,90],[1.073,-.626,.282,311,138]
+];
+const fore=[
+  [.099,.505,.058,878,15],[.185,.48,.054,883,19],[.317,.479,.059,899,21],
+  [.434,.489,.076,899,21],[.55,.459,.097,910,31],[.677,.443,.124,922,41],
+  [.806,.456,.16,937,61],[1.056,.464,.23,942,94]
+];
+function at(rows,x,out){
+  let i=1;
+  while(i+1<rows.length&&x>rows[i][0])i++;
+  const a=rows[i-1],b=rows[i],f=MathUtils.clamp((x-a[0])/(b[0]-a[0]),0,1);
+  for(let k=1;k<a.length;k++)out[k]=MathUtils.lerp(a[k],b[k],f);
+}
+
+export function zebraCoat(geometry,foal){
+  const {position,zone}=geometry.attributes;
+  const coord=new Uint16BufferAttribute(new Uint16Array(3*position.count),3,true);
+  const column=[],leg=[];
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    const mane=zone.getX(i)<-5.5;
+    const crest=mane?MathUtils.clamp((y-1.406-.504*(x-.264))*.864,0,.114):0;
+    const h=y-.763*crest;
+    at(stations,x+.694*crest,column);
+    const [,top,bottom,u,back,belly]=column;
+    const rib=MathUtils.clamp((h-bottom)/(top-bottom),0,1);
+    let px=u,py=MathUtils.lerp(belly,back,rib);
+    const turn=smoothstep(abs(z),.017,.259);
+    py+=21*(1-turn)*MathUtils.smoothstep(-x,.71,.904)*(1-rib);
+    const front=x>0;
+    const limb=(1-smoothstep(h,.705,.99))*smoothstep(abs(x+.081),.248,.492);
+    if(limb>0){
+      at(front?fore:hind,h,leg);
+      const [,mid,width,line,span]=leg;
+      const across=MathUtils.clamp((x-mid)/width,-1,1);
+      px=MathUtils.lerp(px,line+span*across,limb);
+      py=MathUtils.lerp(py,961.-566.*h+8.*across*across+24.*abs(z),limb);
+    }
+    coord.setXYZ(i,px/1536,1-py/1024,foal?1:0);
+    if(foal&&zone.getX(i)>=0){
+      // A much shallower barrel leaves more of the young animal's
+      // legs exposed. Keep the hooves, neck and nursing contact fixed.
+      const young=(1-smoothstep(x,.45,.82))*smoothstep(y,.27,.706);
+      const lift=young*(1-smoothstep(y,.683,1.244));
+      position.setXYZ(i,x,y+.126*lift,z*(1-.128*young));
+    }
+  }
+  geometry.setAttribute('coatUv',coord);
+  if(foal)finishSurface(geometry);
 }
 
 export const zebraMane=`
@@ -182,7 +304,7 @@ export const zebraMane=`
     vec3 root=vRest+vec3(.647,-.762,0.)*clamp(height,-.016,.104);
     root.z=sign(vRest.z)*(.017+abs(vRest.z)*.64);
     vec3 line=mantle(root,-1.,vZone.y);
-    line=mix(line,vec3(.026,.023,.021),.049+.412*smoothstep(.763,.992,tip));
+    line=mix(line,mix(vec3(.025,.019,.016),vec3(.143,.069,.026),vCoat.z),.027+.554*smoothstep(.624,.987,tip));
     diffuseColor.rgb*=line;
   }
 `;

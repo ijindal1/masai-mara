@@ -45,7 +45,7 @@ export function catLegs(m,body,spine,coat){
     const paw=m.bone('paw',ankle,[px,footY,z]);
     const surface=!spine.blades?(fore?
       [[.367,.954,.019],[.389,.889,.101],[.425,.779,.15],[.411,.669,.137],[.389,.561,.114],
-       [.35,.45,.083],[.374,.373,.076],[.405,.277,.065],[.436,.186,.053],[.452,.125,.053],[.47,.087,.047],[.48,.056,.044]]:
+       [.35,.45,.091],[.374,.373,.081],[.405,.277,.079],[.436,.186,.069],[.452,.125,.067],[.47,.087,.054],[.48,.056,.05]]:
       [[-.585,.923,.035],[-.574,.853,.118],[-.558,.755,.157],[-.499,.64,.174],[-.441,.55,.142],
        [-.412,.505,.114],[-.484,.442,.095],[-.589,.371,.082],[-.662,.302,.059],[-.657,.244,.048],[-.634,.16,.043],[-.614,.089,.044],[-.594,.048,.044]]):fore?
       [[.31,.957,.019],[.34,.893,.083],[.397,.817,.126],[.439,.734,.145],[.414,.662,.139],[.379,.552,.115],
@@ -72,10 +72,10 @@ export function catLegs(m,body,spine,coat){
         m.oval(paw,0xb7895d,px+.092-.014*abs(w),h+.002,z+.032*w*size,.049,h,.024*size,-.163,10,1);
       }
     }else{
-      m.oval(paw,0xaa7950,px+.02,.045,z,.071,.044,.063,-.07,11,1);
+      m.oval(paw,0xaa7950,px+.02,.045,z,.078,.044,.071,-.07,11,1);
       for(let digit=0;digit<4;digit++){
         const w=digit-1.5;
-        m.oval(paw,0xb28158,px+.09-abs(w)*.013,.029+abs(w)*.001,z+.029*w,.044,.029,.021,-.108,9,1);
+        m.oval(paw,0xb28158,px+.09-abs(w)*.013,.035+abs(w)*.001,z+.032*w,.046,.035,.024,-.108,9,1);
       }
     }
     const base=a=>xyAngle(a.position.x,a.position.y);
@@ -272,7 +272,7 @@ function drape(leg,body,rest,seed){
   aim(hip,elbow,.097-.037*s+reach,-.201+.167*grip,.253*s-.048+.139*s*grip);
   aim(elbow,ankle,.047-.035*s+reach,-.306,.056*s-.016+.247*s*grip);
   aim(ankle,paw,-.018-.012*s,-.066,-.003*s);
-  target.setFromAxisAngle(to.set(0,0,1),-1.92-.094*s+reach);
+  target.setFromAxisAngle(to.set(0,0,1),-1.678-.069*s+reach);
   paw.quaternion.slerp(parent.invert().multiply(target),fold);
 }
 // A chain of vertebrae carries the brush. When prone the tail settles

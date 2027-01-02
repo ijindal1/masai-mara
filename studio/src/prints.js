@@ -27,14 +27,33 @@ function legMap(rig){
   find.set(rig,legs);
   return legs;
 }
-function where(rig,foot){
-  point.set(0,0,0);
+function where(rig,foot,lead=0,drop=0){
+  point.set(lead,-drop,0);
   for(let b=foot;b;b=b.parent){
     point.multiply(b.scale).applyQuaternion(b.quaternion).add(b.position);
     if(b===rig.mesh)break;
   }
   return point;
 }
+// Place the tightest contact under the posed pad, including the last
+// planted foot before a turn. The ground still receives a broader shadow
+// from the belly. Release the contact as the foot lifts off the ground.
+export function footShade(rig,a,ground,shadow,fx,fz,slope,weight){
+  const spec=specs[a.kind];
+  if(!spec)return;
+  const size=a.size,wide=a.kind==='Elephant',long=a.kind==='Giraffe';
+  for(const {foot,feline,heavy} of legMap(rig)){
+    const pad=heavy?(wide?.198:.139):feline?.059:long?.099:.077;
+    const tip=feline?.051:heavy?.059:long?.033:.024;
+    const {x,y,z}=where(rig,foot,tip,pad);
+    const floor=ground(x,z),rise=(y-floor)/size;
+    const touch=1-T.MathUtils.smoothstep(rise,.009,wide?.214:.125);
+    if(touch<=0)continue;
+    const spread=size*(2.24+.63*(1-touch));
+    shadow.add(x,floor,z,fx,fz,slope,spread*spec[0],spread*spec[1],.684*touch*weight,.013);
+  }
+}
+
 const pressure=`
   varying vec2 local;
   varying float age,code;

@@ -117,6 +117,26 @@ export const ringSurface=`
       // A submerged animal displaces the surface a little ahead of its
       // nose. The patches of air widen, break, then give way to the snout.
       float age=podBreath[j];
+      // A bow wave rolls out as the head pushes up. The first
+      // crest overtakes the second. Both survive after the snout
+      // has settled back down. Use the call clock, including on seek.
+      if(age> -1.18&&age<3.08){
+        vec2 q=local-vec2(1.613,.0);
+        float radial=length(q*vec2(.83,1.));
+        float radius=radial+lineNoise+.057*flow.y;
+        float t1=age+1.18;
+        float lead=radius-(.158+.886*t1);
+        float echo=radius-(.046+.599*t1);
+        float alive=smoothstep(.0,.39,t1)*(1.-smoothstep(.83,4.26,t1));
+        float spread=.088+.053*t1;
+        float broad=lead/spread,small=echo/(spread*.69);
+        float first=exp(-broad*broad),second=exp(-small*small);
+        float waveSlope=(.296*broad*first+.211*small*second)*alive;
+        vec2 front=(.689*q.x*u+q.y*v)/(.02+radial);
+        wake+=front*waveSlope;
+        wakeLight=max(wakeLight,alive*(first+.64*second)*(.102+.116*wind.x));
+        waterShade=max(waterShade,.21*alive*max(0.,-.1-3.86*waveSlope));
+      }
       if(age> -3.74 && age< -.16){
         float lift=smoothstep(-3.74,-.62,age);
         float rise=smoothstep(-3.74,-2.98,age)*(1.-smoothstep(-.81,-.16,age));

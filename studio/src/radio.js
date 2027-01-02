@@ -31,7 +31,7 @@ const stories={
     [[.54,'Leah','They’re lowering their heads. Listen.'],[9.84,'Naserian','Look at the others. They haven’t stopped eating.']]],
   gazelle:['Mara Triangle','Four feet in the air','A flick of the tail. A pause. Watch the legs.',
     [[.42,'Naserian','Watch the gazelle with the long horns.'],[9.19,'Daniel','That leap is called stotting.']]],
-  family:['Keekorok plains','Keeping up','A mother turns back for her calf in the late light.',
+  family:['Keekorok plains','Keeping up','A mother turns back for her calf in the morning light.',
     [[.65,'Naserian','Look at the little one.']]],
   pod:['Mara North','Across the water','A hippo surfaces in a quiet bend. Listen for the reply.',
     [[.66,'Naserian','Wait. Listen.'],[8.38,'Daniel','That’s the one on the left answering.']]],
@@ -148,20 +148,20 @@ export function reportFrame(ctx,aspect,camera=false){
   const ramp=(a,b)=>{const k=clamp((sec-a)/(b-a),0,1);return k*k*(3-2*k)};
   if(entry.id==='gazelle'||entry.id==='pod'){
     const river=entry.id==='pod';
-    const x=entry.x+(river?5.15:-3.5),z=entry.z-(river?9.2:23.5);
+    const x=entry.x+(river?3.95:-3.5),z=entry.z-(river?10.8:23.5);
     const water=river?(ctx.water?.(a.x,a.z)?.y??ctx.height(a.x,a.z)):0;
-    const eye={x,z,y:river?water+1.02:ctx.height(x,z)+.96};
+    const eye={x,z,y:river?water+.61:ctx.height(x,z)+.96};
     let tx,tz,ty,width,height;
     if(river){
       // Hold on the first wake before looking across for the answer.
       const near=ramp(.18,3.19),wide=ramp(9.19,14.7);
-      const follow=.21-.189*near+.932*ramp(5.42,7.56)-.47*wide;
+      const follow=.21-.189*near+.932*ramp(6.18,8.12)-.47*wide;
       const muzzle=(q,dir)=>q[dir]+1.36*q.size*(dir==='x'?Math.cos(q.angle):-Math.sin(q.angle));
       tx=muzzle(a,'x')*(1-follow)+muzzle(b,'x')*follow;
       tz=muzzle(a,'z')*(1-follow)+muzzle(b,'z')*follow;
-      ty=water+.178;
-      width=7.75-4.31*near+6.65*wide;
-      height=3.71-1.91*near+3.15*wide;
+      ty=water+.094+.107*near-.118*wide;
+      width=5.64-3.03*near+4.68*wide;
+      height=2.84-1.39*near+2.23*wide;
     }else{
       // Allow the leap to clear the horizon. Settle on the buck as
       // its companions finish their shorter bounds.
@@ -181,7 +181,7 @@ export function reportFrame(ctx,aspect,camera=false){
     // A stationary wildlife camera. The herd moves past the lens.
     // The visitor can still pan, use binoculars, and return to the jeep.
     const x=entry.x-9.25,z=entry.z-26.6;
-    const eye={x,z,y:ctx.height(x,z)+1.09};
+    const eye={x,z,y:ctx.height(x,z)+1.74};
     const near=ramp(6.04,10.01)*(1-ramp(10.85,14.88));
     const leave=ramp(10.66,12.94);
     const pass=1-ramp(.8,3.61);

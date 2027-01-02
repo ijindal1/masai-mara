@@ -12,7 +12,7 @@ import {leafContact} from './browse.js';
 import {closestWarning} from './warnings.js';
 import {watching} from './gate-family.js';
 import {leapEvents} from './leap-events.js';
-import {stepMarks,wading} from './prints.js';
+import {stepMarks,wading,footShade} from './prints.js';
 import {riverLife} from './river-life.js';
 import {hoofDust} from './hoof-dust.js';
 import {tommy} from './tommies.js';
@@ -21,9 +21,9 @@ const {cos,sin,atan2,min,max,hypot,abs,random}=Math;
 const {smoothstep,clamp}=T.MathUtils;
 
 // Soft contact directly beneath animals also beyond the sun shadow map.
-// Sample each corner on the actual terrain instead of a horizontal decal.
+// Align the patch with the slope under the animal.
 function shade(parent){
-  const count=300,vertices=new Float32Array(count*12),uv=[],indices=[];
+  const count=576,vertices=new Float32Array(count*12),uv=[],indices=[];
   for(let i=0;i<count;i++){
     uv.push(-1,-1,1,-1,1,1,-1,1);
     const k=i*4;indices.push(k,k+1,k+2,k,k+2,k+3);
@@ -32,22 +32,25 @@ function shade(parent){
   g.setIndex(indices);
   const pos=new T.BufferAttribute(vertices,3).setUsage(T.DynamicDrawUsage);
   g.setAttribute('position',pos);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  const strength=new T.BufferAttribute(new Float32Array(count*4),1).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('strength',strength);
   const m=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,
-    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-    fragmentShader:'varying vec2 st;void main(){float q=dot(st,st);gl_FragColor=vec4(.038,.021,.013,.43*pow(max(0.,1.-q),2.1));}'});
+    vertexShader:'attribute float strength; varying vec3 st; void main(){st=vec3(uv,strength);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+    fragmentShader:'varying vec3 st;void main(){float q=dot(st.xy,st.xy);gl_FragColor=vec4(.038,.021,.013,st.z*pow(max(0.,1.-q),2.1));}'});
   const patches=new T.Mesh(g,m);patches.frustumCulled=false;parent.add(patches);
   let n=0;
   return {
-    add(x,y,z,fx,fz,slope,width,size){
+    add(x,y,z,fx,fz,slope,width,size,alpha=.43,lift=.047){
       if(n===count)return;
       for(let j=0;j<4;j++){
         const across=(j<2?-1:1)*size;
         const a=(j===0||j===3?-1:1)*width;
-        pos.setXYZ(n*4+j,x+a*fx-across*fz,y+.047+a*slope,z+a*fz+across*fx);
+        pos.setXYZ(n*4+j,x+a*fx-across*fz,y+lift+a*slope,z+a*fz+across*fx);
+        strength.setX(n*4+j,alpha);
       }
       n++;
     },
-    finish(){g.setDrawRange(0,n*6);patches.visible=n>0;pos.needsUpdate=true;n=0}
+    finish(){g.setDrawRange(0,n*6);patches.visible=n>0;pos.needsUpdate=strength.needsUpdate=true;n=0}
   };
 }
 
@@ -62,7 +65,8 @@ function inRange(ctx,a,range){
 function cast(obtain,a){
   if(a.kind==='Crocodile')return obtain(a.kind,false,a.id);
   const fixed=a.gate||a.kind==='Leopard'||a.kind==='Spotted hyena';
-  return obtain(a.kind,a.variant,a.id,fixed?a.phase:null,a.kind==='Lion'&&a.young,fixed?null:a.phase);
+  const variant=a.kind==='Zebra'?a.young:a.variant;
+  return obtain(a.kind,variant,a.id,fixed?a.phase:null,a.kind==='Lion'&&a.young,fixed?null:a.phase);
 }
 // A long lens can fill the whole frame with a cat several dozen
 // metres away. Keep its fine coat present through the entire shot.
@@ -220,6 +224,10 @@ export function encounters(root,ctx,obtain,targets){
         if(age>=-.07&&age<1.06)breaths.exhale(rig,a,w.y);
       }
       const eye=ctx.log?.eye;
+      if(!ctx.flight&&!a.passage&&!a.perch&&!submerged&&feet-y<.44){
+        const near=eye?hypot(x-eye.x,z-eye.z):range;
+        if(near<41)footShade(rig,a,ctx.height,shadow,fx,fz,slope,1-smoothstep(near,21,41));
+      }
       rig.fur?.(eye?furRange(ctx,a,eye):range,!!ctx.flight);
       if(kind==='Lion')a.chinDown=settling;
       if(a.press>.844&&kind==='Wildebeest'){

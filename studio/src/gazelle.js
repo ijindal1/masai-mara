@@ -1,3 +1,4 @@
+import {applySkylight} from './animal-skin.js';
 // Eudorcas thomsonii. Body length just over a metre, shoulder 72 cm.
 // The small buck and does share a grazing, listening and jumping skeleton.
 import {Form,coat,hoofPhase} from './wildlife.js';
@@ -192,6 +193,7 @@ export function makeGazelle(seed,material,buck=false){
   m.sweep([[-.377,.653,0,.011,.013],[-.412,.64,0,.015,.016],[-.426,.581,0,.014,.014],
     [-.428,.509,0,.021,.016],[-.447,.451,0,.017,.016],[-.458,.416,0,.001,.001]],tail,-4,ink,-1.8,9,2);
   const mesh=m.finish(material);
+  applySkylight(mesh.geometry,buck?'Buck':'Doe');
   function pose(t,graze,stride,step,look,run,stalk,a={}){
     const stiff=a.stiff||0,air=(a.lift||0)/(a.size||1);
     const load=a.collect?.brake?a.collect.age:0;
